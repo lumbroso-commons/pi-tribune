@@ -1,7 +1,6 @@
 # Crew Onboarding — read this first if you've been recruited
 
-Welcome to **⟦PROJECT-NAME⟧** — ⟦PROJECT-ONE-LINER⟧ <!-- one line: what this
-project is and who the human collaborator(s) are -->.
+Welcome to **pi-vigil** — a standalone Pi coding-agent extension for deterministic `.claude/settings.json`-compatible permission guardrails and an optional small-model vigil overseer, built by Jérémie Lumbroso and crew.
 
 This document captures **80% of what every seat needs to know** so per-recruit
 briefs can be short deltas (name, color, mission). Fill the bracketed
@@ -74,8 +73,7 @@ always: values in the hive's untracked `.claude/settings.local.json` under
 
 ## 1. What this project is
 
-⟦PROJECT-GOAL⟧ <!-- 1-3 sentences: the goal, the repo's role (product repo?
-coordination layer?), where implementation happens; same token as CLAUDE.md's -->
+A standalone, open-source-ready Pi coding-agent package (`@earendil-works/pi-coding-agent` extension) providing two-tier `tool_call` safety: (1) zero-latency deterministic `deny`/`ask`/`allow` rule evaluation with native `.claude/settings.json` compatibility, and (2) an optional fast small-model "vigil" overseer (e.g., Haiku 5.5 / Flash-tier classifier) inspired by Claude Code's `auto`-era safety monitor.
 
 **Read first**, in order:
 1. `CLAUDE.md` — directives, project context, workflow

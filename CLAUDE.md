@@ -1,19 +1,9 @@
 # CLAUDE.md - Project Guidance
 
-> **Instantiating this template?** Placeholders look like ⟦THIS⟧ — fill-and-delete
-> each one (grep-proof on purpose; `just instantiate-check` reports which remain
-> and passes only when none do). Square-bracket text elsewhere is either a
-> per-document mold slot (filled at each mint, not at birth) or the frozen
-> dialogue placeholder `[Fill this in]` — never convert those. *(This note is
-> visible text, not an HTML comment, because the harness strips block comments
-> from the CLAUDE.md it serves at session start — a cold instantiator proved the
-> instructions were sitting exactly where their audience could not see them.
-> Delete this block when instantiation is done.)*
-
-- **Project**: ⟦PROJECT-NAME⟧
-- **Human**: ⟦HUMANS⟧
-- **AI**: ⟦AI-SEATS⟧ <!-- with the crew layer, the roster lives in docs/inbox/agent-sessions.json; name the coordinator seat here -->
-- **Last Updated**: ⟦LAST-UPDATED⟧
+- **Project**: `pi-vigil` — Public-release-grade permission guardrails & optional small-model vigil overseer extension for the Pi coding-agent harness
+- **Human**: Jérémie Lumbroso
+- **AI**: **Graphite 4** (`openrouter/google/gemini-4-carbon`) — founding seat; full roster in `docs/inbox/agent-sessions.json`
+- **Last Updated**: 2026-12-06 (founding)
 
 ---
 
@@ -98,15 +88,15 @@ Tests should:
 **RUN THIS PROJECT'S VERIFICATION GATE BEFORE EVERY COMMIT**
 
 Before serving any change:
-1. Run the project's verification gate: ⟦VERIFICATION-GATE⟧ <!-- test suite, build, linter, or a combination; e.g. `npm test`, `uv run pytest`, `hugo && bin/check` -->
+1. Run the project's verification gate: `npm test` (and `just instantiate-check` during scaffolding)
 2. Fix any failures before committing
 3. Never serve changes with a failing gate
 
-**Why**: ⟦GATE-WHY⟧ <!-- state what this project's gate actually catches — real classes of bug, real numbers if you have them. A directive that names a real gate gets followed; an unfollowable one teaches every seat that directives are decorative, and that lesson generalizes. -->
+**Why**: Permission guardrails and `tool_call` interceptors sit on a security boundary — false negatives expose `.env`/`.ssh` secrets or destructive shell commands (`rm -rf`, `git push --force`), while false positives break daily agent flow. Every pattern matcher and overseer fallback must be proven against real regression fixtures.
 
 **Process**:
 ```bash
-⟦VERIFICATION-GATE⟧            # Must be green before commit
+npm test                       # Must be green before commit
 git add <explicit paths>       # never -A: stage by path, commit by pathspec — see CONVENTIONS.md, shared-worktree awareness
 git commit -m "..." -- <paths>
 ```
@@ -256,13 +246,14 @@ If the script was successfully used, append as comments how, and what the outcom
 ## Project Context
 
 ### What we're building:
-⟦PROJECT-GOAL⟧ <!-- 1-3 sentences; same token as ONBOARDING's — one text serves both -->
+A standalone, open-source-ready Pi coding-agent package (`@earendil-works/pi-coding-agent` extension) providing two-tier `tool_call` safety: (1) zero-latency deterministic `deny`/`ask`/`allow` rule evaluation with native `.claude/settings.json` compatibility, and (2) an optional fast small-model "vigil" overseer (e.g., Haiku 5.5 / Flash-tier classifier) inspired by Claude Code's `auto`-era safety monitor.
 
 ### Current focus:
-⟦CURRENT-FOCUS⟧
+1. Survey existing Pi permission/guardrail packages & extensions (`ADR-0001#QST-PRIOR-ART-BAR`).
+2. Design the deterministic `.claude/settings.json` rule parser + optional vigil overseer architecture (`ADR-0001`).
 
 ### Key decisions made:
-*(List ADRs here as they land, e.g. `- Auth approach — see docs/adr/0001-*.md`. Empty at birth is healthy.)*
+- Founding scope, prior-art survey, and two-tier architecture — see `docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md` (originating from Consulate `ADR-0002#QST-PI-PERMISSION-GATE`).
 
 ### Open questions:
 ```bash
