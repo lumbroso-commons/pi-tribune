@@ -7,7 +7,44 @@
     "adrManager.logging.tourUnresolvedRefs": true,
     "adrManager.reportButton.enabled": true,
     "adrManager.humanName": "Jérémie Lumbroso",
-    "peacock.color": "",
+    // Baptized by Graphite 4 (Gemini 4 Carbon), 2026-12-06: VIGILIA INDIGO
+    // (#2E3A87) — the night watch. Named for the Roman vigiliae (the four
+    // twilight-to-dawn watches kept while the camp slept), paired with a warm
+    // lantern-gold badge (#F4B942) and starlight foregrounds (#e7e7e7) so the
+    // window stands unmistakably apart from Consulate's aqua (#3CA7AC), HQ's
+    // sepia (#704214), and ADR Manager's amber (#B45309).
+    "workbench.colorCustomizations": {
+        "activityBar.activeBackground": "#3b4aad",
+        "activityBar.background": "#3b4aad",
+        "activityBar.foreground": "#e7e7e7",
+        "activityBar.inactiveForeground": "#e7e7e799",
+        "activityBarBadge.background": "#ce707d",
+        "activityBarBadge.foreground": "#15202b",
+        "activityBarTop.activeBackground": "#3b4aad",
+        "commandCenter.border": "#e7e7e799",
+        "sash.hoverBorder": "#3b4aad",
+        "statusBar.background": "#2e3a87",
+        "statusBar.inactiveBackground": "#2e3a87",
+        "statusBar.foreground": "#e7e7e7",
+        "statusBarItem.hoverBackground": "#3b4aad",
+        "statusBarItem.remoteBackground": "#000000",
+        "statusBarItem.remoteForeground": "#e7e7e7",
+        "titleBar.activeBackground": "#2e3a87",
+        "titleBar.activeForeground": "#e7e7e7",
+        "titleBar.inactiveBackground": "#2e3a8799",
+        "titleBar.inactiveForeground": "#e7e7e799",
+        "activityBar.activeBorder": "#e7e7e7",
+        "activityBarTop.activeBorder": "#e7e7e7",
+        "activityBarTop.background": "#3b4aad",
+        "activityBarTop.foreground": "#e7e7e7",
+        "activityBarTop.inactiveForeground": "#e7e7e799",
+        "commandCenter.foreground": "#e7e7e7",
+        "statusBar.border": "#2e3a87",
+        "statusBar.debuggingBackground": "#2e3a87",
+        "statusBar.debuggingForeground": "#e7e7e7",
+        "titleBar.border": "#2e3a87"
+    },
+    "peacock.color": "#2E3A87",
     "python.terminal.activateEnvironment": false,
     "terminal.integrated.env.osx": {
         "PATH": "/opt/homebrew/bin:${env:HOME}/.asdf/shims:${env:PATH}"
