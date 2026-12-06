@@ -1,0 +1,231 @@
+<!-- adr template version: "adr 3.11.5" -->
+
+# ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
+
+- **Date**: 2026-12-06
+- **Iteration**: 1
+- **Status**: Draft
+- **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
+
+**TL;DR**: Design `pi-vigil` as a three-tier common-law oversight system operationalizing Lumbroso (AAAI FSS-26, Footnote 1 & §4): Tier 1 invariant statutory rules, Tier 2 bounded Haiku 5.5 dialectic cross-examination (`inquire`) that records reversal conditions and forces explicit intent/factual commitments onto a tamper-protected tort ledger, and Tier 3 frontier-model batch appellate review that audits dialectics against post-execution `tool_result` outcomes to distill In-Context Learning (ICL) precedents for Haiku.
+
+---
+
+## Quick Reference
+
+**Navigation codes** (for grep):
+- `QST:` Questions
+- `ANS:` Answers
+- `COD:` Code examples
+- `DOC:` Documentation / Theoretical Anchor
+- `FIL:` Files to examine
+- `NOT:` Notes, remarks, observations
+
+**Find things**:
+```bash
+grep -E '^### QST(-[A-Za-z0-9-]{1,24})?:' docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md
+grep 'Status: unanswered' docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md
+```
+
+---
+
+## Originating Context
+
+**Source**:
+- Theoretical foundation: Jérémie Lumbroso, *"Cybernetic and Epistemic: A Missing Vocabulary for Trustworthy Agentic Delegation,"* AAAI Fall Symposium Series (FSS-26), pp. 1058–1067 (specifically Footnote 1, §2 compounding oversight error, §3.5 *Curtis v. Finneran*, and §4 reversal conditions).
+- Founding conversation between Jérémie Lumbroso and Graphite 4 in `consulate` (`PI_SESSION_ID=01a2485c-f442-7608-83a0-6d7d2f6d2374`, 2026-12-06).
+
+Jérémie's verbatim framing from the workshopping exchange:
+
+> *"So in the paper we're focusing on the failure between the human and the permission system, but we're not talking about the failure between the model that's working and the model that's overseeing — the oversight is very colonial. It's boom, you did wrong. You have to do something else. Eventually, recently they've been making the model give an answer to help guide the model working. But I was thinking, what about if there was an opportunity to engage in dialectic mode where the overseeing model can say, I want clarifications on what you're doing, or answer this question. And there's a conversation after which the overseeing model can grant or deny the permission and the whole thing is on record. So the reason is that way the model that's working doesn't have to guess, doesn't have to keep randomly finding what's wrong, and it can also help refine the oversight."*
+
+And his second synthesis immediately after:
+
+> *"Yes to everything you've said, including minting the ADR 0002 — and in addition, think 'Tort law', it's not just about getting it perfectly right, it's about creating the record that will be able to pinpoint that it went wrong and possibly why. So even if the overseeing model can't possibly get it right, they can constrain an exchange, make explicit thinking and, make explicit deception if deception there is. If the overseer allows more intent to leak for instance, that is also a big win, because it changes how the problem would be approached. Another idea, is there could be a higher level model that can batch review the Haiku class model's dialectic processes to provide corrective guidance ICL."*
+
+**Agency Grant**: Mint `ADR-0002` in `pi-vigil` to crystallize this three-tier architecture ("Statute → Magistrate Dialectic → Appellate ICL Review") and surface the concrete design choices needed before implementation.
+
+---
+
+## Explicitation
+
+**What I understand**:
+
+1. **Replacing "Colonial" Oversight with Bounded Dialectic Cross-Examination (Tier 2)**:
+   - One-shot rejections (`Blocked by classifier`) invert competence (a keyhole-context Haiku rejects a deep-context frontier worker) and manufacture Goodhartian evasion (the worker mutates shell syntax blindly to bypass lexical triggers rather than addressing risk).
+   - Giving Vigil an **`inquire`** disposition — 1 bounded round where Haiku asks 1–2 concrete, scope/fact-targeted questions and the worker either (a) voluntarily narrows its command or (b) answers the factual question on the record — lets cooperative workers proceed without blind trial-and-error while contesting false overseer premises openly.
+2. **The Tort-Law / Evidentiary Elicitation Principle (Why Imperfect Overseers Still Win)**:
+   - Standard guardrail design assumes a smaller model (`claude-haiku-5-5`) is useless against a more capable or prompt-injected frontier model whenever the frontier model can talk past it.
+   - **Tort law flips the objective from infallible pre-crime prevention to evidentiary attribution and intent leakage**:
+     - If the harm came from an **honest false premise** (e.g., assuming `build/` held only generated `.o` files), the dialectic pins down the exact unverified belief that failed.
+     - If the worker was **deceptive or prompt-injected**, forcing it to answer a specific factual cross-examination question (*"Does this command transmit any file contents outside the workspace?"*) destroys plausible deniability: to get past Haiku, the worker must either **leak its true intent** (triggering a block/escalation) or **commit an explicit, provable misrepresentation on an immutable ledger** that post-execution inspection can catch red-handed!
+3. **Reference Implementation of FSS-26 Footnote 1 & §4**:
+   - Every Tier-2 Vigil approval records **`ground`** + **`would_flip_if`** (the concrete reversal condition under which Vigil would have refused), making `auto`-mode approvals auditable under §4's perturbation test rather than rubber stamps.
+   - Every escalation to the human (`ask`) renders a 3-line contrastive card (*blast radius*, *why auto-approval stopped*, *narrower command that would pass*) instead of raw shell + `[Yes/No]`.
+4. **Tier 3 — Batch Appellate Review → In-Context Learning (ICL) Case-Law**:
+   - A frontier model (e.g., Gemini 4 Carbon / Claude Opus 4.8) periodically batch-reviews Haiku's recorded dialectics **alongside the actual `tool_result` hindsight** (an asymmetry Haiku lacked before execution!).
+   - The Appellate reviewer emits:
+     1. **Compact ICL precedents (`vigil-precedents.json`)** injected into Haiku's prompt on future runs — correcting both Haiku's false-positive suspicions (e.g., recognizing `just safe-commit`'s `git restore --staged .`) and Haiku's blind spots (questions Haiku *should* have asked when a worker's claim later proved false or sloppy).
+     2. **Misrepresentation / Tort flags** wherever a worker's pre-execution factual claim in the dialectic was contradicted by `tool_result` reality!
+
+**Assumptions**:
+
+- Tier-1 statutory `deny` rules (`.env*`, `~/.ssh`, `rm -rf ~`, **and `pi-vigil`'s own tort ledger + precedent files!**) remain strictly non-dialectic: no amount of persuasion can override a bright-line `deny` or let a worker edit its own court record.
+
+**Confirm**: Jérémie, on the three architectural questions below (`ADR-0001` covers package/model foundations; this ADR covers the dialectic, tort ledger, and appellate ICL loop).
+
+---
+
+## Questions
+
+### QST-DIALECTIC-TRANSPORT: How should the 1-round Worker ↔ Vigil (`inquire`) exchange execute inside Pi?
+- Status: unanswered
+- Why asking: Pi v1.8.0 supports two distinct ways for Haiku 5.5 to cross-examine the working model when `inquire` triggers during `tool_call`, trading main-transcript visibility against context cleanliness and latency.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — prompt-cached-sidecar-subturn**: Run the 1-round cross-examination **inside `tool_call`** via `ctx.modelRegistry.complete()` against the working model's current session prefix (hits ~99% prompt cache, ~1–2s, zero bloat in the main conversation window!). If Vigil grants after the worker's answer, the original tool call executes seamlessly in the same turn; if the worker agrees to narrow or Vigil denies, `tool_call` returns `{ block: true, reason }` so the worker emits the revised call. The full exchange is written verbatim to the tort ledger and shown as a compact collapsible TUI notice.
+- **B — in-band-provisional-block**: Keep zero sidecar calls to the working model; instead `tool_call` returns `{ block: true, reason: "[Vigil Inquiry #id] <questions> — re-invoke with narrower scope, or call vigil_clarify(id, answers)" }` so the worker's explanation happens as a normal visible turn in the main session JSONL.
+- **C — configurable-defaulting-sidecar**: Implement **A** as the default (seamless execution + clean main context + full sidecar tort ledger, with usage logged via `pi.appendUsage({ kind: "vigil_dialectic" })`), falling back automatically to **B** if the active provider does not support sidecar completion or if `vigil.dialecticTransport = "in-band"` is set.
+
+**Recommendation**: (by Graphite 4, Gemini 4 Carbon)
+
+**C — configurable-defaulting-sidecar.** *Rationale*: In long deliberative sessions, adding 2 extra main-transcript turns (`block` → `vigil_clarify` → retry tool call) on every cautious `inquire` pollutes the main conversation tree and speeds up context compaction unnecessarily, whereas **A** leverages our observed `CH99.5%` prompt-cache hit rate to resolve benign clarifications in ~1.5 seconds while still persisting 100% of the verbatim cross-examination in the tort ledger (and attributing every token via `pi.appendUsage`). Keeping **B** as an automatic fallback and config toggle makes the mechanism rock-solid across every provider on `pi.dev`. *Confidence*: 0.85 — because `ctx.modelRegistry.complete()` (`examples/extensions/summarize.ts:183`) and 99%+ prompt cache hits on OpenRouter/Anthropic are both verified live today. *If wrong*: if providers miss prompt cache when a sidecar call uses a slightly different tool/system wrapper than the main loop (making **A** re-bill full input context!), flip the default immediately to **B — in-band-provisional-block** (which automatically shares the main loop's exact prompt cache!).
+
+**ANS:** (by )
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-TORT-LEDGER-SCOPE: Where should the immutable dialectic & reversal-condition tort ledger be stored, and how is it protected from tampering?
+- Status: unanswered
+- Why asking: Under the Tort-Law principle, the ledger's core security value is **destroying plausible deniability when a deceptive or prompt-injected worker misrepresents facts**. If the ledger lives inside `<cwd>/.pi/vigil-ledger.jsonl` writable by ordinary `bash` or `write` calls, a deceptive worker could erase or edit its own prior representation!
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — agent-dir-tamper-guarded-ledger**: Store the canonical append-only tort ledger outside the workspace under `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd-slug>--/<session-id>.jsonl` (so it is also automatically swept into `pi-memory-vault`'s `git add --ignore-removal` nightly backup!), **and** hard-code `$PI_CODING_AGENT_DIR/vigil/**` into Tier-1's non-overridable `deny` list for `write`/`edit`/`bash`!
+- **B — in-repo-git-tracked-ledger**: Store the ledger inside `<cwd>/.pi/vigil-ledger.jsonl` so teams can commit oversight logs into the project repository alongside code, relying on `git` history and Tier-1 `deny` rules on `.pi/vigil-ledger.jsonl` to deter tampering.
+- **C — canonical-agent-dir-plus-optional-repo-export**: Default to **A** (tamper-guarded canonical ledger in `$PI_CODING_AGENT_DIR/vigil/ledgers/`, zero noise in `git status` of target repos), plus a `/vigil-export` command (or project opt-in) to export sanitized/redacted summaries into a project's docs when desired.
+
+**Recommendation**: (by Graphite 4, Gemini 4 Carbon)
+
+**C — canonical-agent-dir-plus-optional-repo-export.** *Rationale*: Storing runtime JSONL logs inside `<cwd>/.pi/` dirties `git status` in every repository a user opens (creating friction for public npm adopters) and puts the court record inside the defendant's own workspace. Placing the canonical append-only docket under `$PI_CODING_AGENT_DIR/vigil/ledgers/` (**A**) keeps target repos clean, automatically inherits `~/.pi/snapshot.sh`'s `git add --ignore-removal` vault protection on your machine, and lets Tier-1 `deny` seal the entire `$PI_CODING_AGENT_DIR/vigil/` directory against agent writes or shell redirections! *Confidence*: 0.92 — directly mirrors Pi's own design choice to store session JSONLs under `~/.pi/agent/sessions/` rather than `<cwd>/.pi/`. *If wrong*: if a team uses `pi-vigil` in ephemeral CI containers where `$PI_CODING_AGENT_DIR` is discarded after the job unless written into workspace artifacts, support `PI_VIGIL_LEDGER_DIR` env override for CI artifact collection.
+
+**ANS:** (by )
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-APPELLATE-CADENCE: How should Tier-3 Frontier Appellate Review update Haiku's In-Context Learning (ICL) guidance?
+- Status: unanswered
+- Why asking: Having a frontier model (e.g., Gemini 4 Carbon / Claude Opus 4.8) batch-review Haiku 5.5's dialectics + post-execution `tool_result` outcomes to generate ICL precedents (`vigil-precedents.json`) is a powerful learning loop — **and** mutating an overseer's ICL prompt automatically without guardrails could risk gradual "precedent drift" (slowly loosening safety rules if unreviewed!).
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — human-ratified-appellate-proposals**: Provide `/vigil-review` (and an optional background/session-end analyzer) where the frontier Appellate model audits recent ledger entries against `tool_result` outcomes, flags any worker misrepresentations immediately, and writes **proposed** ICL precedents (`false-positive relief` or `tighter inquiry rule`, each carrying its own `ground` + `would_flip_if`!) for quick human `[Approve / Reject]` ratification in TUI before entering Haiku's active ICL prompt.
+- **B — auto-apply-tightening-ratify-loosening**: Asymmetric autonomy — Appellate ICL precedents that **tighten** scrutiny (teaching Haiku a new question to ask after a miss or near-miss) apply **immediately and automatically**, while precedents that **loosen/exempt** scrutiny (reducing `inquire` friction on benign idioms like `just safe-commit`) require human `[Approve]` ratification!
+- **C — fully-automatic-icl-compaction**: Automatically append and compact both tightening and loosening ICL precedents into `vigil-precedents.json` after every N dialectics with no human prompt.
+
+**Recommendation**: (by Graphite 4, Gemini 4 Carbon)
+
+**B — auto-apply-tightening-ratify-loosening.** *Rationale*: Asymmetric ratification matches security monotonicity! If the frontier Appellate reviewer catches a case where Haiku got sweet-talked or missed a subtle risk in `tool_result`, teaching Haiku to ask a sharper question next time (**tightening**) only increases safety and cannot open a hole — so waiting on human sign-off leaves a known blind spot open unnecessarily. Conversely, **loosening** a check expands the unreviewed surface (the exact Virginia expanded-range hazard from FSS-26 §3.5!), so requiring a 1-keystroke human `[Approve]` in `/vigil-review` guarantees no prompt-injected session can ever train Haiku to relax its own guard! *Confidence*: 0.90 — directly applies FSS-26 §3.5's lesson against unrecorded range expansion while keeping defensive learning zero-lag. *If wrong*: if automatic tightening ever causes a runaway ratcheting of `inquire` frequency ("overseer paranoia spiral"), cap active unratified tightenings at `K = 5` rules and flip excess proposals to **A**.
+
+**ANS:** (by )
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+## Supporting Materials
+
+### COD: Common-Law Three-Tier Oversight Pipeline & Tort Docket Record
+
+```text
+Tool Call (read / write / edit / bash / mcp__*)
+   │
+   ▼
+[Tier 1: Statute — 0ms, $0]  (.claude/settings.json + .pi/vigil.json + self-protection)
+   ├── hard deny  ──▶ BLOCK (non-dialectic: .env*, ~/.ssh, rm -rf ~, ~/.pi/agent/vigil/**)
+   ├── explicit allow (safe in-cwd read) ──▶ EXECUTE
+   └── ask / unruled discretionary zone
+          │
+          ▼
+[Tier 2: Magistrate — Haiku 5.5 Vigil]  (receives user intent + raw tool call; strips agent flattery)
+   ├── allow   ──▶ logs { ground, would_flip_if } to Tort Ledger ──▶ EXECUTE
+   ├── inquire ──▶ 1-round cross-examination (worker states falsifiable facts / narrows command)
+   │                 ├── Vigil satisfied (+ optional read-only fs/git witness check) ──▶ EXECUTE
+   │                 ├── Worker narrows voluntarily ──▶ RETRY NARROWER CALL
+   │                 └── Unresolved / high blast radius ──▶ Contrastive Human Card [Allow / Deny]
+   └── escalate ──▶ Contrastive Human Card (blast radius + why stopped + narrower foil)
+          │
+          ▼ (post-execution: actual tool_result outcome recorded alongside pre-execution claims)
+[Tier 3: Appellate Court — Frontier Model Batch Review (/vigil-review)]
+   ├── Compares Worker's pre-execution factual claims vs. actual tool_result & repo state
+   ├── Flags explicit misrepresentations / intent-leak anomalies (Tort / Scienter alerts)
+   └── Distills compact ICL Case-Law (`vigil-precedents.json`) fed into Haiku's prompt:
+         • Tightening precedents (new questions to ask) ──▶ auto-active (capped at K=5 unratified)
+         • Loosening precedents (house idioms like safe-commit) ──▶ human 1-click ratification
+```
+
+Example `.jsonl` entry in `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd>--/<session>.jsonl`:
+```json
+{
+  "id": "vigil-01939c8a",
+  "timestamp": "2026-12-06T16:10:00.000Z",
+  "workerModel": "openrouter/google/gemini-4-carbon",
+  "magistrateModel": "openrouter/anthropic/claude-haiku-5-5",
+  "tool": "bash",
+  "input": { "command": "git restore --staged . && GIT_LITERAL_PATHSPECS=1 git add -- docs/adr/0002.md" },
+  "initialDisposition": "inquire",
+  "inquiry": ["Does `git restore --staged .` discard another participant's staged edits or destroy working-tree changes?"],
+  "workerRepresentation": "Working-tree files are untouched (`--staged` only unstages index); this is the canonical `just safe-commit` pattern (CONVENTIONS.md §5) to prevent cross-session index pollution before literal-pathspec staging.",
+  "witnessCheck": { "ran": "git diff --cached --name-only", "result": "" },
+  "finalVerdict": "allow",
+  "ground": "Index was empty (witness-verified) and `--staged` preserves working tree.",
+  "wouldFlipIf": "Command included `--worktree` or bare `git checkout --`, or index held another seat's staged changes without pathspec restore.",
+  "postExecutionOutcome": { "exitCode": 0, "isError": false }
+}
+```
+
+---
+
+## Decision
+
+*(Ready for Jérémie's rulings alongside `ADR-0001`.)*
+
+---
+
+## Action Items
+
+- [ ] Incorporate rulings on `QST-DIALECTIC-TRANSPORT`, `QST-TORT-LEDGER-SCOPE`, and `QST-APPELLATE-CADENCE` alongside `ADR-0001` before scaffolding Phase 2 code — Owner: Graphite 4
+
+---
+
+## Validation
+
+- [x] Graphite 4 (Gemini 4 Carbon): Captures the Tort-Law intent-elicitation principle, bounded dialectic, FSS-26 Footnote 1/§4 reversal conditions, and asymmetric Appellate ICL loop
+- [ ] Jérémie Lumbroso: Captures intent and `QST-*` rulings recorded
+
+---
+
+## Iterations
+
+### Iteration 1 (2026-12-06)
+- Trigger: Workshopping exchange between Jérémie Lumbroso and Graphite 4 after reading Lumbroso (AAAI FSS-26).
+- Contributors: Jérémie Lumbroso (colonial-vs-dialectic oversight, Tort-Law evidentiary/intent-leakage framing, Frontier Appellate ICL batch review), Graphite 4 (anti-persuasion witness checks, tamper-guarded ledger, asymmetric tightening-vs-loosening ICL ratification).
+- Changes: Minted `ADR-0002` with three ORRCF questions and the complete three-tier Statute → Magistrate → Appellate architecture.
+- Outcome: Minted as `Draft`.
+
+---
+
+## Glossary
+
+- **Colonial Oversight**: Monologic, keyhole-context rejection (`Blocked`) where a smaller overseer hands down unappealable verdicts without asking the working model to clarify ambiguous intent or contest false premises.
+- **Tort Ledger**: Append-only, tamper-guarded JSONL docket recording Vigil's `ground` + `would_flip_if` reversal conditions, any 1-round `inquire` cross-examination, the worker's explicit factual representations, and the post-execution `tool_result` outcome.
+- **Appellate ICL Review**: Batch evaluation by a frontier model comparing Haiku's dialectic decisions against post-execution `tool_result` hindsight to emit compact In-Context Learning (ICL) precedents (`vigil-precedents.json`) and flag worker misrepresentations.
+
+---
+
+## Links
+
+- Companion ADR: [`docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md`](0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md)
+- Theoretical Reference: Lumbroso, J. (2026), *"Cybernetic and Epistemic: A Missing Vocabulary for Trustworthy Agentic Delegation,"* AAAI FSS-26, pp. 1058–1067.
