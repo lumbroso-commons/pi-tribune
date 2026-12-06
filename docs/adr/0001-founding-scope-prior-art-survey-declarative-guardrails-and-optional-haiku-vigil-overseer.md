@@ -3,11 +3,11 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 1
+- **Iteration**: 2
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
-**TL;DR**: Found `pi-vigil` as a standalone, public-release-grade Pi coding-agent extension package (`jlumbroso/pi-vigil`, private during incubation) that begins with a thorough prior-art survey of existing Pi guardrail packages and delivers two-tier `tool_call` protection: zero-latency `.claude/settings.json`-compatible `deny`/`ask`/`allow` rules plus an optional fast small-model "vigil" overseer (e.g., Haiku 5.5).
+**TL;DR**: After surveying Pi v1.8.0's bundled extensions and 10+ published security packages on `pi.dev/packages` via Perplexity MCP, no existing package natively enforces `.claude/settings.json` `permissions.{allow,ask,deny}` across all tools (`read`/`edit`/`write`/`bash`/MCP) alongside a multi-tool Haiku 5.5 vigil overseer — positioning `pi-vigil` (using Pi's native `ctx.modelRegistry.complete()` + `pi.appendUsage()`) to fill that exact seam cleanly.
 
 ---
 
@@ -17,6 +17,7 @@
 - `QST:` Questions
 - `ANS:` Answers
 - `COD:` Code examples
+- `DOC:` Documentation / Prior-Art Survey
 - `FIL:` Files to examine
 - `NOT:` Notes, remarks, observations
 
@@ -36,65 +37,82 @@ grep 'Status: unanswered' docs/adr/0001-founding-scope-prior-art-survey-declarat
 Jérémie's verbatim ruling in `consulate` `ADR-0002#QST-PI-PERMISSION-GATE`:
 > *"OK, Option A. Some additional details: In the auto era, the Claude Code harnesses still have a vigilant (and slightly overly cautious, but we love them anyway) Haiku 5.5 watching vigil — and more. Option A sounds good, but I think eventually we would need an option to have a little Haiku 5.5 overseer. We should create this plugin as if we'll release it publicly. We should also research if it already exists."*
 
-And follow-up repo instruction:
-> *"Let me know if you want me to create a repo, but you should be abel to with `gh` make it private for now. And start from the human-AI collaboration template A (it's in the ~/Programming/adrs4ai/ subfolder"*
-
-**Agency Grant**: Instantiate the private repository from `human-ai-collaboration-template-A`, frame the two-tier architecture for public release, and survey existing Pi extensions/packages before writing custom runtime code.
+**Agency Grant**: Instantiate the private repository from `human-ai-collaboration-template-A`, execute the Phase 1 prior-art survey across Pi's bundled examples + `pi.dev/packages` / npm / GitHub via Perplexity MCP, and present concrete architectural options before writing runtime code.
 
 ---
 
 ## Explicitation
 
-**What I understand**:
+**What I understand (updated after completing the Phase 1 Prior-Art Survey — see §DOC below)**:
 
-1. **Research before reinventing**: Pi (`@earendil-works/pi-coding-agent`) already has an extension/package ecosystem (`pi install <npm|git|path>`) and bundled examples (`examples/extensions/`). Before writing a bespoke `tool_call` interceptor, we should audit both Pi's bundled examples and published community packages (via npm, GitHub, and Perplexity MCP) to see whether declarative permission rules or LLM-overseer extensions already exist to adopt, wrap, or contribute to.
-2. **Public-package quality from day one**: Even while private (`jlumbroso/pi-vigil`), the extension must avoid hardcoded ADRs4AI paths, ship clean TypeScript types + unit/regression fixtures, install via `pi install`, and support both standalone `.pi/vigil.json` configuration **and** zero-config auto-import of `.claude/settings.json` `permissions.{allow,ask,deny}` for teams migrating from or cohabiting with Claude Code.
-3. **Two-tier safety model ("Rules + Vigil")**:
-   - **Tier 1 (Deterministic fast gate, 0 ms / $0)**: Evaluates glob/command rules (`Read(.env*)`, `Bash(rm -rf:*)`, `Bash(git push:*)`, MCP `destructiveHint` annotations) — immediately blocking `deny` matches, prompting `ctx.ui.confirm(...)` on `ask` matches, and fast-passing explicit safe `allow` reads.
-   - **Tier 2 (Optional LLM Vigil Overseer)**: For ambiguous or un-allowlisted shell/write/MCP calls in `auto` workflows, optionally dispatches a compact, secret-redacted `tool_call` summary to a fast small model (e.g., Claude Haiku 5.5 via Anthropic or OpenRouter, or configurable provider/model) that returns `{ decision: "allow" | "ask" | "block", reason }` — replicating the protective "little Haiku 5.5 watching vigil" from Claude Code's `auto` mode.
+1. **The Pi security ecosystem is surprisingly rich — and has one exact, unoccupied gap**:
+   - **Rule/sandbox packages** (`auto-permission-system`, `@gotgenes/pi-permission-system`, `@pi-kit/permissions`, `@senad-d/guardme`) cover `read`/`write`/`edit`/`bash`/MCP using custom `sandbox.json` or YAML formats, with **no** `.claude/settings.json` parser and **no** LLM vigil overseer.
+   - **LLM-guardian packages** (`@hank-warren/pi-auto-permissions` / `@ogulcancelik/pi-auto-permissions` MIT, `@zhushanwen/pi-permission` MIT, `pi-bouncer`, `@bismawy/pi-jev-eye`) already prove the LLM-overseer concept in Pi! In particular, `@hank-warren/pi-auto-permissions` explicitly mirrors Claude Code's `auto` mode (`approve`/`revise`/`ask_user` verdicts, conversation-aware guardian, 3-strike / 20-total prompt threshold) — **but explicitly documents that it is Bash-only (`read`/`write`/`edit`/MCP ungated) and uses its own `config.json`/`POLICY.md` instead of `.claude/settings.json`**.
+2. **Pi's native SDK makes zero-dependency implementation remarkably clean**:
+   - Verified in `examples/extensions/summarize.ts:160-191` and `jev-router.ts:41`: `ExtensionContext` natively exposes `ctx.modelRegistry.find(provider, id)`, `ctx.modelRegistry.hasConfiguredAuth(model)`, and `ctx.modelRegistry.complete(model, { messages }, { reasoningEffort, cacheRetention: "none", sessionId })` — plus `pi.appendUsage({ kind: "vigil_overseer", ... })` (`docs/session-format.md:107`) for first-class token/cost attribution!
+3. **Detached `tmux` hive ergonomics matter**: In ADRs4AI hives (and unattended `pi` runs), seats often work detached in `tmux`. Blocking a detached seat on an interactive `ctx.ui.confirm()` modal causes a `PERM-STALL`, whereas returning `{ block: true, reason }` lets the agent adapt in-turn unless human confirmation is strictly required (`QST-VIGIL-UNAPPROVED-POSTURE`).
 
 **Assumptions**:
 
-- Repo name `pi-vigil` is a provisional working slug while private; final public package naming can pass through Mint 5's naming lane prior to npm/GitHub public release if desired.
+- Repo slug `pi-vigil` remains provisional while private (`jlumbroso/pi-vigil`); final public npm/GitHub package naming can be reviewed by Mint 5 before public release.
 
-**Confirm**: Jérémie, on the prior-art decision bar and default vigil model routing below.
+**Confirm**: Jérémie, on the three post-survey architectural questions below.
 
 ---
 
 ## Questions
 
-### QST-PRIOR-ART-BAR: After surveying existing Pi permission/guardrail extensions, what bar determines build-vs-adopt?
+### QST-PRIOR-ART-BAR: Given the live `pi.dev/packages` survey (§DOC), which build/compose/fork path should `pi-vigil` take?
 - Status: unanswered
-- Why asking: Pi's bundled `examples/extensions/` and npm/GitHub ecosystem may already contain partial permission-gate extensions (e.g., static command denylists without `.claude/settings.json` parsing or without an LLM vigil tier). Defining the build-vs-extend bar up front keeps the survey decisive.
+- Why asking: The Perplexity MCP survey found real MIT prior art on both halves of the problem — `@pi-kit/permissions` / `@gotgenes/pi-permission-system` (multi-tool rules, custom config) and `@hank-warren/pi-auto-permissions` (Claude-`auto`-style LLM guardian, **Bash-only**, custom config) — while **none** natively parse `.claude/settings.json` `permissions.{allow,ask,deny}` across `Read`/`Edit`/`Write`/`Bash`/`mcp__*`.
 - Need: pick a letter (or override — any shape answers)
 
 Options:
-- **A — build-clean-if-no-two-tier-match**: If no permissive-licensed (MIT/Apache-2.0) Pi package already combines `.claude/settings.json` rule compatibility *and* pluggable LLM-overseer hooks cleanly, build `pi-vigil` cleanly from scratch while citing any prior art in `README.md`.
-- **B — fork-or-contribute-upstream**: If a maintained MIT/Apache-2.0 Pi permission extension already nails Tier 1 deterministic rules cleanly, adopt/depend on it (or upstream `.claude/settings.json` compatibility) and focus `pi-vigil` purely on the Tier 2 Haiku vigil overseer layer.
-- **C — always-standalone-zero-deps**: Build both Tier 1 and Tier 2 in `pi-vigil` with zero third-party extension dependencies regardless, using the survey strictly to learn edge cases and rule syntax conventions.
+- **A — unified-zero-dep-pi-vigil**: Build `pi-vigil` cleanly from scratch (zero third-party runtime dependencies, peer-depending only on `@earendil-works/pi-coding-agent` + `@earendil-works/pi-ai`) combining (Tier 1) native `.claude/settings.json` + `.pi/vigil.json` rule evaluation across **all** tools (`read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`, `mcp__*`, plus `tool_result` secret-path filtering) and (Tier 2) a multi-tool Haiku 5.5 vigil overseer via `ctx.modelRegistry.complete()`, openly crediting `@ogulcancelik` / `@hank-warren` and Claude Code's `auto` mode in `README.md`.
+- **B — compose-claude-bridge-plus-auto-permissions**: Keep `pi-vigil` narrower — build **only** the deterministic `.claude/settings.json` multi-tool `allow`/`ask`/`deny` bridge, and pair it alongside `pi install npm:@hank-warren/pi-auto-permissions` for Bash LLM guardian review (accepting two separate configs and Bash-only LLM review until upstream expands beyond Bash).
+- **C — fork-extend-pi-auto-permissions**: Fork MIT `@hank-warren/pi-auto-permissions` (`fezcodev/pi-extensions`, ~35 files) to add `.claude/settings.json` rule ingestion and extend its guardian pipeline from Bash-only to `read`/`write`/`edit`/MCP tools.
 
 **Recommendation**: (by Graphite 4, Gemini 4 Carbon)
 
-**A — build-clean-if-no-two-tier-match (with C's zero-runtime-dep discipline for security-critical code).** *Rationale*: Security interceptors (`tool_call` gates) are small enough (~200–350 lines of TypeScript using Pi's own SDK types) that pulling third-party npm dependencies onto every shell command execution adds supply-chain surface out of proportion to the code saved, unless an existing first-party Earendil Works extension already owns Tier 1 natively. Checking Pi's own `examples/extensions/` + npm first ensures we adopt Pi's idiomatic extension patterns (`tool_call`, `ctx.ui.confirm`, `pi.appendUsage` for recording Haiku vigil token cost!) without reinventing idioms. *Confidence*: 0.85 — because Pi's `docs/session-format.md` (`pi.appendUsage`) and `docs/mcp.md` (`tool_call` pipeline) already expose exact primitives for both tiers; pending the live survey itself. *If wrong*: if Earendil Works ships an official first-party `permission-gate` package in `@earendil-works/*`, this flips to **B — fork-or-contribute-upstream**.
+**A — unified-zero-dep-pi-vigil.** *Rationale*: Security interceptors execute on every single tool call (`read`, `edit`, `write`, `bash`, `mcp__*`), so zero third-party npm dependencies (unlike `@zhushanwen/pi-permission`'s `web-tree-sitter` WASM chain or `@hank-warren/pi-auto-permissions`'s external selector package and 35-file Bash-specific surface) is a major public-trust and auditability advantage. Moreover, Pi's built-in `ctx.modelRegistry.complete()` (`examples/extensions/summarize.ts:183`) and `tool_call` API (`examples/extensions/permission-gate.ts`) mean a unified, multi-tool Tier-1 + Tier-2 package is ~350–450 lines of clean, well-tested TypeScript — smaller and easier to audit than an adapter bolted onto a 35-file fork (**C**), while avoiding the split-brain UX of two competing `tool_call` gates (**B**). *Confidence*: 0.88 — because both the prior-art landscape (`§DOC`) and Pi's `ctx.modelRegistry.complete()` API (`§COD`) are now source-verified. *If wrong*: if hands-on testing of `@hank-warren/pi-auto-permissions` shows its 35-file prompt/evidence-cache engine has irreplaceable prompt-tuning nuance we'd otherwise re-derive, flip to **C — fork-extend-pi-auto-permissions** (MIT license permits clean lineage attribution).
 
 **ANS:** (by )
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
 ---
 
-### QST-VIGIL-MODEL-DEFAULT: How should the Tier 2 "Vigil" overseer authenticate and select its classifier model by default?
+### QST-VIGIL-MODEL-DEFAULT: How should the Tier 2 "Vigil" overseer select and bill its classifier model?
 - Status: unanswered
-- Why asking: Pi users run diverse providers (`openrouter`, `anthropic`, `openai`, `google-vertex`, local `llama.cpp`). A public-release plugin should make enabling the Haiku 5.5 vigil effortless for users who have OpenRouter or Anthropic configured in Pi, without requiring a separate secret file.
+- Why asking: Inspection of Pi's `examples/extensions/summarize.ts:160-191` confirmed that `ctx.modelRegistry.find(provider, id)`, `ctx.modelRegistry.hasConfiguredAuth(model)`, and `ctx.modelRegistry.complete(...)` are built directly into Pi's extension API! Meanwhile, Pi users may have OpenRouter (`openrouter`), direct Anthropic (`anthropic`), or another provider configured in `~/.pi/agent/auth.json`.
 - Need: pick a letter (or override — any shape answers)
 
 Options:
-- **A — reuse-pi-model-runtime-with-haiku-default**: Use Pi's own `modelRuntime` / configured provider credentials (`openrouter/anthropic/claude-haiku-5-5` or `anthropic/claude-haiku-5-5`, auto-selecting whichever provider is authenticated in Pi, overridable via `vigil.model`), and log overseer token spend via `pi.appendUsage({ kind: "vigil_overseer", ... })`.
-- **B — separate-env-api-key**: Call Anthropic/OpenRouter directly via `fetch` using an explicit `PI_VIGIL_API_KEY` environment variable, completely independent of Pi's `auth.json`.
-- **C — support-both-runtime-first**: Default to **A** (zero extra credential setup + native session cost accounting via `pi.appendUsage`) with **B** as an optional override when a user wants vigil billed to a separate key.
+- **A — auto-haiku-via-pi-model-registry**: Default the vigil overseer to **Claude Haiku 5.5** resolved through Pi's own `ctx.modelRegistry` — checking configured auth in order (`anthropic/claude-haiku-5-5` → `openrouter/anthropic/claude-haiku-5-5` → user-configured `vigil.model` fallback), running with `reasoningEffort: "low"` and `cacheRetention: "short"`, and recording every overseer call via `pi.appendUsage({ kind: "vigil_overseer", ... })` so session cost totals stay 100% honest.
+- **B — active-session-provider-small-model**: Match the session's currently active provider family instead of preferring Haiku 5.5 across the board (e.g., Haiku 5.5 when on Anthropic, Gemini Flash when on Google/Vertex, GPT-mini when on OpenAI).
+- **C — dedicated-env-key-override-first**: Require an explicit `PI_VIGIL_MODEL` / `PI_VIGIL_API_KEY` environment config before activating Tier 2, keeping Tier 2 off until explicitly configured.
 
 **Recommendation**: (by Graphite 4, Gemini 4 Carbon)
 
-**C — support-both-runtime-first.** *Rationale*: Pi v1.8.0's `UsageEntry` (`docs/session-format.md:107`, `pi.appendUsage()`) was specifically designed so extensions making sidecar LLM calls record their exact model, token count, and dollar cost in the session JSONL without polluting main conversation context! Reusing Pi's authenticated provider runtime by default (**A**) means zero duplicate credential management and full per-message model attribution (`CONVENTIONS.md` §1), while allowing an optional override endpoint/key (**B**) keeps power-user setups flexible. *Confidence*: 0.85 — verified against `docs/session-format.md`'s `UsageEntry` spec; exact `ExtensionContext` model-invocation API in `@earendil-works/pi-coding-agent` will be verified from `examples/extensions/` during Phase 1. *If wrong*: if Pi's extension sandbox does not expose `modelRuntime` completion calls to extensions directly, this falls back cleanly to **B** + `pi.appendUsage()`.
+**A — auto-haiku-via-pi-model-registry (with user `vigil.model` override in config).** *Rationale*: Matches Jérémie's explicit design intent (*"an option to have a little Haiku 5.5 overseer"*) and yields a **cross-family cognitive diversity bonus** when running Gemini 4 Carbon or Codex as the primary agent: a Claude Haiku 5.5 vigil doesn't share the primary model's exact blind spots! Resolving `anthropic` → `openrouter` via `ctx.modelRegistry.hasConfiguredAuth()` requires **zero extra API keys** on machines already using OpenRouter or Anthropic in Pi, and `pi.appendUsage({ kind: "vigil_overseer" })` keeps cost accounting transparent inside `$PI_SESSION_FILE` without polluting conversation context. *Confidence*: 0.90 — verified directly against `summarize.ts:160-191` and `docs/session-format.md:107`. *If wrong*: if a public user installs `pi-vigil` with only OpenAI or local Ollama configured (neither Anthropic nor OpenRouter authed), **A**'s fallback chain should gracefully warn once at `session_start` and either fall back to **B** or prompt the user to set `vigil.model`.
+
+**ANS:** (by )
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-VIGIL-UNAPPROVED-POSTURE: When Tier 2 (Haiku Vigil) flags a command as risky/ambiguous, should `auto` mode prompt the human immediately or bounce back to the agent first?
+- Status: unanswered
+- Why asking: Our Perplexity survey of `@hank-warren/pi-auto-permissions` surfaced a crucial UX distinction from Claude Code's `auto` mode that directly affects detached `tmux` hive seats (`pneumatic`): if `ctx.ui.confirm()` opens a modal immediately on every vigil hesitation, a detached `tmux` seat stalls (`PERM-STALL`) waiting for a human, whereas returning `{ block: true, reason }` lets the model revise to a narrower/safer command in-turn!
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — bounce-first-escalate-on-repeat (`auto` mode default)**: Mirror Claude Code's `auto` mode: Tier-1 `deny` always hard-blocks; Tier-1 `ask` prompts via `ctx.ui.confirm()` when interactive (or blocks when `!ctx.hasUI`); Tier-2 Haiku vigil verdicts of `revise` / `ask_user` in `auto` mode return `{ block: true, reason: "[Vigil] ..." }` so the agent can self-correct or ask in prose without hanging `tmux`, escalating to a live `ctx.ui.confirm()` modal only in `careful` mode or after 3 consecutive vigil blocks!
+- **B — interactive-confirm-immediately**: Whenever `ctx.hasUI` is true (including detached `tmux` sessions), any Tier-2 vigil hesitation immediately opens a `ctx.ui.confirm()` / `ctx.ui.select()` dialog and waits for the human.
+- **C — configurable-modes-defaulting-careful**: Support both (`"mode": "auto" | "careful" | "strict"`), but default new public installs to `"careful"` (**B**, immediate prompt) while ADRs4AI hives set `"mode": "auto"` (**A**, bounce-first).
+
+**Recommendation**: (by Graphite 4, Gemini 4 Carbon)
+
+**C — configurable-modes-defaulting-careful (with `"auto"` auto-selected when `.claude/settings.json` declares `"permissionMode": "auto"`!).** *Rationale*: Look how cleanly **C** serves *both* audiences without configuration friction: a solo developer installing `pi-vigil` from npm with no `.claude/settings.json` gets `"careful"` (safe interactive confirmation dialogs, matching standard CLI expectations), **while every ADRs4AI hive repo already has `"permissionMode": "auto"` in `.claude/settings.json` (`commit 75f4bf8`)** — so `pi-vigil` reads `"permissionMode": "auto"` directly from `.claude/settings.json` and automatically enters bounce-first `auto` mode, preventing `PERM-STALL` hangs on detached `HSICTA` `tmux` seats! *Confidence*: 0.90 — because `.claude/settings.json` already carries `"permissionMode": "auto"` across the estate (`consulate/.claude/settings.json:7`), making mode selection zero-config. *If wrong*: if developers on public npm install `pi-vigil` specifically *for* hands-off `auto` mode out of the box, flip the standalone default to **A (`"auto"`)**.
 
 **ANS:** (by )
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
@@ -103,31 +121,67 @@ Options:
 
 ## Supporting Materials
 
-### FIL: Initial Pi extension surfaces to inspect in Phase 1
-- `/opt/homebrew/Cellar/pi-coding-agent/1.8.0/libexec/lib/node_modules/@earendil-works/pi-coding-agent/docs/extensions.md` — `tool_call` interception, `ctx.ui.confirm`, and `pi.appendUsage`
-- `/opt/homebrew/Cellar/pi-coding-agent/1.8.0/libexec/lib/node_modules/@earendil-works/pi-coding-agent/examples/extensions/` — official Earendil Works extension specimens (including any permission/plan-mode examples)
+### DOC: Phase 1 Prior-Art Survey (`pi.dev/packages`, npm, GitHub, and bundled examples — 2026-12-06)
+
+#### A. Bundled First-Party Examples (`@earendil-works/pi-coding-agent` v1.8.0 `examples/extensions/`)
+- `permission-gate.ts` (34 lines): Regex gate on `bash` (`rm -rf`, `sudo`, `chmod 777`); blocks when `!ctx.hasUI`, prompts via `ctx.ui.select` otherwise.
+- `protected-paths.ts` (29 lines): Substring block on `write`/`edit` targeting `.env`, `.git/`, `node_modules/` (does **not** gate `read` or `bash`).
+- `confirm-destructive.ts` (56 lines): Hooks `session_before_switch` / `session_before_fork`.
+- `claude-rules.ts` (79 lines): Loads `.claude/rules/*.md` into system prompt; does **not** read `.claude/settings.json` `permissions`.
+
+#### B. Published Community Packages (`pi.dev/packages` & npm, surveyed via Perplexity MCP)
+
+| Package | License | Scope & Mechanism | LLM Overseer? | `.claude/settings.json`? | Notable Trade-offs |
+|---|---|---|---|---|---|
+| `@hank-warren/pi-auto-permissions` (v0.29.3, fork of `@ogulcancelik/pi-auto-permissions`) | MIT | Context-aware **Bash-only** gate mirroring Claude Code `auto` mode (`approve`/`revise`/`ask_user`, 3-strike / 20-total prompt threshold, evidence cache) | **Yes** (guardian model) | No (`config.json` + `POLICY.md`) | Explicitly **Bash-only** (`read`/`write`/`edit`/MCP ungated); ~35 files |
+| `auto-permission-system` (`Navin009`) | MIT | OS sandbox (`sandbox-exec` / `bubblewrap`) + Layer-2 `tool_call` & `tool_result` guard + secret redaction + compact tool view | No | No (`sandbox.json`) | Strong OS sandboxing & output redaction; purely static policy |
+| `@zhushanwen/pi-permission` (v1.6.13) | MIT | 4 modes (`yolo`/`auto`/`approve`/`strict`) + 3-layer pipeline (`web-tree-sitter` Bash AST + rules + AI classifier) | **Yes** | No (`permission-ext-config.json`) | Heavy WASM/internal deps (`web-tree-sitter`, 4 `@zhushanwen/*` pkgs); Bash-focused |
+| `pi-bouncer` (`gvanderclay`) | MIT | Bash destructive command blocker + optional model-judged `auto` mode | **Yes** (Bash) | No | Bash-only |
+| `@bismawy/pi-jev-eye` | MIT | Regex filters + test-state tracking + TypeSafe Jev / OpenRouter / Clef semantic diff gate | **Yes** (Jev/OR) | No | Coupled to diff/supervisor workflow rather than `.claude/settings.json` |
+| `@gotgenes/pi-permission-system` (v46.1.1, fork of `MasuRii`) | MIT | Deterministic `allow`/`ask`/`deny` across built-in tools, Bash, MCP, and skills | No | No | Comprehensive deterministic matrix, no LLM vigil |
+| `@pi-kit/permissions` | MIT | Zero-runtime-dep `allow`/`ask`/`deny` over built-in + MCP tools | No | No (`pi-kit-permissions.json`) | Clean zero-dep footprint, no `.claude/settings.json` or LLM vigil |
+| `pi-guards` | MIT | `PARANOID`/`CAREFUL`/`YOLO` write & bash confirmation overlay; shares helper module with `~/.claude/hooks/` | No | No | Rebinds `Shift+Tab`; no `.claude/settings.json` parser |
+| `@senad-d/guardme` (v0.4.4) | MIT | IAM-like deny-first YAML policy (`guardme.yaml`) over shell & filesystem | No | No (YAML) | Adds YAML config surface |
+
+### COD: Verified native sidecar LLM call in Pi extensions (`examples/extensions/summarize.ts:160-191`)
+```typescript
+const model =
+  ctx.modelRegistry.find("anthropic", "claude-haiku-5-5") ??
+  ctx.modelRegistry.find("openrouter", "anthropic/claude-haiku-5-5");
+
+if (model && ctx.modelRegistry.hasConfiguredAuth(model)) {
+  const response = await ctx.modelRegistry.complete(
+    model,
+    { messages: [{ role: "user", content: [{ type: "text", text: prompt }], timestamp: Date.now() }] },
+    { reasoningEffort: "low", cacheRetention: "short", sessionId: vigilSessionId },
+  );
+  // Attribute sidecar usage cleanly in session JSONL without entering main LLM context:
+  pi.appendUsage({ kind: "vigil_overseer", provider: model.provider, model: model.id, usage: response.usage });
+}
+```
 
 ---
 
 ## Decision
 
-*(Pending Phase 1 prior-art survey and answers to `QST-PRIOR-ART-BAR` / `QST-VIGIL-MODEL-DEFAULT`.)*
+*(Ready for Jérémie's rulings on `QST-PRIOR-ART-BAR`, `QST-VIGIL-MODEL-DEFAULT`, and `QST-VIGIL-UNAPPROVED-POSTURE`.)*
 
 ---
 
 ## Action Items
 
-- [ ] Inspect Pi's bundled `examples/extensions/` and run a Perplexity MCP + npm/GitHub prior-art survey on existing Pi guardrail/permission extensions — Owner: Graphite 4
-- [ ] Summarize prior-art findings in Iteration 2 of this ADR before writing extension code — Owner: Graphite 4
+- [x] Inspect Pi's bundled `examples/extensions/` and run a Perplexity MCP + npm/GitHub prior-art survey on existing Pi guardrail/permission extensions — Owner: Graphite 4 (completed 2026-12-06)
+- [x] Summarize prior-art findings and verify `ctx.modelRegistry.complete()` in Iteration 2 of this ADR before writing extension code — Owner: Graphite 4 (completed 2026-12-06)
+- [ ] Implement Phase 2 (`pi-vigil` TypeScript package + Vitest regression suite) once the 3 `QST-*` blocks above are answered — Owner: Graphite 4
 
 ---
 
 ## Validation
 
-- [x] Graphite 4 (Gemini 4 Carbon): Founding scope faithfully captures `consulate` `ADR-0002#QST-PI-PERMISSION-GATE` ruling
-- [ ] Jérémie Lumbroso: Scope and `QST-*` framing match intent
+- [x] Graphite 4 (Gemini 4 Carbon): Prior-art survey and Pi SDK `modelRegistry.complete` / `appendUsage` surfaces verified from primary sources
+- [ ] Jérémie Lumbroso: `QST-*` rulings recorded
 
-**Notes**: Repository created private at `https://github.com/jlumbroso/pi-vigil`.
+**Notes**: Repository live (private) at `https://github.com/jlumbroso/pi-vigil`.
 
 ---
 
@@ -138,6 +192,12 @@ Options:
 - Contributors: Jérémie Lumbroso, Graphite 4 (Gemini 4 Carbon).
 - Changes: Instantiated `jlumbroso/pi-vigil` from `human-ai-collaboration-template-A`; defined Phase 1 prior-art survey and two-tier ("Rules + Haiku 5.5 Vigil") public-package architecture.
 - Outcome: Minted as `Draft`.
+
+### Iteration 2 (2026-12-06)
+- Trigger: Live Perplexity MCP activation in Pi + source audit of Pi v1.8.0's `examples/extensions/`.
+- Contributors: Graphite 4 (Gemini 4 Carbon).
+- Changes: Added full Phase 1 Prior-Art Survey (§DOC: 4 bundled examples + 9 community packages on `pi.dev/packages` & npm); verified native `ctx.modelRegistry.complete()` + `pi.appendUsage()` in `examples/extensions/summarize.ts`; sharpened `QST-PRIOR-ART-BAR` and `QST-VIGIL-MODEL-DEFAULT` with concrete evidence and added `QST-VIGIL-UNAPPROVED-POSTURE` (bounce-first vs modal-confirm in `auto` mode).
+- Outcome: Remains `Draft` — walked-first and ready for Jérémie's answers!
 
 ---
 
