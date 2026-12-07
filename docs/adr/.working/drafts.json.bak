@@ -1,0 +1,13 @@
+[
+  {
+    "key": "jlumbroso-pi-vigil:1::dddd271a4863::0",
+    "adrPath": "docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md",
+    "adrNumber": 1,
+    "questionText": "When Tier 2 (Haiku Vigil) flags a command as risky/ambiguous, should `auto` mode prompt the human immediately or bounce back to the agent first?",
+    "draftText": "OK, with Option C. This will need to be very well documented and legible to the end-user.",
+    "updatedAt": "2026-12-07T05:25:02.616Z",
+    "history": [],
+    "totalOccurrences": 1,
+    "source": "panel"
+  }
+]

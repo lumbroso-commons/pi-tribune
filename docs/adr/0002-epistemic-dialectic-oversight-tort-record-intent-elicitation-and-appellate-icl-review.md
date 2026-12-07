@@ -79,7 +79,7 @@ And his second synthesis immediately after:
 ## Questions
 
 ### QST-DIALECTIC-TRANSPORT: How should the 1-round Worker ↔ Vigil (`inquire`) exchange execute inside Pi?
-- Status: unanswered
+- Status: answered
 - Why asking: Pi v1.8.0 supports two distinct ways for Haiku 5.5 to cross-examine the working model when `inquire` triggers during `tool_call`, trading main-transcript visibility against context cleanliness and latency.
 - Need: pick a letter (or override — any shape answers)
 
@@ -92,13 +92,13 @@ Options:
 
 **C — configurable-defaulting-sidecar.** *Rationale*: In long deliberative sessions, adding 2 extra main-transcript turns (`block` → `vigil_clarify` → retry tool call) on every cautious `inquire` pollutes the main conversation tree and speeds up context compaction unnecessarily, whereas **A** leverages our observed `CH99.5%` prompt-cache hit rate to resolve benign clarifications in ~1.5 seconds while still persisting 100% of the verbatim cross-examination in the tort ledger (and attributing every token via `pi.appendUsage`). Keeping **B** as an automatic fallback and config toggle makes the mechanism rock-solid across every provider on `pi.dev`. *Confidence*: 0.85 — because `ctx.modelRegistry.complete()` (`examples/extensions/summarize.ts:183`) and 99%+ prompt cache hits on OpenRouter/Anthropic are both verified live today. *If wrong*: if providers miss prompt cache when a sidecar call uses a slightly different tool/system wrapper than the main loop (making **A** re-bill full input context!), flip the default immediately to **B — in-band-provisional-block** (which automatically shares the main loop's exact prompt cache!).
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option C is perfect!
 
 ---
 
 ### QST-TORT-LEDGER-SCOPE: Where should the immutable dialectic & reversal-condition tort ledger be stored, and how is it protected from tampering?
-- Status: unanswered
+- Status: answered
 - Why asking: Under the Tort-Law principle, the ledger's core security value is **destroying plausible deniability when a deceptive or prompt-injected worker misrepresents facts**. If the ledger lives inside `<cwd>/.pi/vigil-ledger.jsonl` writable by ordinary `bash` or `write` calls, a deceptive worker could erase or edit its own prior representation!
 - Need: pick a letter (or override — any shape answers)
 
@@ -111,13 +111,13 @@ Options:
 
 **C — canonical-agent-dir-plus-optional-repo-export.** *Rationale*: Storing runtime JSONL logs inside `<cwd>/.pi/` dirties `git status` in every repository a user opens (creating friction for public npm adopters) and puts the court record inside the defendant's own workspace. Placing the canonical append-only docket under `$PI_CODING_AGENT_DIR/vigil/ledgers/` (**A**) keeps target repos clean, automatically inherits `~/.pi/snapshot.sh`'s `git add --ignore-removal` vault protection on your machine, and lets Tier-1 `deny` seal the entire `$PI_CODING_AGENT_DIR/vigil/` directory against agent writes or shell redirections! *Confidence*: 0.92 — directly mirrors Pi's own design choice to store session JSONLs under `~/.pi/agent/sessions/` rather than `<cwd>/.pi/`. *If wrong*: if a team uses `pi-vigil` in ephemeral CI containers where `$PI_CODING_AGENT_DIR` is discarded after the job unless written into workspace artifacts, support `PI_VIGIL_LEDGER_DIR` env override for CI artifact collection.
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Option C.
 
 ---
 
 ### QST-APPELLATE-CADENCE: How should Tier-3 Frontier Appellate Review update Haiku's In-Context Learning (ICL) guidance?
-- Status: unanswered
+- Status: answered
 - Why asking: Having a frontier model (e.g., Gemini 4 Carbon / Claude Opus 4.8) batch-review Haiku 5.5's dialectics + post-execution `tool_result` outcomes to generate ICL precedents (`vigil-precedents.json`) is a powerful learning loop — **and** mutating an overseer's ICL prompt automatically without guardrails could risk gradual "precedent drift" (slowly loosening safety rules if unreviewed!).
 - Need: pick a letter (or override — any shape answers)
 
@@ -130,8 +130,8 @@ Options:
 
 **B — auto-apply-tightening-ratify-loosening.** *Rationale*: Asymmetric ratification matches security monotonicity! If the frontier Appellate reviewer catches a case where Haiku got sweet-talked or missed a subtle risk in `tool_result`, teaching Haiku to ask a sharper question next time (**tightening**) only increases safety and cannot open a hole — so waiting on human sign-off leaves a known blind spot open unnecessarily. Conversely, **loosening** a check expands the unreviewed surface (the exact Virginia expanded-range hazard from FSS-26 §3.5!), so requiring a 1-keystroke human `[Approve]` in `/vigil-review` guarantees no prompt-injected session can ever train Haiku to relax its own guard! *Confidence*: 0.90 — directly applies FSS-26 §3.5's lesson against unrecorded range expansion while keeping defensive learning zero-lag. *If wrong*: if automatic tightening ever causes a runaway ratcheting of `inquire` frequency ("overseer paranoia spiral"), cap active unratified tightenings at `K = 5` rules and flip excess proposals to **A**.
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option B sounds good, especially if human reviewing can happen in batch.
 
 ---
 

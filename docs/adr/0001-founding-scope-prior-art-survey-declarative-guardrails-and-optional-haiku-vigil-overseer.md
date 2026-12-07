@@ -101,7 +101,7 @@ Options:
 ---
 
 ### QST-VIGIL-UNAPPROVED-POSTURE: When Tier 2 (Haiku Vigil) flags a command as risky/ambiguous, should `auto` mode prompt the human immediately or bounce back to the agent first?
-- Status: unanswered
+- Status: answered
 - Why asking: Our Perplexity survey of `@hank-warren/pi-auto-permissions` surfaced a crucial UX distinction from Claude Code's `auto` mode that directly affects detached `tmux` hive seats (`pneumatic`): if `ctx.ui.confirm()` opens a modal immediately on every vigil hesitation, a detached `tmux` seat stalls (`PERM-STALL`) waiting for a human, whereas returning `{ block: true, reason }` lets the model revise to a narrower/safer command in-turn!
 - Need: pick a letter (or override — any shape answers)
 
@@ -114,8 +114,8 @@ Options:
 
 **C — configurable-modes-defaulting-careful (with `"auto"` auto-selected when `.claude/settings.json` declares `"permissionMode": "auto"`!).** *Rationale*: Look how cleanly **C** serves *both* audiences without configuration friction: a solo developer installing `pi-vigil` from npm with no `.claude/settings.json` gets `"careful"` (safe interactive confirmation dialogs, matching standard CLI expectations), **while every ADRs4AI hive repo already has `"permissionMode": "auto"` in `.claude/settings.json` (`commit 75f4bf8`)** — so `pi-vigil` reads `"permissionMode": "auto"` directly from `.claude/settings.json` and automatically enters bounce-first `auto` mode, preventing `PERM-STALL` hangs on detached `HSICTA` `tmux` seats! *Confidence*: 0.90 — because `.claude/settings.json` already carries `"permissionMode": "auto"` across the estate (`consulate/.claude/settings.json:7`), making mode selection zero-config. *If wrong*: if developers on public npm install `pi-vigil` specifically *for* hands-off `auto` mode out of the box, flip the standalone default to **A (`"auto"`)**.
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+OK, with Option C. This will need to be very well documented and legible to the end-user.
 
 ---
 
