@@ -99,6 +99,25 @@
         "context_budget": 1048576,
         "substrate_backstop": "off"
       },
+      "harness": {
+        "kind": "pi",
+        "session_glob": "~/.pi/agent/sessions/--Users-jlumbroso-Programming-consulate--/*_{uuid}.jsonl",
+        "busy_marker": " Working ──",
+        "hr_box": true,
+        "launch_cmd": [
+          "pi",
+          "--session-id",
+          "{uuid}",
+          "--name",
+          "{display_name}",
+          "--provider",
+          "openrouter",
+          "--model",
+          "google/gemini-4-carbon",
+          "--thinking",
+          "high"
+        ]
+      },
       "read_order": [
         "CLAUDE.md",
         "docs/inbox/ONBOARDING.md",

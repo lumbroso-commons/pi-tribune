@@ -223,7 +223,7 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
 
 - [x] Inspect Pi's bundled `examples/extensions/` and run a Perplexity MCP + npm/GitHub prior-art survey on existing Pi guardrail/permission extensions — Owner: Graphite 4 (completed 2026-12-06)
 - [x] Summarize prior-art findings and verify `ctx.modelRegistry.complete()` in Iteration 2 of this ADR before writing extension code — Owner: Graphite 4 (completed 2026-12-06)
-- [ ] Scaffold Phase 2 (`package.json`, `tsconfig.json`, `vitest`, Tier-1 `.claude/settings.json` rule engine, extensible covert Witness Probe registry, Tier-2 Magistrate dialectic, and Tier-3 Appellate + Batch API adapter) — Owner: Graphite 4
+- [ ] Scaffold Phase 2 (`package.json`, `tsconfig.json`, `vitest`, Tier-1 `.claude/settings.json` rule engine, extensible covert Witness Probe registry, Tier-2 Magistrate dialectic, and Tier-3 Appellate + Batch API adapter) — Owner: Witness 5 (implementation) / Graphite 4 (cross-family review & live Pi testing)
 
 ---
 

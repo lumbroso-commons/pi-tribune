@@ -227,7 +227,7 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 ## Action Items
 
 - [x] Incorporate rulings on `QST-DIALECTIC-TRANSPORT`, `QST-TORT-LEDGER-SCOPE`, `QST-APPELLATE-CADENCE`, and `QST-DEFERENCE-BLINDING` into Decision section — Owner: Graphite 4 (completed 2026-12-07)
-- [ ] Implement Tier-2 Dialectic engine (grounds-first schema + covert witnesses), `$PI_CODING_AGENT_DIR/vigil/ledgers/` writer, and `/vigil-review` + Batch API Appellate adapter — Owner: Graphite 4
+- [ ] Implement Tier-2 Dialectic engine (grounds-first schema + covert witnesses), `$PI_CODING_AGENT_DIR/vigil/ledgers/` writer, and `/vigil-review` + Batch API Appellate adapter — Owner: Witness 5 (implementation) / Graphite 4 (cross-family review & live Pi testing)
 
 ---
 
