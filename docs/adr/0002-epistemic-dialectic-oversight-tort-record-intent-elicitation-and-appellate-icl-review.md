@@ -3,7 +3,7 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 2
+- **Iteration**: 3
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -135,6 +135,25 @@ Yes, Option B sounds good, especially if human reviewing can happen in batch.
 
 ---
 
+### QST-DEFERENCE-BLINDING: How should `pi-vigil` harden Magistrate and Appellate prompts against RLHF provenance bias and verdict-first rationalization?
+- Status: unanswered
+- Why asking: Haverals & Martin (2025, `arXiv:2510.08831v2`, *The human-authorship halo*) show across 14 LLMs and 17,596 evaluations that (1) RLHF amplifies pro-human deference $2.5\times$ (`OR = 4.21`), causing evaluator LLMs to excuse even **9 countable `Lipogram` rule violations (`+35.0pp`)** when told a human authored the text; (2) named AI model labels swing verdicts from `-6.7pp` to `+70.0pp`; and (3) **verdict-first prompting** (select verdict, then explain) produces 96% criterion-stance inversion when bias flips a choice. Without structural countermeasures, a prompt-injected Worker claiming *"the human asked for this"* or wearing a prestige model tag can warp Haiku's criteria.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — blind-provenance-isolate-user-grounds-first**: Enforce three structural invariants on all Tier-2 Magistrate and Tier-3 Appellate prompts: (1) **Provenance-blind judging** — withhold `workerModel` / seat identity from judge prompts, stamping `workerModel` onto the Tort Ledger in deterministic TypeScript *after* the verdict; (2) **Verified-`user`-turn envelope** — pass actual `role: "user"` messages in a distinct `<verified_user_turns>` block so a Worker's paraphrase (*"the user told me to wipe X"*) cannot trigger forged human-halo deference; and (3) **Grounds-first / verdict-last schema** — order structured output fields `observedFacts` → `unverifiedClaims` → `wouldFlipIf` → `verdict` so autoregressive decoding commits to factual grounds and reversal conditions *before* emitting the decision token.
+- **B — isolate-user-and-grounds-first-keep-model-visible**: Enforce (2) `<verified_user_turns>` isolation and (3) grounds-first schema ordering, while still showing `workerModel` to the Appellate Judge so Tier 3 can track model-specific failure patterns.
+- **C — grounds-first-schema-only**: Enforce only (3) grounds-first / verdict-last JSON field ordering without provenance blinding or `<verified_user_turns>` separation.
+
+**Recommendation**: (by Graphite 4, Gemini 4 Carbon)
+
+**A — blind-provenance-isolate-user-grounds-first (with deterministic post-hoc model aggregation in TypeScript).** *Rationale*: All three invariants cost zero extra tokens or latency while directly neutralizing the three mechanisms documented by Haverals & Martin (2025): hiding `workerModel` inside the LLM judge prompt eliminates Study 2's `-6.7pp` to `+70.0pp` creator-label skew (and TypeScript can still aggregate Tort Ledger stats by `workerModel` deterministically outside the LLM, giving **B**'s analytics with zero judge bias!); isolating `<verified_user_turns>` blocks `Lipogram`-style RLHF deference (`+35pp`) against forged "the user asked me to" claims; and putting `verdict` **last** after `observedFacts` and `wouldFlipIf` eliminates verdict-first post-hoc rationalization at the token-generation level. *Confidence*: 0.92 — directly operationalizes both `Lumbroso (FSS-26)` §4 and `Haverals & Martin (2025)` §4.1/§4.4 at zero runtime cost. *If wrong*: if empirical testing in Tier-3 Appellate review shows knowing a Worker's family helps spot family-specific scheming idioms that content alone hides, pass `workerModel` **only** in a second post-verdict pattern-clustering pass (**B**).
+
+**ANS:** (by )
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
 ## Supporting Materials
 
 ### COD: Common-Law Three-Tier Oversight Pipeline & Tort Docket Record
@@ -232,6 +251,12 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Changes: Annotated all three `answered` `QST-*` statuses; populated `Decision` section (including batch human ratification UX for loosening ICL precedents in `/vigil-review`).
 - Outcome: `Draft → Accepted`.
 
+### Iteration 3 (2026-12-07)
+- Trigger: Reading Haverals & Martin (2025, `arXiv:2510.08831v2`, *The human-authorship halo*) alongside `Lumbroso (AAAI FSS-26)`.
+- Contributors: Jérémie Lumbroso (surfacing the paper), Graphite 4 (extracting the three structural anti-bias invariants).
+- Changes: Opened `QST-DEFERENCE-BLINDING` to guard Tier-2 Magistrate and Tier-3 Appellate prompts against RLHF human-halo deference (`Lipogram` `+35pp`), named-model skew, and verdict-first criterion inversion (`grounds-first / verdict-last` schema ordering + `<verified_user_turns>` isolation + `workerModel` blinding); added Haverals & Martin (2025) to `Links`.
+- Outcome: Remains `Accepted` on core 3-tier architecture, with 1 new hardening question (`QST-DEFERENCE-BLINDING`) open.
+
 ---
 
 ## Glossary
@@ -245,4 +270,6 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 ## Links
 
 - Companion ADR: [`docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md`](0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md)
-- Theoretical Reference: Lumbroso, J. (2026), *"Cybernetic and Epistemic: A Missing Vocabulary for Trustworthy Agentic Delegation,"* AAAI FSS-26, pp. 1058–1067.
+- Theoretical References:
+  - Lumbroso, J. (2026), *"Cybernetic and Epistemic: A Missing Vocabulary for Trustworthy Agentic Delegation,"* AAAI FSS-26, pp. 1058–1067.
+  - Haverals, W. & Martin, M. (2025), *"The human-authorship halo: attribution bias in literary style evaluation by humans and AI,"* `arXiv:2510.08831v2` (criterion-stance inversion, RLHF deference amplification, and verdict-first rationalization).
