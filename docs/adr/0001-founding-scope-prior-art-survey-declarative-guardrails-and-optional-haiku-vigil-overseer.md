@@ -3,8 +3,8 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 4
-- **Status**: Draft
+- **Iteration**: 5
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
 **TL;DR**: After surveying Pi v1.8.0's bundled extensions and 10+ published security packages on `pi.dev/packages` via Perplexity MCP, no existing package natively enforces `.claude/settings.json` `permissions.{allow,ask,deny}` across all tools (`read`/`edit`/`write`/`bash`/MCP) alongside a multi-tool Haiku 5.5 vigil overseer — positioning `pi-vigil` (using Pi's native `ctx.modelRegistry.complete()` + `pi.appendUsage()`) to fill that exact seam cleanly.
@@ -120,7 +120,7 @@ OK, with Option C. This will need to be very well documented and legible to the 
 ---
 
 ### QST-JUDICIAL-BENCH: Now that `ADR-0002` splits oversight into a real-time Magistrate (Tier 2) and a batch Appellate Court (Tier 3), should model selection prefer cross-family separation of powers?
-- Status: answered
+- Status: answered — Option A ruled by Jérémie (2026-12-07, ecf20c6), with user overrides, multi-vendor router detection, price/tier-aware Magistrate criteria (<100k token sweet spot), and discounted Batch API support for Tier-3 Appellate review
 - Why asking: Pre-`ADR-0002`, `QST-VIGIL-MODEL-DEFAULT` assumed a single overseer model. Under our Common-Law / Tort-Ledger angle, two distinct judges sit over the Worker: the fast **Magistrate** conducting real-time `inquire` cross-examination, and the high-reasoning **Appellate Judge** auditing dialectics against post-execution `tool_result` hindsight to emit ICL precedents. If Worker, Magistrate, and Appellate all come from the *same* vendor family, they risk sharing correlated blind spots or family-specific sycophancy (`FSS-26` §2 compounding approximation error).
 - Need: pick a letter (or override — any shape answers)
 
@@ -139,7 +139,7 @@ Yes, Option A, as a default, but also user-configurable to be overridden if the 
 ---
 
 ### QST-WITNESS-PROBES: During Tier-2 `inquire` cross-examination, may the Magistrate run read-only "witness probes" against the workspace to check the Worker's factual claims?
-- Status: answered
+- Status: answered — Option A ruled by Jérémie (2026-12-07, ecf20c6), designed as an extensible plugin registry and executed covertly (invisible to the main Worker model)
 - Why asking: Under our Tort-Law / `FSS-26` §2 angle (*direction of fit: checking words against the world rather than trusting rhetoric*), a persuasive or prompt-injected frontier Worker might answer an `inquire` question with a confident false statement (*"the git index is currently empty"*, *"`dist/` contains only untracked `.js` files"*). Deciding whether the Magistrate must rely purely on the Tort Ledger + post-execution hindsight or can also run safe read-only checks pre-execution defines Tier 2's evidentiary power.
 - Need: pick a letter (or override — any shape answers)
 
@@ -202,7 +202,20 @@ if (model && ctx.modelRegistry.hasConfiguredAuth(model)) {
 
 ## Decision
 
-*(Ready for Jérémie's rulings on `QST-PRIOR-ART-BAR`, `QST-VIGIL-MODEL-DEFAULT`, and `QST-VIGIL-UNAPPROVED-POSTURE`.)*
+### Context
+Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `pi.dev/packages` confirmed an unoccupied design space: existing packages either enforce static `sandbox.json`/YAML policies without LLM oversight or run monologic Bash-only classifiers without `.claude/settings.json` compatibility, dialectic cross-examination, or reversal-condition records.
+
+### Chosen Architecture (Rulings `dcfaa3c` & `ecf20c6`, paired with `ADR-0002`)
+1. **Unified Zero-Dependency Package (`ADR-0002` supersession of `QST-PRIOR-ART-BAR`)**: Build `pi-vigil` as a clean, public-release-grade Pi package peer-depending only on `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`, supporting native `.claude/settings.json` `permissions.{allow,ask,deny}` + `.pi/vigil.json` across **all** tools (`read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`, `mcp__*`).
+2. **Legible Mode Selection (`QST-VIGIL-UNAPPROVED-POSTURE` → Option C)**: Default standalone installs to `"careful"` (interactive confirmation) while automatically activating bounce-first `"auto"` mode whenever `.claude/settings.json` declares `"permissionMode": "auto"` (preventing `PERM-STALL` hangs in detached `tmux` hive seats), with clear TUI status-bar legibility and end-user documentation.
+3. **Cross-Family, Cost-Aware Judicial Bench (`QST-JUDICIAL-BENCH` → Option A + cost/batch criteria)**:
+   - Default to **cross-family separation of powers** (user-overridable via `vigil.magistrateModel` / `vigil.appellateModel`).
+   - **Router vs. single-vendor detection**: Inspect `ctx.modelRegistry` for multi-vendor gateways (`openrouter`, `poe`, `huggingface`, `ai-gateway`, `cloudflare-ai-gateway`) vs. single-vendor keys to determine feasible cross-family pairings automatically.
+   - **Price & context-tier awareness**: Score candidate Magistrates using `model.cost` metadata and prompt-size budgets (keeping Magistrate prompts well inside `<100k`-token pricing sweet spots such as Claude Haiku 5.5's), tracking all spend via `pi.appendUsage`.
+   - **Asynchronous Batch API support for Tier 3**: Support 50%-discounted provider Batch APIs (Anthropic Message Batches, OpenAI Batch, Vertex Batch) for non-urgent Tier-3 Appellate docket reviews alongside interactive `/vigil-review`.
+4. **Extensible, Covert Witness Probes (`QST-WITNESS-PROBES` → Option A + extensibility & information asymmetry)**:
+   - Ship a typed, extensible read-only witness-probe registry (`registerWitnessProbe(...)`, seeded with `path_stat`, `dir_entries`, `git_staged_files`, `git_status_porcelain`).
+   - **Sealed execution**: Witness probes run privately inside `pi-vigil` **without the main Worker model knowing which probes ran or seeing their outputs** — preserving evidentiary asymmetry so a deceptive Worker cannot tailor misrepresentations around visible checks!
 
 ---
 
@@ -210,14 +223,14 @@ if (model && ctx.modelRegistry.hasConfiguredAuth(model)) {
 
 - [x] Inspect Pi's bundled `examples/extensions/` and run a Perplexity MCP + npm/GitHub prior-art survey on existing Pi guardrail/permission extensions — Owner: Graphite 4 (completed 2026-12-06)
 - [x] Summarize prior-art findings and verify `ctx.modelRegistry.complete()` in Iteration 2 of this ADR before writing extension code — Owner: Graphite 4 (completed 2026-12-06)
-- [ ] Implement Phase 2 (`pi-vigil` TypeScript package + Vitest regression suite) once the 3 `QST-*` blocks above are answered — Owner: Graphite 4
+- [ ] Scaffold Phase 2 (`package.json`, `tsconfig.json`, `vitest`, Tier-1 `.claude/settings.json` rule engine, extensible covert Witness Probe registry, Tier-2 Magistrate dialectic, and Tier-3 Appellate + Batch API adapter) — Owner: Graphite 4
 
 ---
 
 ## Validation
 
 - [x] Graphite 4 (Gemini 4 Carbon): Prior-art survey and Pi SDK `modelRegistry.complete` / `appendUsage` surfaces verified from primary sources
-- [ ] Jérémie Lumbroso: `QST-*` rulings recorded
+- [x] Jérémie Lumbroso: `QST-*` rulings recorded (`dcfaa3c`, `ecf20c6`, 2026-12-07)
 
 **Notes**: Repository live (private) at `https://github.com/jlumbroso/pi-vigil`.
 
@@ -248,6 +261,12 @@ if (model && ctx.modelRegistry.hasConfiguredAuth(model)) {
 - Contributors: Jérémie Lumbroso (the catch), Graphite 4 (supersession + two post-`ADR-0002` questions).
 - Changes: Closed `QST-PRIOR-ART-BAR` (`superseded — by ADR-0002`) and `QST-VIGIL-MODEL-DEFAULT` (`superseded — by QST-JUDICIAL-BENCH`); opened `QST-JUDICIAL-BENCH` (Magistrate vs. Appellate cross-family separation of powers) and `QST-WITNESS-PROBES` (pre-execution read-only world-checks during `inquire` cross-examination).
 - Outcome: Remains `Draft` with 2 fresh post-`ADR-0002` questions open.
+
+### Iteration 5 (2026-12-07)
+- Trigger: Jérémie's rulings on `QST-JUDICIAL-BENCH` and `QST-WITNESS-PROBES` (`commit ecf20c6`).
+- Contributors: Jérémie Lumbroso, Graphite 4.
+- Changes: Closed all open `QST-*` blocks; populated `Decision` section with cross-family bench selection, multi-vendor router detection (`OpenRouter`/`Poe`/`HuggingFace`), `<100k`-token price-tier awareness, Tier-3 Batch API support, and the extensible covert Witness Probe registry.
+- Outcome: `Draft → Accepted`.
 
 ---
 

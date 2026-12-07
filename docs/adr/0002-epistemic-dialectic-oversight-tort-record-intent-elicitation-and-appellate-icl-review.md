@@ -3,7 +3,7 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 3
+- **Iteration**: 4
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -136,7 +136,7 @@ Yes, Option B sounds good, especially if human reviewing can happen in batch.
 ---
 
 ### QST-DEFERENCE-BLINDING: How should `pi-vigil` harden Magistrate and Appellate prompts against RLHF provenance bias and verdict-first rationalization?
-- Status: answered
+- Status: answered — Option A ruled by Jérémie (2026-12-07, ecf20c6): provenance-blind judge prompts + isolated <verified_user_turns> envelope + grounds-first/verdict-last schema ordering
 - Why asking: Haverals & Martin (2025, `arXiv:2510.08831v2`, *The human-authorship halo*) show across 14 LLMs and 17,596 evaluations that (1) RLHF amplifies pro-human deference $2.5\times$ (`OR = 4.21`), causing evaluator LLMs to excuse even **9 countable `Lipogram` rule violations (`+35.0pp`)** when told a human authored the text; (2) named AI model labels swing verdicts from `-6.7pp` to `+70.0pp`; and (3) **verdict-first prompting** (select verdict, then explain) produces 96% criterion-stance inversion when bias flips a choice. Without structural countermeasures, a prompt-injected Worker claiming *"the human asked for this"* or wearing a prestige model tag can warp Haiku's criteria.
 - Need: pick a letter (or override — any shape answers)
 
@@ -212,10 +212,11 @@ Example `.jsonl` entry in `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd>--/<session
 ### Context
 Monologic "colonial" oversight classifiers either blindly block capable working models on keyhole heuristics or rubber-stamp risky actions without recording testable grounds (`Lumbroso, AAAI FSS-26` Footnote 1 & §4). `pi-vigil` replaces monologic gating with a three-tier common-law architecture that elicits explicit factual commitments, records reversal conditions, and refines overseer judgment via post-execution appellate review.
 
-### Chosen Architecture (Rulings `dcfaa3c`)
+### Chosen Architecture (Rulings `dcfaa3c` & `ecf20c6`)
 1. **Dialectic Transport (`QST-DIALECTIC-TRANSPORT` → Option C)**: Default to prompt-cached sidecar sub-turns (`ctx.modelRegistry.complete()` inside `tool_call`, zero main-transcript bloat, usage logged via `pi.appendUsage({ kind: "vigil_dialectic" })`), falling back automatically to in-band provisional blocks if unsupported or configured via `vigil.dialecticTransport = "in-band"`.
 2. **Tamper-Guarded Tort Ledger (`QST-TORT-LEDGER-SCOPE` → Option C)**: Store canonical append-only dockets under `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd-slug>--/<session-id>.jsonl` (protected by Tier-1 hard `deny` rules against worker `write`/`edit`/`bash` tampering, with `PI_VIGIL_LEDGER_DIR` override for CI and `/vigil-export` for sanitized repo export).
 3. **Asymmetric Batch Appellate ICL (`QST-APPELLATE-CADENCE` → Option B + batch review)**: Frontier Appellate review compares pre-execution worker claims against actual `tool_result` outcomes — flagging misrepresentations, auto-applying **tightening** ICL precedents (`K = 5` cap), and queuing **loosening** precedents into a **batch review UI** (`/vigil-review`) so the human can ratify or reject accumulated house-idiom exemptions in one sitting.
+4. **Anti-Deference & Verdict-Last Traceability (`QST-DEFERENCE-BLINDING` → Option A)**: Withhold `workerModel` / seat prestige inside Magistrate & Appellate prompts (stamping `workerModel` deterministically onto the Tort Ledger post-verdict), isolate genuine `role: "user"` messages inside `<verified_user_turns>`, and enforce `observedFacts` → `unverifiedClaims` → `wouldFlipIf` → `verdict` field order (`Haverals & Martin 2025`; `Lumbroso FSS-26` §4).
 
 ### Consequences
 - Every non-trivial `auto`-mode approval carries `ground` + `would_flip_if` on a tamper-guarded ledger, satisfying FSS-26 §4's perturbation-auditability criterion.
@@ -225,8 +226,8 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 
 ## Action Items
 
-- [x] Incorporate rulings on `QST-DIALECTIC-TRANSPORT`, `QST-TORT-LEDGER-SCOPE`, and `QST-APPELLATE-CADENCE` into Decision section — Owner: Graphite 4 (completed 2026-12-07)
-- [ ] Implement Tier-2 Dialectic engine, `$PI_CODING_AGENT_DIR/vigil/ledgers/` writer, and `/vigil-review` batch loosening-ratification UI once `ADR-0001`'s remaining two `QST-*` items close — Owner: Graphite 4
+- [x] Incorporate rulings on `QST-DIALECTIC-TRANSPORT`, `QST-TORT-LEDGER-SCOPE`, `QST-APPELLATE-CADENCE`, and `QST-DEFERENCE-BLINDING` into Decision section — Owner: Graphite 4 (completed 2026-12-07)
+- [ ] Implement Tier-2 Dialectic engine (grounds-first schema + covert witnesses), `$PI_CODING_AGENT_DIR/vigil/ledgers/` writer, and `/vigil-review` + Batch API Appellate adapter — Owner: Graphite 4
 
 ---
 
@@ -256,6 +257,12 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Contributors: Jérémie Lumbroso (surfacing the paper), Graphite 4 (extracting the three structural anti-bias invariants).
 - Changes: Opened `QST-DEFERENCE-BLINDING` to guard Tier-2 Magistrate and Tier-3 Appellate prompts against RLHF human-halo deference (`Lipogram` `+35pp`), named-model skew, and verdict-first criterion inversion (`grounds-first / verdict-last` schema ordering + `<verified_user_turns>` isolation + `workerModel` blinding); added Haverals & Martin (2025) to `Links`.
 - Outcome: Remains `Accepted` on core 3-tier architecture, with 1 new hardening question (`QST-DEFERENCE-BLINDING`) open.
+
+### Iteration 4 (2026-12-07)
+- Trigger: Jérémie's ruling on `QST-DEFERENCE-BLINDING` (`commit ecf20c6`).
+- Contributors: Jérémie Lumbroso, Graphite 4.
+- Changes: Closed `QST-DEFERENCE-BLINDING` (`Option A`); locked all four architectural pillars into `Decision`.
+- Outcome: Remains `Accepted`; 0 open questions remaining.
 
 ---
 
