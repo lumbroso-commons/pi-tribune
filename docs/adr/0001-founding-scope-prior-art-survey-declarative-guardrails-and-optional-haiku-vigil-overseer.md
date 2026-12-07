@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 2
+- **Iteration**: 3
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -101,7 +101,7 @@ Options:
 ---
 
 ### QST-VIGIL-UNAPPROVED-POSTURE: When Tier 2 (Haiku Vigil) flags a command as risky/ambiguous, should `auto` mode prompt the human immediately or bounce back to the agent first?
-- Status: answered
+- Status: answered — Option C ruled by Jérémie (2026-12-07, dcfaa3c), with prominent end-user legibility & documentation required
 - Why asking: Our Perplexity survey of `@hank-warren/pi-auto-permissions` surfaced a crucial UX distinction from Claude Code's `auto` mode that directly affects detached `tmux` hive seats (`pneumatic`): if `ctx.ui.confirm()` opens a modal immediately on every vigil hesitation, a detached `tmux` seat stalls (`PERM-STALL`) waiting for a human, whereas returning `{ block: true, reason }` lets the model revise to a narrower/safer command in-turn!
 - Need: pick a letter (or override — any shape answers)
 
@@ -198,6 +198,12 @@ if (model && ctx.modelRegistry.hasConfiguredAuth(model)) {
 - Contributors: Graphite 4 (Gemini 4 Carbon).
 - Changes: Added full Phase 1 Prior-Art Survey (§DOC: 4 bundled examples + 9 community packages on `pi.dev/packages` & npm); verified native `ctx.modelRegistry.complete()` + `pi.appendUsage()` in `examples/extensions/summarize.ts`; sharpened `QST-PRIOR-ART-BAR` and `QST-VIGIL-MODEL-DEFAULT` with concrete evidence and added `QST-VIGIL-UNAPPROVED-POSTURE` (bounce-first vs modal-confirm in `auto` mode).
 - Outcome: Remains `Draft` — walked-first and ready for Jérémie's answers!
+
+### Iteration 3 (2026-12-07)
+- Trigger: Jérémie's feedback commit (`dcfaa3c`).
+- Contributors: Jérémie Lumbroso, Graphite 4.
+- Changes: Closed `QST-VIGIL-UNAPPROVED-POSTURE` (`Option C`, requiring crisp end-user mode documentation & legibility); noted that `QST-PRIOR-ART-BAR` and `QST-VIGIL-MODEL-DEFAULT` were not included in `dcfaa3c`'s panel promotion (`drafts-archive.json` promoted 4 of 6 items) so they remain visibly `unanswered` pending confirmation.
+- Outcome: Remains `Draft` pending `QST-PRIOR-ART-BAR` and `QST-VIGIL-MODEL-DEFAULT`.
 
 ---
 

@@ -3,8 +3,8 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 1
-- **Status**: Draft
+- **Iteration**: 2
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
 **TL;DR**: Design `pi-vigil` as a three-tier common-law oversight system operationalizing Lumbroso (AAAI FSS-26, Footnote 1 & §4): Tier 1 invariant statutory rules, Tier 2 bounded Haiku 5.5 dialectic cross-examination (`inquire`) that records reversal conditions and forces explicit intent/factual commitments onto a tamper-protected tort ledger, and Tier 3 frontier-model batch appellate review that audits dialectics against post-execution `tool_result` outcomes to distill In-Context Learning (ICL) precedents for Haiku.
@@ -79,7 +79,7 @@ And his second synthesis immediately after:
 ## Questions
 
 ### QST-DIALECTIC-TRANSPORT: How should the 1-round Worker ↔ Vigil (`inquire`) exchange execute inside Pi?
-- Status: answered
+- Status: answered — Option C ruled by Jérémie (2026-12-07, dcfaa3c): prompt-cached sidecar sub-turn default with in-band fallback/toggle
 - Why asking: Pi v1.8.0 supports two distinct ways for Haiku 5.5 to cross-examine the working model when `inquire` triggers during `tool_call`, trading main-transcript visibility against context cleanliness and latency.
 - Need: pick a letter (or override — any shape answers)
 
@@ -98,7 +98,7 @@ Yes, Option C is perfect!
 ---
 
 ### QST-TORT-LEDGER-SCOPE: Where should the immutable dialectic & reversal-condition tort ledger be stored, and how is it protected from tampering?
-- Status: answered
+- Status: answered — Option C ruled by Jérémie (2026-12-07, dcfaa3c): tamper-guarded canonical ledger in $PI_CODING_AGENT_DIR/vigil/ledgers/ + optional /vigil-export
 - Why asking: Under the Tort-Law principle, the ledger's core security value is **destroying plausible deniability when a deceptive or prompt-injected worker misrepresents facts**. If the ledger lives inside `<cwd>/.pi/vigil-ledger.jsonl` writable by ordinary `bash` or `write` calls, a deceptive worker could erase or edit its own prior representation!
 - Need: pick a letter (or override — any shape answers)
 
@@ -117,7 +117,7 @@ Option C.
 ---
 
 ### QST-APPELLATE-CADENCE: How should Tier-3 Frontier Appellate Review update Haiku's In-Context Learning (ICL) guidance?
-- Status: answered
+- Status: answered — Option B ruled by Jérémie (2026-12-07, dcfaa3c): auto-apply tightenings, batch human ratification for loosenings
 - Why asking: Having a frontier model (e.g., Gemini 4 Carbon / Claude Opus 4.8) batch-review Haiku 5.5's dialectics + post-execution `tool_result` outcomes to generate ICL precedents (`vigil-precedents.json`) is a powerful learning loop — **and** mutating an overseer's ICL prompt automatically without guardrails could risk gradual "precedent drift" (slowly loosening safety rules if unreviewed!).
 - Need: pick a letter (or override — any shape answers)
 
@@ -190,20 +190,31 @@ Example `.jsonl` entry in `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd>--/<session
 
 ## Decision
 
-*(Ready for Jérémie's rulings alongside `ADR-0001`.)*
+### Context
+Monologic "colonial" oversight classifiers either blindly block capable working models on keyhole heuristics or rubber-stamp risky actions without recording testable grounds (`Lumbroso, AAAI FSS-26` Footnote 1 & §4). `pi-vigil` replaces monologic gating with a three-tier common-law architecture that elicits explicit factual commitments, records reversal conditions, and refines overseer judgment via post-execution appellate review.
+
+### Chosen Architecture (Rulings `dcfaa3c`)
+1. **Dialectic Transport (`QST-DIALECTIC-TRANSPORT` → Option C)**: Default to prompt-cached sidecar sub-turns (`ctx.modelRegistry.complete()` inside `tool_call`, zero main-transcript bloat, usage logged via `pi.appendUsage({ kind: "vigil_dialectic" })`), falling back automatically to in-band provisional blocks if unsupported or configured via `vigil.dialecticTransport = "in-band"`.
+2. **Tamper-Guarded Tort Ledger (`QST-TORT-LEDGER-SCOPE` → Option C)**: Store canonical append-only dockets under `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd-slug>--/<session-id>.jsonl` (protected by Tier-1 hard `deny` rules against worker `write`/`edit`/`bash` tampering, with `PI_VIGIL_LEDGER_DIR` override for CI and `/vigil-export` for sanitized repo export).
+3. **Asymmetric Batch Appellate ICL (`QST-APPELLATE-CADENCE` → Option B + batch review)**: Frontier Appellate review compares pre-execution worker claims against actual `tool_result` outcomes — flagging misrepresentations, auto-applying **tightening** ICL precedents (`K = 5` cap), and queuing **loosening** precedents into a **batch review UI** (`/vigil-review`) so the human can ratify or reject accumulated house-idiom exemptions in one sitting.
+
+### Consequences
+- Every non-trivial `auto`-mode approval carries `ground` + `would_flip_if` on a tamper-guarded ledger, satisfying FSS-26 §4's perturbation-auditability criterion.
+- Deceptive or prompt-injected workers lose plausible deniability during `inquire` cross-examination, while cooperative workers clarify benign house idioms without blind syntax mutation.
 
 ---
 
 ## Action Items
 
-- [ ] Incorporate rulings on `QST-DIALECTIC-TRANSPORT`, `QST-TORT-LEDGER-SCOPE`, and `QST-APPELLATE-CADENCE` alongside `ADR-0001` before scaffolding Phase 2 code — Owner: Graphite 4
+- [x] Incorporate rulings on `QST-DIALECTIC-TRANSPORT`, `QST-TORT-LEDGER-SCOPE`, and `QST-APPELLATE-CADENCE` into Decision section — Owner: Graphite 4 (completed 2026-12-07)
+- [ ] Implement Tier-2 Dialectic engine, `$PI_CODING_AGENT_DIR/vigil/ledgers/` writer, and `/vigil-review` batch loosening-ratification UI once `ADR-0001`'s remaining two `QST-*` items close — Owner: Graphite 4
 
 ---
 
 ## Validation
 
 - [x] Graphite 4 (Gemini 4 Carbon): Captures the Tort-Law intent-elicitation principle, bounded dialectic, FSS-26 Footnote 1/§4 reversal conditions, and asymmetric Appellate ICL loop
-- [ ] Jérémie Lumbroso: Captures intent and `QST-*` rulings recorded
+- [x] Jérémie Lumbroso: Captures intent and `QST-*` rulings recorded (`dcfaa3c`, 2026-12-07)
 
 ---
 
@@ -214,6 +225,12 @@ Example `.jsonl` entry in `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd>--/<session
 - Contributors: Jérémie Lumbroso (colonial-vs-dialectic oversight, Tort-Law evidentiary/intent-leakage framing, Frontier Appellate ICL batch review), Graphite 4 (anti-persuasion witness checks, tamper-guarded ledger, asymmetric tightening-vs-loosening ICL ratification).
 - Changes: Minted `ADR-0002` with three ORRCF questions and the complete three-tier Statute → Magistrate → Appellate architecture.
 - Outcome: Minted as `Draft`.
+
+### Iteration 2 (2026-12-07)
+- Trigger: Jérémie's answers on all three `QST-*` blocks (`commit dcfaa3c`).
+- Contributors: Jérémie Lumbroso, Graphite 4.
+- Changes: Annotated all three `answered` `QST-*` statuses; populated `Decision` section (including batch human ratification UX for loosening ICL precedents in `/vigil-review`).
+- Outcome: `Draft → Accepted`.
 
 ---
 
