@@ -9,5 +9,16 @@
     "history": [],
     "totalOccurrences": 1,
     "source": "panel"
+  },
+  {
+    "key": "jlumbroso-pi-vigil:2::ee618f145c9b::0",
+    "adrPath": "docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md",
+    "adrNumber": 2,
+    "questionText": "How should `pi-vigil` harden Magistrate and Appellate prompts against RLHF provenance bias and verdict-first rationalization?",
+    "draftText": "Yes, Option A is exactly what we need for traceability.",
+    "updatedAt": "2026-12-07T17:15:45.043Z",
+    "history": [],
+    "totalOccurrences": 1,
+    "source": "panel"
   }
 ]

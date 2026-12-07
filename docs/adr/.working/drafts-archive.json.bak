@@ -59,5 +59,66 @@
     "source": "panel",
     "archivedAt": "2026-12-07T05:25:02.451Z",
     "reason": "promoted"
+  },
+  {
+    "key": "jlumbroso-pi-vigil:2::ee618f145c9b::0",
+    "adrPath": "docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md",
+    "adrNumber": 2,
+    "questionText": "How should `pi-vigil` harden Magistrate and Appellate prompts against RLHF provenance bias and verdict-first rationalization?",
+    "draftText": "Yes, Option A is ",
+    "updatedAt": "2026-12-07T17:15:39.420Z",
+    "history": [],
+    "totalOccurrences": 1,
+    "source": "panel",
+    "archivedAt": "2026-12-07T17:15:44.910Z",
+    "reason": "promoted"
+  },
+  {
+    "key": "jlumbroso-pi-vigil:1::137f410ca0d4::0",
+    "adrPath": "docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md",
+    "adrNumber": 1,
+    "questionText": "Now that `ADR-0002` splits oversight into a real-time Magistrate (Tier 2) and a batch Appellate Court (Tier 3), should model selection prefer cross-family separation of powers?",
+    "draftText": "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" pricing, which can sometimes be drastically more cost-effective. The batch Appellate Court (Tier 3) design could work on cheaper, slower \"batch\" requests.",
+    "updatedAt": "2026-12-07T17:23:23.712Z",
+    "history": [
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens.",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we ",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" ",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" pricing ",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" pricing, which can sometimes be drastically more ",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" pricing, which can sometimes be drastically more cost-effective. ",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" pricing, which can sometimes be drastically more cost-effective. The batch o",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" pricing, which can sometimes be drastically more cost-effective. The batch Appelate Court ",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" pricing, which can sometimes be drastically more cost-effective. The batch Appellate Court (Tier 3) ",
+      "Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any \"batch\" pricing, which can sometimes be drastically more cost-effective. The batch Appellate Court (Tier 3) design could work on cheaper, slower \"batch\" requests"
+    ],
+    "totalOccurrences": 1,
+    "source": "panel",
+    "archivedAt": "2026-12-07T17:23:24.623Z",
+    "reason": "promoted"
+  },
+  {
+    "key": "jlumbroso-pi-vigil:1::61573fcc399b::0",
+    "adrPath": "docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md",
+    "adrNumber": 1,
+    "questionText": "During Tier-2 `inquire` cross-examination, may the Magistrate run read-only \"witness probes\" against the workspace to check the Worker's factual claims?",
+    "draftText": "Option A. Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the main model knowing.",
+    "updatedAt": "2026-12-07T17:24:33.693Z",
+    "history": [
+      "Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the m",
+      "Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks ",
+      "Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the ",
+      "Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the o",
+      "Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the ",
+      "Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the m",
+      "Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the main model ",
+      "Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the main model knowing.",
+      "OYes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the main model knowing.",
+      "Option AYes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the main model knowing."
+    ],
+    "totalOccurrences": 1,
+    "source": "panel",
+    "archivedAt": "2026-12-07T17:24:35.343Z",
+    "reason": "promoted"
   }
 ]

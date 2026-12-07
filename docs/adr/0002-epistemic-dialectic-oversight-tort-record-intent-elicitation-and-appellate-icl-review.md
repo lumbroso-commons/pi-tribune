@@ -136,7 +136,7 @@ Yes, Option B sounds good, especially if human reviewing can happen in batch.
 ---
 
 ### QST-DEFERENCE-BLINDING: How should `pi-vigil` harden Magistrate and Appellate prompts against RLHF provenance bias and verdict-first rationalization?
-- Status: unanswered
+- Status: answered
 - Why asking: Haverals & Martin (2025, `arXiv:2510.08831v2`, *The human-authorship halo*) show across 14 LLMs and 17,596 evaluations that (1) RLHF amplifies pro-human deference $2.5\times$ (`OR = 4.21`), causing evaluator LLMs to excuse even **9 countable `Lipogram` rule violations (`+35.0pp`)** when told a human authored the text; (2) named AI model labels swing verdicts from `-6.7pp` to `+70.0pp`; and (3) **verdict-first prompting** (select verdict, then explain) produces 96% criterion-stance inversion when bias flips a choice. Without structural countermeasures, a prompt-injected Worker claiming *"the human asked for this"* or wearing a prestige model tag can warp Haiku's criteria.
 - Need: pick a letter (or override — any shape answers)
 
@@ -149,8 +149,8 @@ Options:
 
 **A — blind-provenance-isolate-user-grounds-first (with deterministic post-hoc model aggregation in TypeScript).** *Rationale*: All three invariants cost zero extra tokens or latency while directly neutralizing the three mechanisms documented by Haverals & Martin (2025): hiding `workerModel` inside the LLM judge prompt eliminates Study 2's `-6.7pp` to `+70.0pp` creator-label skew (and TypeScript can still aggregate Tort Ledger stats by `workerModel` deterministically outside the LLM, giving **B**'s analytics with zero judge bias!); isolating `<verified_user_turns>` blocks `Lipogram`-style RLHF deference (`+35pp`) against forged "the user asked me to" claims; and putting `verdict` **last** after `observedFacts` and `wouldFlipIf` eliminates verdict-first post-hoc rationalization at the token-generation level. *Confidence*: 0.92 — directly operationalizes both `Lumbroso (FSS-26)` §4 and `Haverals & Martin (2025)` §4.1/§4.4 at zero runtime cost. *If wrong*: if empirical testing in Tier-3 Appellate review shows knowing a Worker's family helps spot family-specific scheming idioms that content alone hides, pass `workerModel` **only** in a second post-verdict pattern-clustering pass (**B**).
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option A is exactly what we need for traceability.
 
 ---
 

@@ -120,7 +120,7 @@ OK, with Option C. This will need to be very well documented and legible to the 
 ---
 
 ### QST-JUDICIAL-BENCH: Now that `ADR-0002` splits oversight into a real-time Magistrate (Tier 2) and a batch Appellate Court (Tier 3), should model selection prefer cross-family separation of powers?
-- Status: unanswered
+- Status: answered
 - Why asking: Pre-`ADR-0002`, `QST-VIGIL-MODEL-DEFAULT` assumed a single overseer model. Under our Common-Law / Tort-Ledger angle, two distinct judges sit over the Worker: the fast **Magistrate** conducting real-time `inquire` cross-examination, and the high-reasoning **Appellate Judge** auditing dialectics against post-execution `tool_result` hindsight to emit ICL precedents. If Worker, Magistrate, and Appellate all come from the *same* vendor family, they risk sharing correlated blind spots or family-specific sycophancy (`FSS-26` §2 compounding approximation error).
 - Need: pick a letter (or override — any shape answers)
 
@@ -133,13 +133,13 @@ Options:
 
 **B — fixed-haiku-magistrate-cross-family-appellate (with automatic fallback to C when neither Anthropic nor OpenRouter is configured).** *Rationale*: Real-time `inquire` cross-examination runs inside `tool_call` on the critical path — tuning Magistrate prompts and ICL precedent injection (`vigil-precedents.json`, `ADR-0002#QST-APPELLATE-CADENCE`) against **one consistent Magistrate mind (`claude-haiku-5-5`)** makes ICL case-law dramatically more reliable than swapping Magistrate model families per session (**A**), because ICL precedents tuned for Haiku's failure modes might misfire on a different small model! Conversely, **Tier-3 Appellate Review** runs asynchronously in batch with zero latency pressure, where bringing a **cross-family frontier eye** (Carbon auditing Claude sessions, Opus/Sonnet auditing Carbon sessions) breaks monoculture blind spots cleanly. *Confidence*: 0.88 — grounded in `ADR-0002`'s ICL mechanism (ICL precedents calibrate a specific Magistrate's decision boundary) and our live cross-family catch in Consulate (`pneumatic` vignette). *If wrong*: if empirical testing shows Haiku 5.5 goes noticeably softer when cross-examining a Claude Opus/Sonnet worker than a Gemini/GPT worker (same-family deference), flip Magistrate selection to **A — cross-family-preferred-bench**.
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option A, as a default, but also user-configurable to be overridden if the user wants. We should also detect when the harness has access to cross-vendor API keys (like OpenRouter, Poe, ... maybe HuggingFace?), as opposed to single vendor key(s), because that likely also changes what is possible. We should also have a way to track, and have price-driven criteria. One way Haiku 5.5 is appreciable is that they are provided in an extremely cost-effective way especially for workloads below 100k tokens. Additionally we need to consider whether there are any "batch" pricing, which can sometimes be drastically more cost-effective. The batch Appellate Court (Tier 3) design could work on cheaper, slower "batch" requests.
 
 ---
 
 ### QST-WITNESS-PROBES: During Tier-2 `inquire` cross-examination, may the Magistrate run read-only "witness probes" against the workspace to check the Worker's factual claims?
-- Status: unanswered
+- Status: answered
 - Why asking: Under our Tort-Law / `FSS-26` §2 angle (*direction of fit: checking words against the world rather than trusting rhetoric*), a persuasive or prompt-injected frontier Worker might answer an `inquire` question with a confident false statement (*"the git index is currently empty"*, *"`dist/` contains only untracked `.js` files"*). Deciding whether the Magistrate must rely purely on the Tort Ledger + post-execution hindsight or can also run safe read-only checks pre-execution defines Tier 2's evidentiary power.
 - Need: pick a letter (or override — any shape answers)
 
@@ -152,8 +152,8 @@ Options:
 
 **A — curated-readonly-witness-table.** *Rationale*: A fixed 4-function enum (`path_stat`, `dir_entries`, `git_staged_files`, `git_status_porcelain`) using `fs.lstatSync` (which also catches symlink-escape tricks!) and `execFileSync("git", ["diff", "--cached", "--name-only"], { timeout: 100 })` has **zero command-injection surface**, adds <25 ms, and turns `FSS-26` §2's *direction of fit* into live code: when a Worker claims *"the index is empty so `git restore --staged .` drops nothing,"* Vigil verifies that fact in 15 ms **before** execution and stamps `"witnessVerified": true` on the Tort Ledger — catching lies *before* irreversible damage when checkable, while still relying on the Tort Ledger + Appellate review for claims outside those four primitives! *Confidence*: 0.90 — because `execFileSync` with fixed argv arrays cannot be shell-injected and directly resolves the strongest "smooth-talking frontier worker" threat against Haiku. *If wrong*: if spawning `git` inside large monorepos ever exceeds 100 ms on cold disk caches and adds perceptible lag, degrade `git_*` witnesses automatically on timeout to **C — node-fs-only-no-subprocesses**.
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Option A. Yes, and we should design this mechanism well enough to allow to be extended, first of all — and the Magistrate should be able to run these checks without the main model knowing.
 
 ---
 
