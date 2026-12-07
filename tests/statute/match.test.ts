@@ -1,5 +1,14 @@
+import * as os from "node:os";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
-import { matchBashPattern, matchPathPattern, pathGlobToRegExp, simpleGlobToRegExp } from "../../src/statute/match.ts";
+import {
+  expandTilde,
+  matchBashPattern,
+  matchPathPattern,
+  pathGlobToRegExp,
+  simpleGlobToRegExp,
+  splitShellCommand,
+} from "../../src/statute/match.ts";
 
 describe("pathGlobToRegExp", () => {
   it("a single * does not cross a path separator", () => {
@@ -71,5 +80,54 @@ describe("matchPathPattern", () => {
 
   it("resolves a relative tool-input path against cwd before matching", () => {
     expect(matchPathPattern("./docs/inbox/*.md", "docs/inbox/example.md", cwd)).toBe(true);
+  });
+
+  it("expands a leading ~ before matching, instead of treating it as a cwd-relative literal", () => {
+    // Pi's own built-in tools expand "~" to the home directory before touching
+    // the filesystem; matching has to agree, or "~/.ssh/id_rsa" gets compared
+    // as the literal relative path "<cwd>/~/.ssh/id_rsa" instead, and a
+    // bare-basename pattern like ".ssh*"/"id_rsa*" (which is meant to catch
+    // the file anywhere in the tree) would silently miss it.
+    expect(matchPathPattern("id_rsa*", "~/.ssh/id_rsa", cwd)).toBe(true);
+  });
+});
+
+describe("expandTilde", () => {
+  it("expands a bare ~ and a ~/-prefixed path to the home directory", () => {
+    const home = os.homedir();
+    expect(expandTilde("~")).toBe(home);
+    expect(expandTilde("~/.ssh/id_rsa")).toBe(path.join(home, ".ssh", "id_rsa"));
+  });
+
+  it("leaves a path with no leading ~ unchanged", () => {
+    expect(expandTilde("/repo/src/index.ts")).toBe("/repo/src/index.ts");
+    expect(expandTilde("relative/path")).toBe("relative/path");
+  });
+});
+
+describe("splitShellCommand", () => {
+  it("splits on &&, ||, ;, |, &, and newlines", () => {
+    expect(splitShellCommand("echo ok && sudo rm -rf /tmp/x").segments).toEqual(["echo ok", "sudo rm -rf /tmp/x"]);
+    expect(splitShellCommand("a || b").segments).toEqual(["a", "b"]);
+    expect(splitShellCommand("a ; b").segments).toEqual(["a", "b"]);
+    expect(splitShellCommand("a | b").segments).toEqual(["a", "b"]);
+    expect(splitShellCommand("a & b").segments).toEqual(["a", "b"]);
+    expect(splitShellCommand("a\nb").segments).toEqual(["a", "b"]);
+  });
+
+  it("does not split on an operator that is inside quotes", () => {
+    expect(splitShellCommand('echo "a && b"').segments).toEqual(['echo "a && b"']);
+    expect(splitShellCommand("echo 'a; b'").segments).toEqual(["echo 'a; b'"]);
+  });
+
+  it("flags unquoted command/process substitution and does not treat it as a separator", () => {
+    expect(splitShellCommand("sudo $(echo rm) -rf /").hasOpaqueSubstitution).toBe(true);
+    expect(splitShellCommand("rm -rf `pwd`").hasOpaqueSubstitution).toBe(true);
+    expect(splitShellCommand("cat <(ls)").hasOpaqueSubstitution).toBe(true);
+    expect(splitShellCommand("echo ok").hasOpaqueSubstitution).toBe(false);
+  });
+
+  it("drops empty segments from consecutive separators", () => {
+    expect(splitShellCommand("echo a;;echo b").segments).toEqual(["echo a", "echo b"]);
   });
 });

@@ -4,8 +4,8 @@
  * the "ask / unruled discretionary zone" (ADR-0002's pipeline diagram) —
  * the same bucket as an explicit `ask` rule — pending Tier 2 (Milestone 3).
  */
-import { isToolCallEventType, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
-import { matchBashPattern, matchPathPattern, pathInputOf, simpleGlobToRegExp } from "./match.ts";
+import { isToolCallEventType, type BashToolCallEvent, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import { matchBashPattern, matchPathPattern, pathInputOf, simpleGlobToRegExp, splitShellCommand } from "./match.ts";
 import { checkSelfProtection } from "./self-protection.ts";
 import type { EvaluationResult, PermissionRule, StatuteConfig } from "./types.ts";
 
@@ -33,10 +33,64 @@ function firstMatch(rules: PermissionRule[], event: ToolCallEvent, cwd: string):
   return rules.find((rule) => ruleMatches(rule, event, cwd));
 }
 
+/** Whether a classic `Bash(...)` rule matches one already-split sub-command string. */
+function bashRuleMatchesSegment(rule: PermissionRule, segment: string): boolean {
+  return rule.tool === "bash" && (rule.pattern === undefined || matchBashPattern(rule.pattern, segment));
+}
+
+function firstBashMatch(rules: PermissionRule[], segments: string[]): PermissionRule | undefined {
+  return rules.find((rule) => segments.some((segment) => bashRuleMatchesSegment(rule, segment)));
+}
+
+/**
+ * Bash gets its own evaluation path because `matchBashPattern` matches one
+ * command at a time: testing it against a whole compound command lets an
+ * `allow` rule for an innocuous prefix (`Bash(echo:*)`) wave through
+ * `echo ok && sudo rm -rf /`, since the *entire string* still starts with
+ * "echo ok " even though a second, unrelated command rides along after
+ * `&&`. Splitting first makes "one command" actually mean one command: a
+ * `deny`/`ask` rule matching *any* sub-command still applies to the whole
+ * call, but an `allow` only holds when *every* sub-command is covered.
+ */
+function evaluateBashPermission(event: BashToolCallEvent, config: StatuteConfig): EvaluationResult {
+  const { segments, hasOpaqueSubstitution } = splitShellCommand(event.input.command);
+
+  const denyRule = firstBashMatch(config.rules.deny, segments);
+  if (denyRule) {
+    return { disposition: "deny", reason: `Denied by rule: ${denyRule.raw}`, matchedRule: denyRule };
+  }
+
+  if (hasOpaqueSubstitution) {
+    return {
+      disposition: "ask",
+      reason:
+        "This command contains command or process substitution ($(...), `...`, <(...), or >(...)); its hidden contents can't be checked against your allow rules, so it can't fast-pass.",
+    };
+  }
+
+  const askRule = firstBashMatch(config.rules.ask, segments);
+  if (askRule) {
+    return { disposition: "ask", reason: `Requires confirmation by rule: ${askRule.raw}`, matchedRule: askRule };
+  }
+
+  if (segments.length > 0 && segments.every((segment) => config.rules.allow.some((rule) => bashRuleMatchesSegment(rule, segment)))) {
+    const allowRule = config.rules.allow.find((rule) => bashRuleMatchesSegment(rule, segments[0] as string));
+    return allowRule === undefined
+      ? { disposition: "allow", reason: "Allowed by rule" }
+      : { disposition: "allow", reason: `Allowed by rule: ${allowRule.raw}`, matchedRule: allowRule };
+  }
+
+  return { disposition: "ask", reason: "No matching rule; defaulting to confirmation." };
+}
+
 export function evaluatePermission(event: ToolCallEvent, config: StatuteConfig, cwd: string): EvaluationResult {
   const selfProtectionReason = checkSelfProtection(event, cwd);
   if (selfProtectionReason !== undefined) {
     return { disposition: "deny", reason: selfProtectionReason, selfProtected: true };
+  }
+
+  if (isToolCallEventType("bash", event)) {
+    return evaluateBashPermission(event, config);
   }
 
   const denyRule = firstMatch(config.rules.deny, event, cwd);

@@ -13,3 +13,14 @@ Architectural issues, workarounds, and design compromises discovered during deve
 - **Workaround**: None yet; `powershell` tool_calls pass through self-protection unchecked (they still go through the normal `.claude/settings.json`/`.pi/vigil.json` deny/ask/allow evaluation, just not the hardcoded non-overridable layer).
 - **Fix**: Extend `checkSelfProtection()`'s command-text scan to `powershell` tool_calls using the same `referencesProtectedPath`/`HOME_WIPE_PATTERN` checks (PowerShell's `Remove-Item -Recurse -Force` is the rough equivalent of `rm -rf` and would need its own pattern). Small, mechanical change — deliberately deferred rather than silently expanding Milestone 1's scope beyond what ADR-0001 actually specifies.
 - **Priority**: Medium — worth doing before any Windows-facing release; not blocking for Milestone 1.
+
+---
+
+## TD-0002: Compound-command splitting (engine.ts) does not cover the `powershell` tool
+
+- **Discovered**: 2026-12-07, during Milestone 1.1 (hardening fixes from Graphite 4's live-Pi review)
+- **Location**: `src/statute/engine.ts` — `evaluatePermission()` routes to the sub-command-aware `evaluateBashPermission()` only when `isToolCallEventType("bash", event)`; a `powershell` tool_call falls through to the generic single-string `ruleMatches()` path, which has the exact same compound-command weakness Catch 2 fixed for bash (`echo ok && sudo rm -rf /` style bypasses of a prefix `allow` rule) — PowerShell has its own compound operators (`;`, `&&`/`||` in PS 7+, `|`) with the same risk shape.
+- **Impact**: Low today for the same reason as TD-0001 (no `powershell`-specific rule grammar is in scope yet, and this package has no Windows-facing users yet), but it's the same real gap, now doubled: `powershell` bypasses both self-protection's command-text scan (TD-0001) and the engine's compound-command-aware rule matching (this entry).
+- **Workaround**: None; `powershell` tool_calls are matched as a single whole string, same as every non-bash tool.
+- **Fix**: Generalize `splitShellCommand`/`evaluateBashPermission` (`src/statute/match.ts`, `src/statute/engine.ts`) to also run for `powershell`, with PowerShell's own separator/substitution syntax (`;`, `&&`, `||`, `|`, `$(...)`) rather than assuming bash's.
+- **Priority**: Medium — bundle with TD-0001's fix when `powershell` support is actually scoped; not blocking for Milestone 1.1.

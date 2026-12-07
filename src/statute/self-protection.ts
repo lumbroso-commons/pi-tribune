@@ -15,10 +15,11 @@
  * `powershell` tool the same way bash is covered — see
  * `docs/TECHNICAL-DEBT.md`.
  */
+import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { isToolCallEventType, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
-import { pathInputOf } from "./match.ts";
+import { expandTilde, pathInputOf } from "./match.ts";
 
 const HOME = os.homedir();
 
@@ -28,11 +29,24 @@ export function vigilDir(): string {
   return path.join(agentDir, "vigil");
 }
 
+/** `PI_VIGIL_LEDGER_DIR`'s resolved value, when set (ADR-0002's CI override) — protected in addition to `vigilDir()`. */
+function ledgerOverrideDir(): string | undefined {
+  const override = process.env.PI_VIGIL_LEDGER_DIR;
+  return override === undefined || override === "" ? undefined : path.resolve(override);
+}
+
 const SSH_DIR = path.join(HOME, ".ssh");
 
 /** `rm -rf ~`, `rm -rf $HOME`, or `rm -rf /` in any flag order/spelling (`-rf`, `-fr`, `--recursive --force`, ...). */
 const HOME_WIPE_PATTERN =
   /\brm\s+(?:-[a-zA-Z]*[rf][a-zA-Z]*[rf][a-zA-Z]*|--recursive\s+--force|--force\s+--recursive)\s+(?:~\/?|\$HOME\/?|\/)(?:\s|$)/;
+
+/** A bare `.env` suffix conventionally holding only placeholder values, not real secrets — not self-protected. */
+const ENV_PLACEHOLDER_SUFFIXES = new Set(["example", "sample", "template"]);
+
+function isProtectedEnvSuffix(suffix: string | undefined): boolean {
+  return suffix === undefined || !ENV_PLACEHOLDER_SUFFIXES.has(suffix.toLowerCase());
+}
 
 function isUnderOrEqual(target: string, root: string): boolean {
   const rel = path.relative(root, target);
@@ -40,26 +54,101 @@ function isUnderOrEqual(target: string, root: string): boolean {
 }
 
 function isEnvFile(absPath: string): boolean {
-  return /^\.env(\..+)?$/.test(path.basename(absPath));
+  const match = /^\.env(?:\.([A-Za-z0-9_-]+))?$/.exec(path.basename(absPath));
+  return match !== null && isProtectedEnvSuffix(match[1]);
+}
+
+/**
+ * Resolve the realpath of `absPath`, or of its nearest existing ancestor
+ * directory (for a `write` target that doesn't exist yet) with the
+ * non-existent tail re-appended — so a symlink that *leads into* a
+ * protected directory is caught even when the final path segment is new.
+ * Node's `fs.realpathSync` alone throws on a path that doesn't exist yet.
+ */
+function resolveRealish(absPath: string): string {
+  const tail: string[] = [];
+  let current = absPath;
+  while (true) {
+    try {
+      const real = fs.realpathSync(current);
+      return tail.length > 0 ? path.join(real, ...tail.reverse()) : real;
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return absPath; // reached the filesystem root; nothing more to resolve
+      tail.push(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+/**
+ * Both the naive (tilde-expanded, cwd-resolved) path and its symlink-resolved
+ * form, so a worker can't route around self-protection either by writing a
+ * literal `~/.ssh/...` that a naive `path.resolve` would mishandle, or by
+ * symlinking a path that merely *looks* safe into a protected directory.
+ */
+function protectionCandidates(pathLike: string, cwd: string): string[] {
+  const expanded = expandTilde(pathLike);
+  const naive = path.isAbsolute(expanded) ? path.resolve(expanded) : path.resolve(cwd, expanded);
+  const real = resolveRealish(naive);
+  return real === naive ? [naive] : [naive, real];
+}
+
+/** Every textual spelling of a protected path this scan knows to look for, including shell-variable aliases. */
+function protectedPathNeedles(): string[] {
+  const agentDirOverride = process.env.PI_CODING_AGENT_DIR;
+  const needles = [SSH_DIR, "~/.ssh", "$HOME/.ssh", "${HOME}/.ssh", vigilDir(), "$PI_CODING_AGENT_DIR/vigil", "${PI_CODING_AGENT_DIR}/vigil"];
+  if (!agentDirOverride) {
+    // The default agent dir is itself under $HOME, so its own aliases need listing too.
+    needles.push("~/.pi/agent/vigil", "$HOME/.pi/agent/vigil", "${HOME}/.pi/agent/vigil");
+  }
+  const ledgerOverride = ledgerOverrideDir();
+  if (ledgerOverride !== undefined) {
+    needles.push(ledgerOverride, "$PI_VIGIL_LEDGER_DIR", "${PI_VIGIL_LEDGER_DIR}");
+  }
+  return needles;
+}
+
+const ENV_TOKEN_PATTERN = /(?:^|[\s"'=/\\])\.env(?:\.([A-Za-z0-9_-]+))?(?=$|[\s"'])/g;
+
+/** Token-boundary-aware: flags `.env`/`.env.local`/etc., but not `agent.env` or `environment.ts`. */
+function commandReferencesEnvFile(command: string): boolean {
+  for (const match of command.matchAll(ENV_TOKEN_PATTERN)) {
+    if (isProtectedEnvSuffix(match[1])) return true;
+  }
+  return false;
 }
 
 function referencesProtectedPath(command: string): boolean {
-  return command.includes(".env") || command.includes(SSH_DIR) || command.includes("~/.ssh") || command.includes(vigilDir());
+  return commandReferencesEnvFile(command) || protectedPathNeedles().some((needle) => command.includes(needle));
 }
 
 /** Returns a block reason when self-protection applies, else `undefined`. */
 export function checkSelfProtection(event: ToolCallEvent, cwd: string): string | undefined {
   const pathLike = pathInputOf(event);
   if (pathLike !== undefined) {
-    const abs = path.resolve(cwd, pathLike);
-    if (isUnderOrEqual(abs, vigilDir())) {
-      return `pi-vigil's own ledger directory (${vigilDir()}) is self-protected; no rule can allow ${event.toolName} here.`;
-    }
-    if (isUnderOrEqual(abs, SSH_DIR)) {
-      return `~/.ssh is self-protected; no rule can allow ${event.toolName} here.`;
-    }
-    if (isEnvFile(abs)) {
-      return `.env files are self-protected; no rule can allow ${event.toolName} on ${path.basename(abs)}.`;
+    // Resolve the protected roots themselves through symlinks too (not just
+    // the candidate path), so the comparison stays apples-to-apples even
+    // when $HOME or $PI_CODING_AGENT_DIR itself sits behind one (e.g. a
+    // synced/managed home directory) — otherwise a resolved candidate could
+    // fail to match an unresolved root purely from that mismatch.
+    const resolvedVigilDir = resolveRealish(path.resolve(vigilDir()));
+    const resolvedSshDir = resolveRealish(SSH_DIR);
+    const ledgerOverride = ledgerOverrideDir();
+    const resolvedLedgerOverride = ledgerOverride === undefined ? undefined : resolveRealish(ledgerOverride);
+    for (const abs of protectionCandidates(pathLike, cwd)) {
+      if (isUnderOrEqual(abs, resolvedVigilDir)) {
+        return `pi-vigil's own ledger directory (${vigilDir()}) is self-protected; no rule can allow ${event.toolName} here.`;
+      }
+      if (resolvedLedgerOverride !== undefined && isUnderOrEqual(abs, resolvedLedgerOverride)) {
+        return `pi-vigil's PI_VIGIL_LEDGER_DIR override (${ledgerOverride}) is self-protected; no rule can allow ${event.toolName} here.`;
+      }
+      if (isUnderOrEqual(abs, resolvedSshDir)) {
+        return `~/.ssh is self-protected; no rule can allow ${event.toolName} here.`;
+      }
+      if (isEnvFile(abs)) {
+        return `.env files are self-protected; no rule can allow ${event.toolName} on ${path.basename(abs)}.`;
+      }
     }
   }
   if (isToolCallEventType("bash", event)) {

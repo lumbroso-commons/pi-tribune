@@ -8,8 +8,8 @@ Deterministic, `.claude/settings.json`-compatible permission guardrails for the 
 
 pi-vigil intercepts Pi's `tool_call` event and evaluates every `read`, `write`, `edit`, `bash`, `grep`, `find`, `ls`, and `mcp__*` call against:
 
-1. **A fixed, non-overridable self-protection list** — `.env*` files, `~/.ssh/**`, pi-vigil's own tort-ledger directory, and `rm -rf ~` / `rm -rf $HOME` / `rm -rf /` in any flag spelling. No rule, in either config file, can allow these.
-2. **Your `.claude/settings.json`** (`permissions.{allow,ask,deny}`) and an optional project-local `.pi/vigil.json` override, using the same rule grammar Claude Code itself uses — so a settings file you already trust works here unchanged.
+1. **A fixed, non-overridable self-protection list** — `.env*` files (except the conventional placeholder suffixes `.example`/`.sample`/`.template`, which hold no real secrets), `~/.ssh/**`, pi-vigil's own tort-ledger directory (including a `PI_VIGIL_LEDGER_DIR` override), and `rm -rf ~` / `rm -rf $HOME` / `rm -rf /` in any flag spelling. No rule, in either config file, can allow these. This check expands `~`, resolves symlinks, and recognizes `$HOME`/`${HOME}`/`$PI_CODING_AGENT_DIR` shell-variable spellings the same way a literal path would be caught, not just the already-expanded form.
+2. **Your `.claude/settings.json`** (`permissions.{allow,ask,deny}`) and an optional project-local `.pi/vigil.json` override, using the same rule grammar Claude Code itself uses — so a settings file you already trust works here unchanged. A compound Bash command (`a && b`, `a; b`, `a | b`, ...) is split into its sub-commands before matching, so an `allow` rule only lets the call through when *every* sub-command is individually covered — one allowed prefix can't wave through an unrelated chained command. Unquoted command/process substitution (`` $(...)``, `` `...` ``, `<(...)`, `>(...)`) always falls back to `ask`, since its hidden contents can't be checked.
 
 `deny` beats `ask` beats `allow`; anything unmatched falls into the same "ask" bucket as an explicit `ask` rule, and opens an interactive confirmation (or blocks outright when there's no UI to ask).
 

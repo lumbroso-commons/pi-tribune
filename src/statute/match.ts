@@ -7,10 +7,25 @@
  * erring toward over-matching (more things end up "ask"/"deny" than fewer)
  * rather than under-matching, since this is a security boundary.
  */
+import * as os from "node:os";
 import * as path from "node:path";
 import { isToolCallEventType, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
 
 const REGEX_SPECIAL = /[.+^${}()|[\]\\]/;
+const HOME = os.homedir();
+
+/**
+ * Expand a leading `~` the same way Pi's own built-in tools do (their
+ * shared `normalizePath` helper, `expandTilde` defaulted on): `"~"` becomes
+ * the home directory, `"~/x"` becomes `<home>/x`. Anything else is
+ * returned unchanged — in particular, this does *not* resolve symlinks;
+ * see `self-protection.ts` for where that additionally matters.
+ */
+export function expandTilde(inputPath: string): string {
+  if (inputPath === "~") return HOME;
+  if (inputPath.startsWith("~/")) return path.join(HOME, inputPath.slice(2));
+  return inputPath;
+}
 
 /**
  * Convert a path-style glob to an anchored RegExp: a single `*` matches
@@ -55,6 +70,100 @@ export function simpleGlobToRegExp(pattern: string): RegExp {
   return new RegExp(`^${out}$`);
 }
 
+export interface ShellSplitResult {
+  /** Top-level sub-commands, split on unquoted `;`, `&&`, `||`, `|`, `&`, and newlines. */
+  segments: string[];
+  /**
+   * True if the command contains an unquoted `$(...)`, `` `...` ``,
+   * `<(...)`, or `>(...)` — a nested command whose content this splitter
+   * does not attempt to parse out. Callers must not fast-pass `allow` when
+   * this is true: an `allow` rule matching the visible text says nothing
+   * about what the substitution actually runs.
+   */
+  hasOpaqueSubstitution: boolean;
+}
+
+/**
+ * Split a shell command into its top-level sub-commands, so a rule like
+ * `Bash(echo:*)` can't be satisfied by `echo ok && sudo rm -rf /` just
+ * because the *whole string* happens to start with `echo` — `matchBashPattern`
+ * tests one command at a time; splitting is what makes "one command" mean
+ * what it should. Quote-aware (`'...'` taken literally, `"..."` with
+ * backslash escapes recognized) so a quoted operator, e.g. `echo "a && b"`,
+ * is not mistaken for a separator. Deliberately not a full shell parser —
+ * it tracks quotes and the four substitution openers and nothing else, by
+ * design (see `hasOpaqueSubstitution`): a cautious, honestly-partial parse
+ * that forces `ask` on anything it can't vouch for beats a more ambitious
+ * one that's subtly wrong and creates a false sense of having checked.
+ */
+export function splitShellCommand(command: string): ShellSplitResult {
+  const segments: string[] = [];
+  let current = "";
+  let hasOpaqueSubstitution = false;
+  let quote: '"' | "'" | undefined;
+  let i = 0;
+
+  const pushSegment = () => {
+    const trimmed = current.trim();
+    if (trimmed.length > 0) segments.push(trimmed);
+    current = "";
+  };
+
+  while (i < command.length) {
+    const ch = command[i] as string;
+
+    if (quote === "'") {
+      current += ch;
+      if (ch === "'") quote = undefined;
+      i++;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\" && i + 1 < command.length) {
+        current += ch + command[i + 1];
+        i += 2;
+        continue;
+      }
+      current += ch;
+      if (ch === '"') quote = undefined;
+      i++;
+      continue;
+    }
+
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      i++;
+      continue;
+    }
+    if (ch === "\\" && i + 1 < command.length) {
+      current += ch + command[i + 1];
+      i += 2;
+      continue;
+    }
+    if ((ch === "$" && command[i + 1] === "(") || ch === "`" || ((ch === "<" || ch === ">") && command[i + 1] === "(")) {
+      hasOpaqueSubstitution = true;
+      current += ch;
+      i++;
+      continue;
+    }
+    if ((ch === "&" && command[i + 1] === "&") || (ch === "|" && command[i + 1] === "|")) {
+      pushSegment();
+      i += 2;
+      continue;
+    }
+    if (ch === ";" || ch === "|" || ch === "&" || ch === "\n") {
+      pushSegment();
+      i++;
+      continue;
+    }
+    current += ch;
+    i++;
+  }
+  pushSegment();
+  return { segments, hasOpaqueSubstitution };
+}
+
 /**
  * Match a Bash rule's parenthesized pattern against a command.
  *
@@ -94,9 +203,16 @@ export function pathInputOf(event: ToolCallEvent): string | undefined {
   return undefined;
 }
 
-/** Resolve a (possibly relative) tool input path into a matchable `{ relPath, basename }` pair. */
+/**
+ * Resolve a (possibly relative, possibly `~`-prefixed) tool input path into
+ * a matchable `{ relPath, basename }` pair. Expands `~` first, matching
+ * what Pi's own built-in tools actually do with the path before touching
+ * the filesystem — resolving a literal `~/.ssh/id_rsa` against `cwd`
+ * instead (as `<cwd>/~/.ssh/id_rsa`) would silently miss it.
+ */
 export function toMatchablePath(inputPath: string, cwd: string): { relPath: string; basename: string } {
-  const abs = path.isAbsolute(inputPath) ? inputPath : path.resolve(cwd, inputPath);
+  const expanded = expandTilde(inputPath);
+  const abs = path.isAbsolute(expanded) ? expanded : path.resolve(cwd, expanded);
   const relPath = path.relative(cwd, abs).split(path.sep).join("/");
   const basename = path.basename(abs);
   return { relPath, basename };

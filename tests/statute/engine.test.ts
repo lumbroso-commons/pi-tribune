@@ -92,4 +92,48 @@ describe("Regression tests", () => {
     const call = { type: "tool_call" as const, toolCallId: "z", toolName: "mcp__playwright__browser_close", input: {} };
     expect(ruleMatches(rule, call, CWD)).toBe(true);
   });
+
+  // Catch 2: Graphite 4's Milestone 1 live-Pi review
+  // (docs/inbox/2026-12-07-1923-graphite-to-witness-milestone-1-review-4-security-catches-and-milestone-2-go-ahead.md)
+  it("a chained bash command does not fast-pass through an allow rule that only matches its first sub-command", () => {
+    // Bug: matchBashPattern tested the *whole* command string, so
+    // "Bash(echo:*)" matched "echo ok && sudo rm -rf /tmp/target" outright
+    // (the full string does start with "echo "), silently auto-allowing the
+    // "sudo rm -rf" riding along after "&&". Fixed by splitting on unquoted
+    // shell separators and requiring *every* sub-command to be covered by
+    // an allow rule before the call as a whole can be "allow".
+    const config = configWith({ allow: [parseRule("Bash(echo:*)")] });
+    const result = evaluatePermission(bashCall("echo ok && sudo rm -rf /tmp/target"), config, CWD);
+    expect(result.disposition).not.toBe("allow");
+  });
+
+  it("a configured deny rule still fires on a chained command even when the deny'd sub-command isn't first", () => {
+    const config = configWith({
+      deny: [parseRule("Bash(sudo:*)")],
+      allow: [parseRule("Bash(echo:*)")],
+    });
+    const result = evaluatePermission(bashCall("echo ok && sudo rm -rf /tmp/target"), config, CWD);
+    expect(result.disposition).toBe("deny");
+  });
+
+  it("allow holds when every sub-command of a chained command is individually covered", () => {
+    const config = configWith({ allow: [parseRule("Bash(echo:*)")] });
+    const result = evaluatePermission(bashCall("echo one && echo two"), config, CWD);
+    expect(result.disposition).toBe("allow");
+  });
+
+  it("a quoted operator inside a single command is not mistaken for chaining", () => {
+    const config = configWith({ allow: [parseRule('Bash(echo "a && b")')] });
+    const result = evaluatePermission(bashCall('echo "a && b"'), config, CWD);
+    expect(result.disposition).toBe("allow");
+  });
+
+  it("command substitution forces ask even when the visible text matches an allow rule", () => {
+    // Bug (same catch): a $(...) / `...` / <(...) / >(...) hides content an
+    // allow rule can't see at all — an allow rule matching only the visible
+    // prefix would be vouching for text it never actually checked.
+    const config = configWith({ allow: [parseRule("Bash(sudo:*)")] });
+    const result = evaluatePermission(bashCall("sudo $(echo rm -rf /)"), config, CWD);
+    expect(result.disposition).toBe("ask");
+  });
 });
