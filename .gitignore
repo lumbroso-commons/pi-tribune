@@ -7,3 +7,8 @@
 # Python temporary files
 __pycache__/
 *.py[cod]
+
+# Node / TypeScript
+node_modules/
+dist/
+*.tsbuildinfo

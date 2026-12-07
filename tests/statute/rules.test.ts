@@ -1,0 +1,117 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { loadStatuteConfig, parseRule } from "../../src/statute/rules.ts";
+
+describe("parseRule", () => {
+  it("parses a classic rule with a parenthesized pattern", () => {
+    expect(parseRule("Bash(rm:*)")).toEqual({ raw: "Bash(rm:*)", tool: "bash", pattern: "rm:*" });
+    expect(parseRule("Read(./docs/**)")).toEqual({ raw: "Read(./docs/**)", tool: "read", pattern: "./docs/**" });
+  });
+
+  it("maps Claude Code's Glob tool name onto Pi's find tool", () => {
+    expect(parseRule("Glob(*)")).toEqual({ raw: "Glob(*)", tool: "find", pattern: "*" });
+  });
+
+  it("is case-insensitive on the tool name", () => {
+    expect(parseRule("bash(git:*)")).toEqual({ raw: "bash(git:*)", tool: "bash", pattern: "git:*" });
+  });
+
+  it("parses a bare mcp__ rule, with or without a wildcard", () => {
+    expect(parseRule("mcp__playwright__browser_click")).toEqual({
+      raw: "mcp__playwright__browser_click",
+      mcpPattern: "mcp__playwright__browser_click",
+    });
+    expect(parseRule("mcp__playwright__*")).toEqual({ raw: "mcp__playwright__*", mcpPattern: "mcp__playwright__*" });
+  });
+
+  it("keeps an unrecognized tool name for provenance, but it never matches anything", () => {
+    const rule = parseRule("WebFetch(domain:claude.ai)");
+    expect(rule.raw).toBe("WebFetch(domain:claude.ai)");
+    expect(rule.tool).toBeUndefined();
+    expect(rule.mcpPattern).toBeUndefined();
+  });
+});
+
+describe("loadStatuteConfig", () => {
+  let dir: string;
+
+  afterEach(() => {
+    if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  function makeProject(files: Record<string, unknown>): string {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-test-"));
+    for (const [rel, content] of Object.entries(files)) {
+      const full = path.join(root, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, typeof content === "string" ? content : JSON.stringify(content));
+    }
+    return root;
+  }
+
+  it("reads permissions.{allow,ask,deny} and permissionMode from .claude/settings.json", () => {
+    dir = makeProject({
+      ".claude/settings.json": {
+        permissionMode: "auto",
+        permissions: {
+          deny: ["Bash(rm -rf:*)"],
+          ask: ["Bash(chmod:*)"],
+          allow: ["Read(**/*)"],
+        },
+      },
+    });
+    const config = loadStatuteConfig(dir);
+    expect(config.mode).toBe("auto");
+    expect(config.rules.deny).toHaveLength(1);
+    expect(config.rules.ask).toHaveLength(1);
+    expect(config.rules.allow).toHaveLength(1);
+    expect(config.warnings).toEqual([]);
+  });
+
+  it("defaults permissionMode to careful when unset", () => {
+    dir = makeProject({ ".claude/settings.json": { permissions: { allow: [] } } });
+    expect(loadStatuteConfig(dir).mode).toBe("careful");
+  });
+
+  it("merges rules from .pi/vigil.json, in either the nested or flat shape", () => {
+    dir = makeProject({
+      ".claude/settings.json": { permissions: { allow: ["Read(**/*)"] } },
+      ".pi/vigil.json": { deny: ["Bash(curl:*)"] },
+    });
+    const config = loadStatuteConfig(dir);
+    expect(config.rules.allow).toHaveLength(1);
+    expect(config.rules.deny).toHaveLength(1);
+    expect(config.rules.deny[0]?.raw).toBe("Bash(curl:*)");
+  });
+
+  it("tolerates a project with neither config file", () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-test-"));
+    const config = loadStatuteConfig(dir);
+    expect(config.mode).toBe("careful");
+    expect(config.rules).toEqual({ deny: [], ask: [], allow: [] });
+    expect(config.warnings).toEqual([]);
+  });
+
+  it("records a warning and ignores the file when .claude/settings.json is malformed JSON, rather than throwing", () => {
+    dir = makeProject({ ".claude/settings.json": "{ not valid json" });
+    expect(() => loadStatuteConfig(dir)).not.toThrow();
+    const config = loadStatuteConfig(dir);
+    expect(config.warnings).toHaveLength(1);
+    expect(config.warnings[0]).toContain(".claude/settings.json");
+  });
+});
+
+describe("Regression tests", () => {
+  it("parses a wildcarded mcp__ rule without dropping the wildcard (Milestone 1 implementation)", () => {
+    // Bug: RULE_PATTERN's head group was [A-Za-z_][A-Za-z0-9_]*, which does
+    // not include "*". "mcp__playwright__*" therefore failed to match
+    // RULE_PATTERN at all, falling through to the "unrecognized rule" branch
+    // and silently discarding the wildcard entirely (no tool, no mcpPattern
+    // — a rule that could never match anything). Fixed by special-casing
+    // "mcp__"-prefixed rules before RULE_PATTERN is applied, since they never
+    // follow the classic Tool(pattern) grammar anyway.
+    expect(parseRule("mcp__playwright__*")).toEqual({ raw: "mcp__playwright__*", mcpPattern: "mcp__playwright__*" });
+  });
+});

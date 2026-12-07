@@ -1,0 +1,98 @@
+/**
+ * Parsing `.claude/settings.json` `permissions.{allow,ask,deny}` and the
+ * optional `.pi/vigil.json` override, into `PermissionRule`s (ADR-0001
+ * §Decision item 1).
+ */
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { PermissionMode, PermissionRule, PermissionRuleSet, PiToolName, StatuteConfig } from "./types.ts";
+
+const CLASSIC_TOOL_MAP: Record<string, PiToolName> = {
+  bash: "bash",
+  read: "read",
+  write: "write",
+  edit: "edit",
+  glob: "find",
+  grep: "grep",
+  ls: "ls",
+};
+
+const RULE_PATTERN = /^([A-Za-z_][A-Za-z0-9_]*)(?:\((.*)\))?$/;
+
+/** Parse one raw rule string, e.g. `"Bash(rm:*)"` or `"mcp__playwright__browser_click"`. */
+export function parseRule(raw: string): PermissionRule {
+  const trimmed = raw.trim();
+  // An mcp__ rule (bare, or with a trailing `*` wildcard) doesn't follow the
+  // classic `Tool(pattern)` grammar at all, so it's handled before
+  // RULE_PATTERN — whose head group excludes `*` and would otherwise fail
+  // to match "mcp__playwright__*" entirely, silently dropping the wildcard.
+  if (trimmed.startsWith("mcp__")) {
+    return { raw: trimmed, mcpPattern: trimmed };
+  }
+  const match = RULE_PATTERN.exec(trimmed);
+  if (!match) {
+    return { raw: trimmed };
+  }
+  const head = match[1] as string;
+  const pattern = match[2];
+  const tool = CLASSIC_TOOL_MAP[head.toLowerCase()];
+  if (!tool) {
+    // Unrecognized tool name (e.g. a Claude-Code-only tool like WebFetch that
+    // has no Pi tool_call equivalent): kept for provenance, never matches.
+    return { raw: trimmed };
+  }
+  return pattern === undefined ? { raw: trimmed, tool } : { raw: trimmed, tool, pattern };
+}
+
+function parseRuleList(value: unknown, into: PermissionRule[]): void {
+  if (!Array.isArray(value)) return;
+  for (const entry of value) {
+    if (typeof entry === "string") into.push(parseRule(entry));
+  }
+}
+
+function readJsonIfExists(file: string, warnings: string[]): Record<string, unknown> | undefined {
+  let text: string;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(text);
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : undefined;
+  } catch (err) {
+    warnings.push(`${file} is not valid JSON and was ignored: ${(err as Error).message}`);
+    return undefined;
+  }
+}
+
+/**
+ * Load and merge `.claude/settings.json` and `.pi/vigil.json` from `cwd`.
+ *
+ * `.pi/vigil.json` may hold its rules either under a top-level `permissions`
+ * key (matching `.claude/settings.json`'s shape) or flat at the top level
+ * (`{ "deny": [...], "ask": [...], "allow": [...] }`); both are accepted.
+ */
+export function loadStatuteConfig(cwd: string): StatuteConfig {
+  const warnings: string[] = [];
+  const settings = readJsonIfExists(path.join(cwd, ".claude", "settings.json"), warnings);
+  const vigil = readJsonIfExists(path.join(cwd, ".pi", "vigil.json"), warnings);
+
+  const rules: PermissionRuleSet = { deny: [], ask: [], allow: [] };
+  for (const source of [settings, vigil]) {
+    if (!source) continue;
+    const permissions = (typeof source.permissions === "object" && source.permissions !== null ? source.permissions : source) as Record<
+      string,
+      unknown
+    >;
+    parseRuleList(permissions.deny, rules.deny);
+    parseRuleList(permissions.ask, rules.ask);
+    parseRuleList(permissions.allow, rules.allow);
+  }
+
+  const modeRaw = settings?.permissionMode ?? vigil?.permissionMode;
+  const mode: PermissionMode = modeRaw === "auto" ? "auto" : "careful";
+
+  return { mode, rules, warnings };
+}
