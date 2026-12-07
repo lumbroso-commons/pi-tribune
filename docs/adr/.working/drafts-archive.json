@@ -120,5 +120,27 @@
     "source": "panel",
     "archivedAt": "2026-12-07T17:24:35.343Z",
     "reason": "promoted"
+  },
+  {
+    "key": "jlumbroso-pi-vigil:2::5d9ec91103e6::0",
+    "adrPath": "docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md",
+    "adrNumber": 2,
+    "questionText": "How should Tier 2/3 defend against a single turn's codemode script flooding the dialectic/ledger with high-volume nested `tool_call`s?",
+    "draftText": "I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and the main problems are localized, not coordinated attacks. But highlighting this weakness now will allows us to reevaluate in other contexts.",
+    "updatedAt": "2026-12-07T20:29:10.484Z",
+    "history": [
+      "I think, for now, we should ",
+      "I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and ",
+      "I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and the main problems are ",
+      "I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and the main problems are localized",
+      "I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and the main problems are localized, not ",
+      "I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and the main problems are localized, not coordinated attacks. But ",
+      "I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and the main problems are localized, not coordinated attacks. But highlighting this weakness ",
+      "I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and the main problems are localized, not coordinated attacks. But highlighting this weakness now will allows us to reevaluate in other contexts ("
+    ],
+    "totalOccurrences": 1,
+    "source": "panel",
+    "archivedAt": "2026-12-07T20:29:10.976Z",
+    "reason": "promoted"
   }
 ]

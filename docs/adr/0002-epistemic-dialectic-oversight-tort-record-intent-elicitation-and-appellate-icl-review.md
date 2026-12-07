@@ -155,7 +155,7 @@ Yes, Option A is exactly what we need for traceability.
 ---
 
 ### QST-CODEMODE-FLOOD: How should Tier 2/3 defend against a single turn's codemode script flooding the dialectic/ledger with high-volume nested `tool_call`s?
-- Status: unanswered
+- Status: answered
 - Why asking: Verified 2026-12-07 against the installed `@earendil-works/pi-coding-agent` v1.8.0 source that codemode's `ctx.executeTool()` nested calls route through the *exact same* `_beforeToolCall`/`_afterToolCall` hooks as top-level model-issued calls (`agent-session.js`), carrying `parentToolCallId` — so Tier 1 already sees every nested call, which is good news for Tier 1. But Pi's own `NESTED_CALL_LIMITS.maxCalls` caps a single parent call's recorded nested calls at **256** — meaning one model turn can legitimately burst up to that many `tool_call` events. Tier 1 judges each independently and copes fine with that. Tier 2's Magistrate (not yet built) is specified as a *bounded, one-question* dialectic per ambiguous call — a volume burst could (a) multiply Magistrate latency/cost per turn by up to 256x, (b) bury one genuinely malicious nested call among hundreds of individually-plausible decoys ("flooding the zone"), diluting both a human reviewer's attention and Tier 3's batch-review signal, or (c) desensitize repeated confirmations into reflexive approval.
 - Need: pick a letter (or override — any shape answers)
 
@@ -169,7 +169,7 @@ Options:
 **B — capture the fan-out signal now, defer the gate.** *Rationale*: Milestone 2 (Witness Probe registry + Tort Ledger writer) starts this session regardless of this question's answer, and the ledger schema already needs `toolCallId` per record — threading `parentToolCallId` through costs nothing extra to build or to query later, while Option A means inventing a volume threshold with zero data on what a *legitimate* codemode burst even looks like (a worker refactoring 200 files via nested `edit` calls is indistinguishable from a flood by count alone). Option C throws away an observation that costs nothing beyond what Milestone 2 already pays for. *Confidence*: 0.75 — "capture now, gate later" is directionally right, but I haven't seen a single real Tier-2 dialectic run yet, so I can't rule out that volume-based flooding needs an immediate Tier-1-level circuit breaker rather than waiting for Tier 3's inherently after-the-fact review. *If wrong*: if Jérémie or Graphite judge the gap between "flood happens" and "Tier 3 notices it in batch review" to itself be unacceptable exposure (a flood's damage may be irreversible before any review occurs), this flips to **A**, designed into Tier 1 now rather than waiting for Tier 2.
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+I think, for now, we should design we specific threat model in mind: We are working amongst trusted models and the main problems are localized, not coordinated attacks. But highlighting this weakness now will allows us to reevaluate in other contexts.
 
 ---
 
