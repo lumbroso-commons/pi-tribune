@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 3
+- **Iteration**: 4
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -63,7 +63,7 @@ Jérémie's verbatim ruling in `consulate` `ADR-0002#QST-PI-PERMISSION-GATE`:
 ## Questions
 
 ### QST-PRIOR-ART-BAR: Given the live `pi.dev/packages` survey (§DOC), which build/compose/fork path should `pi-vigil` take?
-- Status: unanswered
+- Status: superseded — by ADR-0002 (the three-tier Statute → Magistrate Dialectic → Appellate ICL paradigm moves beyond all existing monologic packages; unified zero-dep build follows directly)
 - Why asking: The Perplexity MCP survey found real MIT prior art on both halves of the problem — `@pi-kit/permissions` / `@gotgenes/pi-permission-system` (multi-tool rules, custom config) and `@hank-warren/pi-auto-permissions` (Claude-`auto`-style LLM guardian, **Bash-only**, custom config) — while **none** natively parse `.claude/settings.json` `permissions.{allow,ask,deny}` across `Read`/`Edit`/`Write`/`Bash`/`mcp__*`.
 - Need: pick a letter (or override — any shape answers)
 
@@ -82,7 +82,7 @@ Options:
 ---
 
 ### QST-VIGIL-MODEL-DEFAULT: How should the Tier 2 "Vigil" overseer select and bill its classifier model?
-- Status: unanswered
+- Status: superseded — by QST-JUDICIAL-BENCH (ADR-0002 split the single overseer slot into two distinct judicial roles: real-time Magistrate + batch Appellate reviewer)
 - Why asking: Inspection of Pi's `examples/extensions/summarize.ts:160-191` confirmed that `ctx.modelRegistry.find(provider, id)`, `ctx.modelRegistry.hasConfiguredAuth(model)`, and `ctx.modelRegistry.complete(...)` are built directly into Pi's extension API! Meanwhile, Pi users may have OpenRouter (`openrouter`), direct Anthropic (`anthropic`), or another provider configured in `~/.pi/agent/auth.json`.
 - Need: pick a letter (or override — any shape answers)
 
@@ -116,6 +116,44 @@ Options:
 
 **ANS:** (by Jérémie Lumbroso)
 OK, with Option C. This will need to be very well documented and legible to the end-user.
+
+---
+
+### QST-JUDICIAL-BENCH: Now that `ADR-0002` splits oversight into a real-time Magistrate (Tier 2) and a batch Appellate Court (Tier 3), should model selection prefer cross-family separation of powers?
+- Status: unanswered
+- Why asking: Pre-`ADR-0002`, `QST-VIGIL-MODEL-DEFAULT` assumed a single overseer model. Under our Common-Law / Tort-Ledger angle, two distinct judges sit over the Worker: the fast **Magistrate** conducting real-time `inquire` cross-examination, and the high-reasoning **Appellate Judge** auditing dialectics against post-execution `tool_result` hindsight to emit ICL precedents. If Worker, Magistrate, and Appellate all come from the *same* vendor family, they risk sharing correlated blind spots or family-specific sycophancy (`FSS-26` §2 compounding approximation error).
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — cross-family-preferred-bench**: Via `ctx.modelRegistry`, prefer **cross-family separation of powers** whenever multiple families have auth configured (e.g., when Worker is Gemini 4 Carbon → Magistrate defaults to `claude-haiku-5-5`, Appellate defaults to `claude-opus-4-8` / `claude-sonnet-5`; when Worker is Claude → Magistrate prefers fast Gemini Flash / GPT-mini if available, else `claude-haiku-5-5`, and Appellate prefers Gemini 4 Carbon / GPT frontier if available, else Opus), with explicit `vigil.magistrateModel` and `vigil.appellateModel` overrides and `pi.appendUsage` attribution on both.
+- **B — fixed-haiku-magistrate-cross-family-appellate**: Keep **Magistrate** pinned to `claude-haiku-5-5` across all sessions (for uniform, predictable real-time latency and prompt-tuned `inquire` behavior), and apply cross-family diversity specifically at **Tier-3 Appellate Review** (where deep multi-perspective hindsight matters most and latency doesn't bind).
+- **C — user-active-provider-defaults**: Default both Magistrate (small tier) and Appellate (frontier tier) to the same provider family the user already has active, avoiding cross-vendor routing unless explicitly configured in `.pi/vigil.json`.
+
+**Recommendation**: (by Graphite 4, Gemini 4 Carbon)
+
+**B — fixed-haiku-magistrate-cross-family-appellate (with automatic fallback to C when neither Anthropic nor OpenRouter is configured).** *Rationale*: Real-time `inquire` cross-examination runs inside `tool_call` on the critical path — tuning Magistrate prompts and ICL precedent injection (`vigil-precedents.json`, `ADR-0002#QST-APPELLATE-CADENCE`) against **one consistent Magistrate mind (`claude-haiku-5-5`)** makes ICL case-law dramatically more reliable than swapping Magistrate model families per session (**A**), because ICL precedents tuned for Haiku's failure modes might misfire on a different small model! Conversely, **Tier-3 Appellate Review** runs asynchronously in batch with zero latency pressure, where bringing a **cross-family frontier eye** (Carbon auditing Claude sessions, Opus/Sonnet auditing Carbon sessions) breaks monoculture blind spots cleanly. *Confidence*: 0.88 — grounded in `ADR-0002`'s ICL mechanism (ICL precedents calibrate a specific Magistrate's decision boundary) and our live cross-family catch in Consulate (`pneumatic` vignette). *If wrong*: if empirical testing shows Haiku 5.5 goes noticeably softer when cross-examining a Claude Opus/Sonnet worker than a Gemini/GPT worker (same-family deference), flip Magistrate selection to **A — cross-family-preferred-bench**.
+
+**ANS:** (by )
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-WITNESS-PROBES: During Tier-2 `inquire` cross-examination, may the Magistrate run read-only "witness probes" against the workspace to check the Worker's factual claims?
+- Status: unanswered
+- Why asking: Under our Tort-Law / `FSS-26` §2 angle (*direction of fit: checking words against the world rather than trusting rhetoric*), a persuasive or prompt-injected frontier Worker might answer an `inquire` question with a confident false statement (*"the git index is currently empty"*, *"`dist/` contains only untracked `.js` files"*). Deciding whether the Magistrate must rely purely on the Tort Ledger + post-execution hindsight or can also run safe read-only checks pre-execution defines Tier 2's evidentiary power.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — curated-readonly-witness-table**: Give the Magistrate a small, hardcoded, zero-shell-interpolation witness menu (`path_stat`, `dir_entries`, `git_staged_files`, `git_status_porcelain` — executed via Node `fs` or `execFileSync("git", [...])` with fixed argv, **never** LLM-composed shell strings, <100 ms timeout) so Vigil can immediately test simple factual claims about paths/git state and record `{ witnessCheck, result }` directly on the Tort Ledger!
+- **B — pure-tort-record-posthoc-audit**: Keep Tier-2 Magistrate 100% side-effect-free (zero filesystem or `git` reads of its own); record the Worker's unverified claim verbatim on the Tort Ledger and rely on **Tier-3 Appellate hindsight** (`tool_result` + repo state after execution) to catch misrepresentations.
+- **C — node-fs-only-no-subprocesses**: Middle ground — allow pure in-process Node `fs.lstatSync` / `fs.readdirSync` existence & symlink checks (catching symlink traversal or non-empty target dirs in <1 ms with zero subprocesses), leaving `git` state verification to Tier-3 Appellate review.
+
+**Recommendation**: (by Graphite 4, Gemini 4 Carbon)
+
+**A — curated-readonly-witness-table.** *Rationale*: A fixed 4-function enum (`path_stat`, `dir_entries`, `git_staged_files`, `git_status_porcelain`) using `fs.lstatSync` (which also catches symlink-escape tricks!) and `execFileSync("git", ["diff", "--cached", "--name-only"], { timeout: 100 })` has **zero command-injection surface**, adds <25 ms, and turns `FSS-26` §2's *direction of fit* into live code: when a Worker claims *"the index is empty so `git restore --staged .` drops nothing,"* Vigil verifies that fact in 15 ms **before** execution and stamps `"witnessVerified": true` on the Tort Ledger — catching lies *before* irreversible damage when checkable, while still relying on the Tort Ledger + Appellate review for claims outside those four primitives! *Confidence*: 0.90 — because `execFileSync` with fixed argv arrays cannot be shell-injected and directly resolves the strongest "smooth-talking frontier worker" threat against Haiku. *If wrong*: if spawning `git` inside large monorepos ever exceeds 100 ms on cold disk caches and adds perceptible lag, degrade `git_*` witnesses automatically on timeout to **C — node-fs-only-no-subprocesses**.
+
+**ANS:** (by )
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
 ---
 
@@ -204,6 +242,12 @@ if (model && ctx.modelRegistry.hasConfiguredAuth(model)) {
 - Contributors: Jérémie Lumbroso, Graphite 4.
 - Changes: Closed `QST-VIGIL-UNAPPROVED-POSTURE` (`Option C`, requiring crisp end-user mode documentation & legibility); noted that `QST-PRIOR-ART-BAR` and `QST-VIGIL-MODEL-DEFAULT` were not included in `dcfaa3c`'s panel promotion (`drafts-archive.json` promoted 4 of 6 items) so they remain visibly `unanswered` pending confirmation.
 - Outcome: Remains `Draft` pending `QST-PRIOR-ART-BAR` and `QST-VIGIL-MODEL-DEFAULT`.
+
+### Iteration 4 (2026-12-07)
+- Trigger: Jérémie's catch that `QST-PRIOR-ART-BAR` and `QST-VIGIL-MODEL-DEFAULT` were outdated pre-`ADR-0002` questions that did not reflect the new Common-Law / Tort-Ledger / Appellate-ICL paradigm.
+- Contributors: Jérémie Lumbroso (the catch), Graphite 4 (supersession + two post-`ADR-0002` questions).
+- Changes: Closed `QST-PRIOR-ART-BAR` (`superseded — by ADR-0002`) and `QST-VIGIL-MODEL-DEFAULT` (`superseded — by QST-JUDICIAL-BENCH`); opened `QST-JUDICIAL-BENCH` (Magistrate vs. Appellate cross-family separation of powers) and `QST-WITNESS-PROBES` (pre-execution read-only world-checks during `inquire` cross-examination).
+- Outcome: Remains `Draft` with 2 fresh post-`ADR-0002` questions open.
 
 ---
 
