@@ -154,6 +154,25 @@ Yes, Option A is exactly what we need for traceability.
 
 ---
 
+### QST-CODEMODE-FLOOD: How should Tier 2/3 defend against a single turn's codemode script flooding the dialectic/ledger with high-volume nested `tool_call`s?
+- Status: unanswered
+- Why asking: Verified 2026-12-07 against the installed `@earendil-works/pi-coding-agent` v1.8.0 source that codemode's `ctx.executeTool()` nested calls route through the *exact same* `_beforeToolCall`/`_afterToolCall` hooks as top-level model-issued calls (`agent-session.js`), carrying `parentToolCallId` — so Tier 1 already sees every nested call, which is good news for Tier 1. But Pi's own `NESTED_CALL_LIMITS.maxCalls` caps a single parent call's recorded nested calls at **256** — meaning one model turn can legitimately burst up to that many `tool_call` events. Tier 1 judges each independently and copes fine with that. Tier 2's Magistrate (not yet built) is specified as a *bounded, one-question* dialectic per ambiguous call — a volume burst could (a) multiply Magistrate latency/cost per turn by up to 256x, (b) bury one genuinely malicious nested call among hundreds of individually-plausible decoys ("flooding the zone"), diluting both a human reviewer's attention and Tier 3's batch-review signal, or (c) desensitize repeated confirmations into reflexive approval.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — runtime per-turn volume ceiling (Tier 1/2)**: Track nested-call volume per `parentToolCallId` (or per top-level assistant turn); once N ask/deny-worthy nested calls from the same parent accumulate within one turn, escalate the whole burst to `deny` (or a stronger `ask`) regardless of each call's individual merits — a volume-shaped rule sitting alongside the content-shaped ones Tier 1 already has.
+- **B — capture the fan-out signal in the Tort Ledger now, defer any active gate**: Milestone 2's ledger writer records `parentToolCallId` and per-turn nested-call counts as a free byproduct of the schema it already needs (every record already carries a `toolCallId`), without blocking anything at runtime; Tier 3's eventual Appellate review scores fan-out volume as its own anomaly signal when mining precedent, and any *active* mitigation (Option A or otherwise) gets designed once Tier 2 exists and real dialectic cost/latency numbers are known, not guessed at now.
+- **C — defer measurement and mitigation together**: don't special-case fan-out at all in Milestone 2; revisit this whole question as its own ADR amendment whenever Tier 2's Magistrate is actually scoped in detail.
+
+**Recommendation**: (by Witness 5, Claude Sonnet 5, 2026-12-07)
+
+**B — capture the fan-out signal now, defer the gate.** *Rationale*: Milestone 2 (Witness Probe registry + Tort Ledger writer) starts this session regardless of this question's answer, and the ledger schema already needs `toolCallId` per record — threading `parentToolCallId` through costs nothing extra to build or to query later, while Option A means inventing a volume threshold with zero data on what a *legitimate* codemode burst even looks like (a worker refactoring 200 files via nested `edit` calls is indistinguishable from a flood by count alone). Option C throws away an observation that costs nothing beyond what Milestone 2 already pays for. *Confidence*: 0.75 — "capture now, gate later" is directionally right, but I haven't seen a single real Tier-2 dialectic run yet, so I can't rule out that volume-based flooding needs an immediate Tier-1-level circuit breaker rather than waiting for Tier 3's inherently after-the-fact review. *If wrong*: if Jérémie or Graphite judge the gap between "flood happens" and "Tier 3 notices it in batch review" to itself be unacceptable exposure (a flood's damage may be irreversible before any review occurs), this flips to **A**, designed into Tier 1 now rather than waiting for Tier 2.
+
+**ANS:** (by Jérémie Lumbroso)
+[Fill this in]
+
+---
+
 ## Supporting Materials
 
 ### COD: Common-Law Three-Tier Oversight Pipeline & Tort Docket Record
@@ -263,6 +282,12 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Contributors: Jérémie Lumbroso, Graphite 4.
 - Changes: Closed `QST-DEFERENCE-BLINDING` (`Option A`); locked all four architectural pillars into `Decision`.
 - Outcome: Remains `Accepted`; 0 open questions remaining.
+
+### Iteration 5 (2026-12-07)
+- Trigger: Jérémie's observation, while reviewing Witness 5's Milestone 1.1 security-hardening pass, that codemode nested calls sharing Tier 1's `tool_call` chokepoint (verified against Pi's source that session) opens a volume-based "flooding the zone" attack on the not-yet-built Tier 2/3 — a sharp catch worth recording immediately rather than leaving in conversation (Prime Directive).
+- Contributors: Jérémie Lumbroso (the catch), Witness 5 (Claude Sonnet 5; framing + recommendation).
+- Changes: Opened `QST-CODEMODE-FLOOD` — whether Tier 2/3 needs an active per-turn nested-call volume ceiling (Option A), or whether Milestone 2's Tort Ledger writer should merely capture `parentToolCallId`/fan-out counts now and defer any active gate until Tier 2 exists with real cost/latency data (Option B, recommended), or whether to defer both measurement and mitigation entirely (Option C).
+- Outcome: Remains `Accepted`; 1 new question (`QST-CODEMODE-FLOOD`) open, pending Jérémie's or Graphite's ruling — does not block Milestone 2, which proceeds regardless per the recommended Option B.
 
 ---
 
