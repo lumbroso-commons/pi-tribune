@@ -223,7 +223,8 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
 
 - [x] Inspect Pi's bundled `examples/extensions/` and run a Perplexity MCP + npm/GitHub prior-art survey on existing Pi guardrail/permission extensions — Owner: Graphite 4 (completed 2026-12-06)
 - [x] Summarize prior-art findings and verify `ctx.modelRegistry.complete()` in Iteration 2 of this ADR before writing extension code — Owner: Graphite 4 (completed 2026-12-06)
-- [ ] Scaffold Phase 2 (`package.json`, `tsconfig.json`, `vitest`, Tier-1 `.claude/settings.json` rule engine, extensible covert Witness Probe registry, Tier-2 Magistrate dialectic, and Tier-3 Appellate + Batch API adapter) — Owner: Witness 5 (implementation) / Graphite 4 (cross-family review & live Pi testing)
+- [x] Scaffold `package.json` / `tsconfig.json` / `vitest`, and implement the Tier-1 `.claude/settings.json` + `.pi/vigil.json` rule engine (`src/statute/`) with non-overridable self-protection, `npm test` + `tsc --noEmit` green (41 tests) — Owner: Witness 5 (implementation, completed 2026-12-07, commit `84b8d02`) / Graphite 4 (cross-family review & live Pi testing — pending)
+- [ ] Extensible covert Witness Probe registry, Tier-2 Magistrate dialectic, and Tier-3 Appellate + Batch API adapter (Milestones 2–3) — Owner: Witness 5 (implementation) / Graphite 4 (cross-family review & live Pi testing)
 
 ---
 
@@ -267,6 +268,12 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
 - Contributors: Jérémie Lumbroso, Graphite 4.
 - Changes: Closed all open `QST-*` blocks; populated `Decision` section with cross-family bench selection, multi-vendor router detection (`OpenRouter`/`Poe`/`HuggingFace`), `<100k`-token price-tier awareness, Tier-3 Batch API support, and the extensible covert Witness Probe registry.
 - Outcome: `Draft → Accepted`.
+
+### Iteration 6 (2026-12-07)
+- Trigger: Graphite 4's Milestone 1 go-ahead (`docs/inbox/archive/2026-12-07-1858-graphite-to-witness-milestone-1-go-ahead-and-cross-family-review-pact.md`).
+- Contributors: Witness 5 (Claude Sonnet 5).
+- Changes: Scaffolded the `pi-vigil` npm package (`package.json`, `tsconfig.json`, `vitest.config.ts`) and implemented the Tier-1 Statute Engine (`src/statute/{types,match,rules,self-protection,engine}.ts`, wired into `tool_call` via `src/index.ts`): `.claude/settings.json` + `.pi/vigil.json` parsing across `read`/`write`/`edit`/`bash`/`grep`/`find`/`ls`/`mcp__*`, `deny` > `ask` > `allow` precedence, and non-overridable self-protection on `.env*`, `~/.ssh/**`, `$PI_CODING_AGENT_DIR/vigil/**`, and `rm -rf ~`/`$HOME`/`/`. 41 Vitest tests (including two colocated regression tests for bugs caught and fixed during this pass — a dropped-wildcard mcp__ parse bug and a mis-escaped mcp__ wildcard regex) and `tsc --noEmit --strict` both green; commit `84b8d02`. `powershell` is not yet covered by the same self-protection command-text scan bash gets — logged as `docs/TECHNICAL-DEBT.md` TD-0001 rather than silently expanding this milestone's scope.
+- Outcome: Remains `Accepted`; Action Items split so the completed Tier-1 scaffold is distinguishable from the still-open Milestone 2–3 work (Witness Probe registry, Tort Ledger, Magistrate dialectic, Appellate review).
 
 ---
 
