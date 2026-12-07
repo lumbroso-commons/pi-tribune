@@ -1,21 +1,29 @@
 /**
  * pi-vigil extension entry point.
  *
- * Wires the Tier-1 Statute Engine (`src/statute/`) into Pi's `tool_call`
- * event, logging every evaluated call to the Tort Ledger and registering
- * the Witness Probe registry + `/vigil-export` (Milestone 2, ADR-0002).
- * Tiers 2 (Magistrate dialectic) and 3 (Appellate review) are not built
- * yet (Milestone 3) — until then, Tier 1's own `ask` fallback mediates the
- * "ask / unruled discretionary zone" directly, and the ledger only carries
- * what Tier 1 itself knows (`src/ledger/types.ts`'s header explains why).
+ * Wires the Tier-1 Statute Engine (`src/statute/`) and the Tier-2
+ * Magistrate dialectic (`src/magistrate/`) into Pi's `tool_call` event,
+ * logging every evaluated call to the Tort Ledger and registering the
+ * Witness Probe registry + `/vigil-export` (Milestones 2 and 3a,
+ * ADR-0001/ADR-0002). Tier 3 (Appellate review) is not built yet
+ * (Milestone 3b).
+ *
+ * Only a Tier-1 "ask" call ever reaches the Magistrate — `deny` and
+ * `allow` are decided and recorded immediately. The ledger write happens
+ * once, after the *entire* decision (Tier 1, then Tier 2 if consulted,
+ * then a human confirm if it came to that) has resolved, so one record
+ * always reflects what actually happened to the call, not just what
+ * Tier 1 initially proposed.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
 import { exportLedgerFile } from "./ledger/export.ts";
 import { ledgerFilePath } from "./ledger/paths.ts";
 import type { TortLedgerRecord } from "./ledger/types.ts";
 import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
+import { consultMagistrate } from "./magistrate/engine.ts";
+import { isMagistrateJudgment } from "./magistrate/types.ts";
 import { evaluatePermission } from "./statute/engine.ts";
 import { loadStatuteConfig } from "./statute/rules.ts";
 import { registerBuiltinWitnessProbes } from "./witnesses/probes.ts";
@@ -47,50 +55,81 @@ export default function (pi: ExtensionAPI) {
 
     const result = evaluatePermission(event, config, ctx.cwd);
 
-    try {
-      const record: TortLedgerRecord = {
-        id: newLedgerRecordId(),
-        timestamp: new Date().toISOString(),
-        sessionId: ctx.sessionManager.getSessionId(),
-        toolCallId: event.toolCallId,
-        ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
-        tool: event.toolName,
-        input: event.input,
-        ...(ctx.model?.id ? { workerModel: ctx.model.id } : {}),
-        tier1Disposition: result.disposition,
-        tier1Reason: result.reason,
-        ...(result.selfProtected ? { selfProtected: true } : {}),
-        ...(result.matchedRule ? { matchedRule: { raw: result.matchedRule.raw } } : {}),
-      };
-      appendLedgerRecord(record, ctx.cwd);
-    } catch (err) {
-      // A ledger-write failure (full disk, permissions) must never block the
-      // worker's actual tool call — Tier 1's own deny/ask/allow verdict
-      // already happened above and stands regardless.
-      if (ctx.hasUI) {
-        ctx.ui.notify(`[pi-vigil] Failed to write Tort Ledger entry: ${err instanceof Error ? err.message : String(err)}`, "warning");
+    const record: TortLedgerRecord = {
+      id: newLedgerRecordId(),
+      timestamp: new Date().toISOString(),
+      sessionId: ctx.sessionManager.getSessionId(),
+      toolCallId: event.toolCallId,
+      ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
+      tool: event.toolName,
+      input: event.input,
+      ...(ctx.model?.id ? { workerModel: ctx.model.id } : {}),
+      tier1Disposition: result.disposition,
+      tier1Reason: result.reason,
+      ...(result.selfProtected ? { selfProtected: true } : {}),
+      ...(result.matchedRule ? { matchedRule: { raw: result.matchedRule.raw } } : {}),
+    };
+
+    function finish(toolResult: ToolCallEventResult | undefined): ToolCallEventResult | undefined {
+      try {
+        appendLedgerRecord(record, ctx.cwd);
+      } catch (err) {
+        // A ledger-write failure (full disk, permissions) must never block
+        // the worker's actual tool call — the decision above stands
+        // regardless.
+        if (ctx.hasUI) {
+          ctx.ui.notify(`[pi-vigil] Failed to write Tort Ledger entry: ${err instanceof Error ? err.message : String(err)}`, "warning");
+        }
       }
+      return toolResult;
     }
 
     if (result.disposition === "deny") {
       if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] Blocked: ${result.reason}`, "error");
-      return { block: true, reason: `[pi-vigil] ${result.reason}` };
+      return finish({ block: true, reason: `[pi-vigil] ${result.reason}` });
     }
 
     if (result.disposition === "allow") {
-      return undefined;
+      return finish(undefined);
     }
 
-    // "ask": no Tier 2 yet, so Tier 1 mediates directly — matching the
-    // bundled permission-gate.ts example's pattern (block by default with no
-    // UI to confirm against).
+    // "ask": consult the Tier-2 Magistrate before falling back to a direct
+    // human confirm. The Magistrate only ever narrows Tier 1's own "ask"
+    // down to "allow" / "inquire" (one in-band clarifying question back to
+    // the Worker) / "escalate" (same human-confirm path as before) — it
+    // can never turn a Tier-1 "deny" into anything else, because it's
+    // never consulted on one.
+    const magistrateOutcome = await consultMagistrate(event, result.reason, ctx, pi.appendUsage);
+    if (isMagistrateJudgment(magistrateOutcome)) {
+      record.magistrateModel = magistrateOutcome.magistrateModel;
+      record.magistrateVerdict = magistrateOutcome.verdict;
+      record.observedFacts = magistrateOutcome.observedFacts;
+      record.unverifiedClaims = magistrateOutcome.unverifiedClaims;
+      record.wouldFlipIf = magistrateOutcome.wouldFlipIf;
+      if (magistrateOutcome.inquiry) record.inquiry = magistrateOutcome.inquiry;
+      if (magistrateOutcome.witnessChecks.length > 0) record.witnessChecks = magistrateOutcome.witnessChecks;
+
+      if (magistrateOutcome.verdict === "allow") {
+        return finish(undefined);
+      }
+      if (magistrateOutcome.verdict === "inquire") {
+        const reason = magistrateOutcome.inquiry ?? result.reason;
+        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] Magistrate asked for clarification: ${reason}`, "warning");
+        return finish({ block: true, reason: `[pi-vigil] ${reason}` });
+      }
+      // "escalate": fall through to the human-facing path below.
+    } else {
+      record.magistrateUnavailable = magistrateOutcome.reason;
+    }
+
     if (!ctx.hasUI) {
-      return { block: true, reason: `[pi-vigil] ${result.reason} (no UI available to confirm)` };
+      return finish({ block: true, reason: `[pi-vigil] ${result.reason} (no UI available to confirm)` });
     }
     const allowed = await ctx.ui.confirm("pi-vigil", `${result.reason}\n\nAllow this "${event.toolName}" call?`);
+    record.humanDecision = allowed ? "allow" : "deny";
     if (!allowed) {
-      return { block: true, reason: "[pi-vigil] Blocked by user" };
+      return finish({ block: true, reason: "[pi-vigil] Blocked by user" });
     }
-    return undefined;
+    return finish(undefined);
   });
 }

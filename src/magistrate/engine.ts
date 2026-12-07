@@ -1,0 +1,163 @@
+/**
+ * Runs the Tier-2 Magistrate dialectic for one Tier-1-"ask" call
+ * (ADR-0002, Milestone 3a): one sidecar `ctx.modelRegistry.complete()`
+ * exchange, optionally widened by a bounded witness-probe tool-loop, ending
+ * in exactly one `MagistrateJudgment` or a `MagistrateUnavailable` fallback
+ * signal (never a silent allow — Tier 2 degrading to unavailable always
+ * falls back to Tier 1's own unmediated `ask`, per `src/index.ts`).
+ */
+import type { ExtensionContext, ModelRegistry, ToolCallEvent, UsageRecord } from "@earendil-works/pi-coding-agent";
+import type { Api, AssistantMessage, Message, Model, ToolResultMessage } from "@earendil-works/pi-ai";
+import { uuidv7 } from "@earendil-works/pi-ai";
+import { runWitnessProbe } from "../witnesses/registry.ts";
+import { buildMagistrateContext } from "./context.ts";
+import type { MagistrateContext } from "./context.ts";
+import type { MagistrateConfig } from "./config.ts";
+import { loadMagistrateConfig } from "./config.ts";
+import { selectBenchModel } from "./bench.ts";
+import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
+import type { MagistrateOutcome, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
+
+const MAX_PROBE_ROUNDS = 2;
+const VALID_VERDICTS: readonly MagistrateVerdict[] = ["allow", "inquire", "escalate"];
+
+function unavailable(reason: string): MagistrateOutcome {
+  return { unavailable: true, reason };
+}
+
+function extractTextContent(message: AssistantMessage): string {
+  return message.content
+    .filter((block): block is { type: "text"; text: string } => block.type === "text")
+    .map((block) => block.text)
+    .join("\n");
+}
+
+interface ParsedVerdict {
+  observedFacts: string;
+  unverifiedClaims: string;
+  wouldFlipIf: string;
+  inquiry?: string;
+  verdict: MagistrateVerdict;
+}
+
+function parseVerdictJson(text: string): ParsedVerdict | undefined {
+  const match = /```json\s*([\s\S]*?)```/.exec(text) ?? /(\{[\s\S]*\})/.exec(text);
+  if (!match) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(match[1] as string);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const record = parsed as Record<string, unknown>;
+  const { observedFacts, unverifiedClaims, wouldFlipIf, verdict } = record;
+  if (typeof observedFacts !== "string" || typeof unverifiedClaims !== "string" || typeof wouldFlipIf !== "string") return undefined;
+  if (typeof verdict !== "string" || !VALID_VERDICTS.includes(verdict as MagistrateVerdict)) return undefined;
+  const inquiry = typeof record.inquiry === "string" ? record.inquiry : undefined;
+  return { observedFacts, unverifiedClaims, wouldFlipIf, verdict: verdict as MagistrateVerdict, ...(inquiry ? { inquiry } : {}) };
+}
+
+export interface RunMagistrateOptions {
+  modelRegistry: ModelRegistry;
+  workerModel: Model<Api> | undefined;
+  config: MagistrateConfig;
+  cwd: string;
+  /** `pi.appendUsage` (ADR-0001 §Decision item 3: "tracking all spend via `pi.appendUsage`"). Optional so tests and any future caller aren't forced to wire it. */
+  appendUsage?: (record: UsageRecord) => void;
+}
+
+export async function runMagistrateDialectic(
+  event: ToolCallEvent,
+  tier1Reason: string,
+  context: MagistrateContext,
+  options: RunMagistrateOptions,
+): Promise<MagistrateOutcome> {
+  const bench = selectBenchModel(options.modelRegistry, options.workerModel, options.config.magistrateModel);
+  if (!bench) {
+    return unavailable("no eligible, authenticated model available for the Magistrate bench");
+  }
+
+  const tools = witnessProbeTools();
+  const messages: Message[] = [
+    {
+      role: "user",
+      content: [{ type: "text", text: buildMagistrateUserMessage(event, tier1Reason, context) }],
+      timestamp: Date.now(),
+    },
+  ];
+  const witnessChecks: WitnessCheckRecord[] = [];
+
+  for (let round = 0; round <= MAX_PROBE_ROUNDS; round++) {
+    let response: AssistantMessage;
+    try {
+      response = await options.modelRegistry.complete(
+        bench.model,
+        { systemPrompt: buildMagistrateSystemPrompt(), messages, tools },
+        { cacheRetention: "none", sessionId: uuidv7() },
+      );
+    } catch (err) {
+      return unavailable(`Magistrate completion failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    options.appendUsage?.({ kind: "vigil_magistrate", provider: response.provider, model: response.model, usage: response.usage });
+
+    const toolCalls = response.content.filter((block) => block.type === "toolCall");
+    if (toolCalls.length === 0 || round === MAX_PROBE_ROUNDS) {
+      const text = extractTextContent(response);
+      const parsed = parseVerdictJson(text);
+      if (!parsed) {
+        return unavailable(toolCalls.length > 0 ? "Magistrate kept requesting witness probes past the round budget without concluding" : "Magistrate response did not contain a parseable verdict");
+      }
+      return { ...parsed, witnessChecks, magistrateModel: `${bench.model.provider}/${bench.model.id}` };
+    }
+
+    messages.push(response);
+    for (const call of toolCalls) {
+      if (call.type !== "toolCall") continue;
+      const result = runWitnessProbe(call.name, call.arguments, options.cwd);
+      witnessChecks.push({ probe: call.name, input: call.arguments, result });
+      const toolResult: ToolResultMessage = {
+        role: "toolResult",
+        toolCallId: call.id,
+        toolName: call.name,
+        content: [{ type: "text", text: JSON.stringify(result) }],
+        isError: !result.ok,
+        timestamp: Date.now(),
+      };
+      messages.push(toolResult);
+    }
+  }
+
+  return unavailable("Magistrate dialectic loop ended without a verdict (unreachable in practice; round budget guards this)");
+}
+
+/**
+ * The entry point `src/index.ts` actually calls for a Tier-1 "ask" call:
+ * loads `.pi/vigil.json`'s bench config, reads session history, and runs
+ * the dialectic — wrapped so that *any* failure (a throwing config read,
+ * a `getBranch()` error, anything `runMagistrateDialectic` itself didn't
+ * already catch) degrades to `unavailable` rather than ever propagating
+ * out of the `tool_call` hook. Tier 2 is optional; its own failure must
+ * never change what Tier 1 already decided.
+ */
+export async function consultMagistrate(
+  event: ToolCallEvent,
+  tier1Reason: string,
+  ctx: Pick<ExtensionContext, "modelRegistry" | "model" | "cwd" | "sessionManager">,
+  appendUsage?: (record: UsageRecord) => void,
+): Promise<MagistrateOutcome> {
+  try {
+    const config = loadMagistrateConfig(ctx.cwd);
+    const context = buildMagistrateContext(ctx.sessionManager.getBranch());
+    return await runMagistrateDialectic(event, tier1Reason, context, {
+      modelRegistry: ctx.modelRegistry,
+      workerModel: ctx.model,
+      config,
+      cwd: ctx.cwd,
+      ...(appendUsage ? { appendUsage } : {}),
+    });
+  } catch (err) {
+    return unavailable(`Magistrate consultation threw: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}

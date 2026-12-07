@@ -2,13 +2,22 @@
  * Tort Ledger record shape (ADR-0002 QST-TORT-LEDGER-SCOPE, COD worked
  * example).
  *
- * This is deliberately the *Milestone 2* subset of that worked example:
- * `inquiry`, `workerRepresentation`, `witnessCheck`, `finalVerdict`,
- * `ground`, `wouldFlipIf`, and `postExecutionOutcome` are Tier 2 fields —
- * they don't exist yet because the Magistrate dialectic that would
- * populate them isn't built (Milestone 3). Writing fake placeholders for
- * them now would make the ledger lie about what actually happened; the
- * honest move is to only record what Tier 1 itself knows.
+ * Milestone 2 shipped only the fields Tier 1 itself knows. Milestone 3a
+ * (Tier-2 Magistrate, `src/magistrate/`) adds the real Tier-2 fields below
+ * — named to match what `src/magistrate/types.ts`'s `MagistrateJudgment`
+ * actually produces (`observedFacts`/`unverifiedClaims`/`wouldFlipIf`/
+ * `inquiry`/`magistrateVerdict`/`witnessChecks`/`magistrateModel`), which
+ * supersedes this header's own Milestone-2-era placeholder names
+ * (`workerRepresentation`, `finalVerdict`, `ground`) — those were written
+ * before the Magistrate's actual prompt schema (QST-DEFERENCE-BLINDING)
+ * existed to check them against. `postExecutionOutcome` remains a true
+ * Tier-3 field: nothing here yet tells the Appellate reviewer what
+ * actually happened after a call executed.
+ *
+ * `humanDecision` is set only when Tier 2 escalated (or was unavailable)
+ * and a human was shown the interactive confirm — recording what Tier 1's
+ * own old code path never recorded, now that the ledger write happens
+ * after the full decision resolves rather than before it.
  *
  * `parentToolCallId` is here per ADR-0002 Iteration 6 (`QST-CODEMODE-FLOOD`):
  * capturing codemode fan-out now, as a free byproduct of this schema, so a
@@ -16,6 +25,7 @@
  * "trusted, localized failure" threat model is ever revisited.
  */
 import type { Disposition, PermissionRule } from "../statute/types.ts";
+import type { MagistrateVerdict, WitnessCheckRecord } from "../magistrate/types.ts";
 
 export interface TortLedgerRecord {
   /** `vigil-<8 hex chars>`, matching the COD worked example's shape. */
@@ -35,4 +45,16 @@ export interface TortLedgerRecord {
   selfProtected?: boolean;
   /** The rule that decided this, when one matched (absent for self-protection and the unmatched default). */
   matchedRule?: Pick<PermissionRule, "raw">;
+  /** Set only when Tier 1 said "ask" and the Magistrate actually rendered a judgment. */
+  magistrateVerdict?: MagistrateVerdict;
+  observedFacts?: string;
+  unverifiedClaims?: string;
+  wouldFlipIf?: string;
+  inquiry?: string;
+  witnessChecks?: WitnessCheckRecord[];
+  magistrateModel?: string;
+  /** Set instead of the fields above when Tier 2 couldn't run at all (no eligible model, provider error, ...). */
+  magistrateUnavailable?: string;
+  /** Set only when a human was actually shown an interactive confirm (Tier-2 escalate, or no Tier 2 available). */
+  humanDecision?: "allow" | "deny";
 }

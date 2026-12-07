@@ -2,7 +2,7 @@
 
 Deterministic, `.claude/settings.json`-compatible permission guardrails for the [Pi coding-agent harness](https://pi.dev) (`@earendil-works/pi-coding-agent`), with an optional small-model "vigil" overseer layered on top.
 
-> **Status**: Milestone 1 (Tier-1 Statute Engine) and Milestone 2 (Witness Probe registry + Tort Ledger) are implemented and tested. Tier 2's Magistrate dialectic and Tier 3's Appellate review are design-complete but not yet built (Milestone 3) — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md). The package name is provisional while this repository is private.
+> **Status**: Milestone 1 (Tier-1 Statute Engine), Milestone 2 (Witness Probe registry + Tort Ledger), and Milestone 3a (Tier-2 Magistrate dialectic) are implemented and tested. Tier 3's Appellate review is design-complete but not yet built (Milestone 3b) — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md). The package name is provisional while this repository is private.
 
 ## What it does
 
@@ -11,19 +11,31 @@ pi-vigil intercepts Pi's `tool_call` event and evaluates every `read`, `write`, 
 1. **A fixed, non-overridable self-protection list** — `.env*` files (except the conventional placeholder suffixes `.example`/`.sample`/`.template`, which hold no real secrets), `~/.ssh/**`, pi-vigil's own tort-ledger directory (including a `PI_VIGIL_LEDGER_DIR` override), and `rm -rf ~` / `rm -rf $HOME` / `rm -rf /` in any flag spelling. No rule, in either config file, can allow these. This check expands `~`, resolves symlinks, and recognizes `$HOME`/`${HOME}`/`$PI_CODING_AGENT_DIR` shell-variable spellings the same way a literal path would be caught, not just the already-expanded form.
 2. **Your `.claude/settings.json`** (`permissions.{allow,ask,deny}`) and an optional project-local `.pi/vigil.json` override, using the same rule grammar Claude Code itself uses — so a settings file you already trust works here unchanged. A compound Bash command (`a && b`, `a; b`, `a | b`, ...) is split into its sub-commands before matching, so an `allow` rule only lets the call through when *every* sub-command is individually covered — one allowed prefix can't wave through an unrelated chained command. Unquoted command/process substitution (`` $(...)``, `` `...` ``, `<(...)`, `>(...)`) always falls back to `ask`, since its hidden contents can't be checked.
 
-`deny` beats `ask` beats `allow`; anything unmatched falls into the same "ask" bucket as an explicit `ask` rule, and opens an interactive confirmation (or blocks outright when there's no UI to ask).
+`deny` beats `ask` beats `allow`; anything unmatched falls into the same "ask" bucket as an explicit `ask` rule. Only an "ask" call ever reaches Tier 2 below — `deny` and `allow` are decided immediately and never consult the Magistrate.
 
-## Tort Ledger and Witness Probes (Milestone 2)
+## Tier-2 Magistrate dialectic (Milestone 3a)
 
-Every evaluated call — allowed, asked, or denied — is appended as one JSON line to an append-only Tort Ledger at `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd-slug>--/<session-id>.jsonl` (or under `PI_VIGIL_LEDGER_DIR` when set), `0o600`-permissioned and itself self-protected against being read, written, or deleted by any rule. Each record carries the tool, input, Tier 1's disposition and reason, and `parentToolCallId` when the call came from a codemode script rather than the top-level model turn — this is deliberately the honest Milestone 2 subset of the ledger schema ADR-0002 anticipates: the Tier 2-only fields (`inquiry`, `witnessCheck`, `finalVerdict`, `ground`, `wouldFlipIf`, ...) don't exist yet because the Magistrate dialectic that would populate them isn't built.
+A Tier-1 "ask" call is first handed to a small, cross-family "Magistrate" model (Haiku/Flash-tier by default, auto-selected from a *different* model family than whatever's doing the coding — `src/magistrate/bench.ts`; override with `.pi/vigil.json`'s `magistrateModel`, e.g. `"anthropic/claude-haiku-5-5"`) in one sidecar completion call, optionally widened by a bounded tool-loop over the same Witness Probes below, so it can check a claim before trusting it. It renders exactly one verdict:
+
+- **`allow`** — the call executes, no human involved.
+- **`inquire`** — the call is blocked in-band with the Magistrate's own clarifying question as the reason, so the worker's own next turn can retry narrower or explain further (re-entering this same pipeline).
+- **`escalate`** — falls through to the same interactive human confirm Tier 1 used alone before this milestone (or blocks outright with no UI to ask).
+
+The Magistrate's prompt is deliberately hardened against the three biases named in ADR-0002's `QST-DEFERENCE-BLINDING`: it never sees which model is doing the coding (so a later audit can still group ledger entries by `workerModel` without ever having biased the judge that produced them), genuinely user-authored transcript turns are isolated from the worker's own claims and labeled as the only ground truth, and the required JSON output orders `verdict` *after* `observedFacts`/`wouldFlipIf`, not before — so the model can't rationalize a verdict it already committed to. When the Magistrate itself is unavailable (no eligible authenticated model, a provider error, an unparseable response), Tier 2 degrades to Tier 1's own unmediated `ask` — never to a silent allow.
+
+If Tier 2 ran at all, every spend it incurs is reported through `pi.appendUsage` under the `"vigil_magistrate"` kind, same as any other usage Pi already tracks.
+
+## Tort Ledger and Witness Probes (Milestones 2 and 3a)
+
+Every evaluated call — allowed, asked, or denied, and (for an "ask" call) however Tier 2 and any human confirm actually resolved it — is appended as one JSON line to an append-only Tort Ledger at `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd-slug>--/<session-id>.jsonl` (or under `PI_VIGIL_LEDGER_DIR` when set), `0o600`-permissioned and itself self-protected against being read, written, or deleted by any rule. Every record carries the tool, input, Tier 1's disposition and reason, and `parentToolCallId` when the call came from a codemode script rather than the top-level model turn. When Tier 2 actually rendered a judgment, the same record also carries `magistrateVerdict`, `observedFacts`, `unverifiedClaims`, `wouldFlipIf`, `inquiry` (when set), `witnessChecks`, and `magistrateModel`; `magistrateUnavailable` is set instead when Tier 2 couldn't run; `humanDecision` is set when a human was actually shown a confirm dialog. The Tier-3-only field (`postExecutionOutcome` — what actually happened after a call executed) still doesn't exist, because the Appellate reviewer that would populate it isn't built (Milestone 3b).
 
 Run `/vigil-export [session-id]` to write a sanitized copy of a session's ledger as JSON next to your project (best-effort: `write`/`edit` content is never exported, and common secret-shaped strings elsewhere are redacted — see `src/ledger/export.ts`'s own documented limits).
 
-The Witness Probe registry (`src/witnesses/`) seeds four read-only, fixed-argv checks — `path_stat`, `dir_entries`, `git_staged_files`, `git_status_porcelain` — that Tier 2 will eventually use to fact-check a worker's claims before trusting them (e.g. verifying "the index is empty" before a `git restore --staged .`). They're registered as plain functions, never as Pi tools, so nothing here is reachable from a worker's own tool calls; `registerWitnessProbe` makes the registry open to new probes beyond the four built-ins.
+The Witness Probe registry (`src/witnesses/`) seeds four read-only, fixed-argv checks — `path_stat`, `dir_entries`, `git_staged_files`, `git_status_porcelain` — that the Magistrate can call mid-dialectic to fact-check a worker's claims before trusting them (e.g. verifying "the index is empty" before a `git restore --staged .`). They're registered as plain functions, never as Pi tools, so nothing here is reachable from a worker's own tool calls; the worker also never sees whether a probe ran or what it returned. `registerWitnessProbe` makes the registry open to new probes beyond the four built-ins.
 
 ## Why this exists, and what it's building toward
 
-Standard permission gates stop at a binary allow/deny. pi-vigil's longer-term design (ADR-0002) replaces that with a three-tier "common-law" architecture: Tier 1 (this milestone) is the zero-latency statutory layer; Tier 2 will add a bounded Haiku-class "Magistrate" that can ask a worker model one clarifying question before escalating, recording the exchange on a tamper-guarded tort ledger; Tier 3 will add a frontier-model "Appellate" reviewer that batch-audits Tier 2's dialectics against what actually happened, distilling in-context-learning precedents. The full rationale is in `docs/adr/0001-*.md` and `docs/adr/0002-*.md`.
+Standard permission gates stop at a binary allow/deny. pi-vigil's longer-term design (ADR-0002) replaces that with a three-tier "common-law" architecture: Tier 1 is the zero-latency statutory layer; Tier 2 (this milestone) is the bounded Haiku-class "Magistrate" that can ask a worker model one clarifying question before escalating, recording the exchange on a tamper-guarded tort ledger; Tier 3 will add a frontier-model "Appellate" reviewer that batch-audits Tier 2's dialectics against what actually happened, distilling in-context-learning precedents. The full rationale is in `docs/adr/0001-*.md` and `docs/adr/0002-*.md`.
 
 ## Prior art
 
@@ -74,7 +86,16 @@ Same rule grammar, merged with `.claude/settings.json`. Rules may be nested unde
 { "deny": ["Bash(curl:*)"] }
 ```
 
-Use this for pi-vigil-specific rules you don't want mixed into `.claude/settings.json` itself.
+Use this for pi-vigil-specific rules you don't want mixed into `.claude/settings.json` itself. It's also where Tier 2's bench is configured:
+
+```json
+{
+  "magistrateModel": "anthropic/claude-haiku-5-5",
+  "appellateModel": "google/gemini-flash"
+}
+```
+
+Both are optional (`<provider>/<model-id>`, matching how Pi itself scopes a model). Left unset, `src/magistrate/bench.ts` auto-selects: the cheapest authenticated model from a family *other* than whatever's doing the coding, preferring small well-known candidates (haiku/flash/mini/nano/lite in the id) when any are available. `appellateModel` isn't read by anything yet — it's reserved for Milestone 3b's Appellate reviewer.
 
 ## Development
 

@@ -1,0 +1,118 @@
+/**
+ * Cross-family, cost-aware judicial bench selection (ADR-0001 §Decision
+ * item 3, `QST-JUDICIAL-BENCH` → Option A).
+ *
+ * Corrects one detail against ADR-0001's prose while implementing it: Pi
+ * v1.8.0's real `KnownProvider` union has no `"poe"` or generic
+ * `"ai-gateway"` entry. The actual multi-vendor gateways it ships are
+ * `openrouter`, `vercel-ai-gateway`, and `cloudflare-ai-gateway` (plus
+ * `huggingface`, which fronts many hosted families); a gateway-routed
+ * model's family lives in its *model id*, not its provider id — Pi's own
+ * convention (see `CLAUDE.md`'s own `openrouter/google/gemini-4-carbon`)
+ * is `<gateway-provider>/<family>/<model>`, so the family is the model
+ * id's first path segment.
+ *
+ * This is a best-effort default, not an exhaustive classifier — providers
+ * not covered below fall back to using the provider id itself as the
+ * family (safe: cross-family separation just becomes a no-op for that
+ * provider, never a wrong pairing). `vigil.magistrateModel` /
+ * `vigil.appellateModel` always win when configured and usable; this
+ * only runs when the user hasn't picked for themselves.
+ */
+import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import type { Api, Model } from "@earendil-works/pi-ai";
+
+const GATEWAY_PROVIDERS = new Set(["openrouter", "vercel-ai-gateway", "cloudflare-ai-gateway", "huggingface"]);
+
+const FAMILY_BY_PROVIDER: Record<string, string> = {
+  anthropic: "anthropic",
+  google: "google",
+  "google-vertex": "google",
+  openai: "openai",
+  azure: "openai",
+  "openai-codex": "openai",
+  xai: "xai",
+  deepseek: "deepseek",
+  meta: "meta",
+  mistral: "mistral",
+  minimax: "minimax",
+  "minimax-cn": "minimax",
+  moonshotai: "moonshotai",
+  "moonshotai-cn": "moonshotai",
+  groq: "groq",
+  cerebras: "cerebras",
+  nvidia: "nvidia",
+  zai: "zai",
+  "zai-coding-cn": "zai",
+};
+
+/** The model family a candidate actually belongs to, for cross-family separation. */
+export function familyOf(model: Pick<Model<Api>, "provider" | "id">): string {
+  if (GATEWAY_PROVIDERS.has(model.provider)) {
+    const firstSegment = model.id.split("/")[0];
+    if (firstSegment) return firstSegment;
+  }
+  return FAMILY_BY_PROVIDER[model.provider] ?? model.provider;
+}
+
+/**
+ * Small, cheap models worth preferring once a family-separated candidate
+ * pool exists. Matched against whole `-`/`_`/`.`/`/`-delimited segments of
+ * the model id, not a raw substring search: "mini" as a raw substring
+ * would false-positive on "gemini" (it contains "mini" literally), which
+ * is exactly backwards — Gemini Pro is not a small/cheap tier.
+ */
+const PREFERRED_ID_SEGMENTS = new Set(["haiku", "flash", "mini", "nano", "lite"]);
+
+function idSegments(modelId: string): string[] {
+  return modelId.toLowerCase().split(/[-_./]+/);
+}
+
+export interface BenchSelection {
+  model: Model<Api>;
+  reason: string;
+}
+
+function parseModelRef(ref: string): { provider: string; modelId: string } | undefined {
+  const slash = ref.indexOf("/");
+  if (slash <= 0 || slash === ref.length - 1) return undefined;
+  return { provider: ref.slice(0, slash), modelId: ref.slice(slash + 1) };
+}
+
+/**
+ * Pick a model for the Magistrate (or, with the same logic, the Appellate
+ * reviewer in Milestone 3b): the explicit `configuredRef` when it names a
+ * model Pi actually has credentials for, otherwise the cheapest-input-cost
+ * available model from a family other than the Worker's, preferring small
+ * well-known candidates (haiku/flash/mini/nano/lite in the id) when any
+ * are in that pool.
+ */
+export function selectBenchModel(
+  modelRegistry: ModelRegistry,
+  workerModel: Model<Api> | undefined,
+  configuredRef: string | undefined,
+): BenchSelection | undefined {
+  if (configuredRef) {
+    const parsed = parseModelRef(configuredRef);
+    const configured = parsed ? modelRegistry.find(parsed.provider, parsed.modelId) : undefined;
+    if (configured && modelRegistry.hasConfiguredAuth(configured)) {
+      return { model: configured, reason: `configured explicitly as "${configuredRef}"` };
+    }
+  }
+
+  const available = modelRegistry.getAvailable();
+  if (available.length === 0) return undefined;
+
+  const workerFamily = workerModel ? familyOf(workerModel) : undefined;
+  const crossFamily = workerFamily ? available.filter((m) => familyOf(m) !== workerFamily) : available;
+  const pool = crossFamily.length > 0 ? crossFamily : available;
+
+  const preferred = pool.filter((m) => idSegments(m.id).some((segment) => PREFERRED_ID_SEGMENTS.has(segment)));
+  const rankedPool = preferred.length > 0 ? preferred : pool;
+
+  const cheapest = [...rankedPool].sort((a, b) => a.cost.input - b.cost.input)[0];
+  if (!cheapest) return undefined;
+
+  const crossFamilyNote = crossFamily.length > 0 ? "cross-family from the Worker" : "same-family fallback (no cross-family candidate available)";
+  return { model: cheapest, reason: `auto-selected (${crossFamilyNote}, cheapest input cost in its pool)` };
+}

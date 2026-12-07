@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pivigil from "../src/index.ts";
 import { ledgerFilePath } from "../src/ledger/paths.ts";
 import type { TortLedgerRecord } from "../src/ledger/types.ts";
+import { fakeAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./magistrate/fixtures.ts";
 
 type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void>;
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
@@ -38,15 +39,20 @@ function installExtension(): { toolCall: ToolCallHandler; vigilExport: CommandHa
 }
 
 /** A test double, not a real `ExtensionContext` — only the fields pi-vigil's own code actually reads. */
-function fakeContext(cwd: string, sessionId: string): ExtensionContext & ExtensionCommandContext {
+function fakeContext(
+  cwd: string,
+  sessionId: string,
+  options?: { modelRegistry?: ReturnType<typeof fakeModelRegistry>; confirm?: () => Promise<boolean> },
+): ExtensionContext & ExtensionCommandContext {
   const fake = {
     cwd,
     hasUI: true,
     model: undefined,
-    sessionManager: { getSessionId: () => sessionId },
+    modelRegistry: options?.modelRegistry,
+    sessionManager: { getSessionId: () => sessionId, getBranch: () => [] },
     ui: {
       notify: (_message: string, _level?: string) => {},
-      confirm: async () => true,
+      confirm: options?.confirm ?? (async () => true),
     },
   };
   return fake as unknown as ExtensionContext & ExtensionCommandContext;
@@ -139,5 +145,78 @@ describe("src/index.ts integration", () => {
     const exported = JSON.parse(fs.readFileSync(outPath, "utf-8"));
     expect(exported).toHaveLength(1);
     expect(exported[0].toolCallId).toBe("t4");
+  });
+
+  it("a Tier-1 'ask' call the Magistrate allows executes without ever prompting a human", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const modelRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "matches intent", unverifiedClaims: "none", wouldFlipIf: "nothing", verdict: "allow" }) }])],
+    });
+    let humanWasAsked = false;
+    const ctx = fakeContext(repo, "session-5", { modelRegistry, confirm: async () => { humanWasAsked = true; return true; } });
+
+    const result = await toolCall({ type: "tool_call", toolCallId: "t5", toolName: "bash", input: { command: "echo hi" } }, ctx);
+
+    expect(result).toBeUndefined();
+    expect(humanWasAsked).toBe(false);
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-5"), "utf-8").trim()) as TortLedgerRecord;
+    expect(record.magistrateVerdict).toBe("allow");
+    expect(record.magistrateModel).toBe("anthropic/claude-haiku-5-5");
+  });
+
+  it("a Magistrate 'inquire' verdict blocks in-band with its own question, without asking a human", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const modelRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([
+          { type: "text", text: verdictJsonText({ observedFacts: "unclear scope", unverifiedClaims: "which files", wouldFlipIf: "a narrower target", inquiry: "Which files exactly?", verdict: "inquire" }) },
+        ]),
+      ],
+    });
+    let humanWasAsked = false;
+    const ctx = fakeContext(repo, "session-6", { modelRegistry, confirm: async () => { humanWasAsked = true; return true; } });
+
+    const result = await toolCall({ type: "tool_call", toolCallId: "t6", toolName: "bash", input: { command: "echo hi" } }, ctx);
+
+    expect(result).toMatchObject({ block: true, reason: "[pi-vigil] Which files exactly?" });
+    expect(humanWasAsked).toBe(false);
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-6"), "utf-8").trim()) as TortLedgerRecord;
+    expect(record.magistrateVerdict).toBe("inquire");
+    expect(record.inquiry).toBe("Which files exactly?");
+  });
+
+  it("a Magistrate 'escalate' verdict still falls through to the human confirm, and records that decision", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const modelRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "high blast radius", unverifiedClaims: "everything", wouldFlipIf: "nothing resolves it", verdict: "escalate" }) }])],
+    });
+    let humanWasAsked = false;
+    const ctx = fakeContext(repo, "session-7", { modelRegistry, confirm: async () => { humanWasAsked = true; return false; } });
+
+    const result = await toolCall({ type: "tool_call", toolCallId: "t7", toolName: "bash", input: { command: "echo hi" } }, ctx);
+
+    expect(humanWasAsked).toBe(true);
+    expect(result).toMatchObject({ block: true, reason: "[pi-vigil] Blocked by user" });
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-7"), "utf-8").trim()) as TortLedgerRecord;
+    expect(record.magistrateVerdict).toBe("escalate");
+    expect(record.humanDecision).toBe("deny");
   });
 });
