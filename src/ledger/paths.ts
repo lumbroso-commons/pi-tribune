@@ -1,0 +1,31 @@
+/**
+ * Tort Ledger path layout (ADR-0002 QST-TORT-LEDGER-SCOPE, Option C):
+ * `<ledgerBaseDir>/--<cwd-slug>--/<session-id>.jsonl`.
+ *
+ * `cwdSlug` reproduces Pi's own session-directory encoding exactly
+ * (verified against the installed `@earendil-works/pi-coding-agent` v1.8.0
+ * source, `core/session-manager.js`: `` `--${resolvedCwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--` ``),
+ * so the ledger nests under the same per-project naming Pi's own
+ * `~/.pi/agent/sessions/` already uses — not a format invented here.
+ */
+import * as path from "node:path";
+import { vigilDir } from "../statute/self-protection.ts";
+
+export function cwdSlug(cwd: string): string {
+  const resolved = path.resolve(cwd);
+  return `--${resolved.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+}
+
+/** `vigilDir()/ledgers`, or `PI_VIGIL_LEDGER_DIR` when set (ADR-0002's CI override). */
+export function ledgerBaseDir(): string {
+  const override = process.env.PI_VIGIL_LEDGER_DIR;
+  return override === undefined || override === "" ? path.join(vigilDir(), "ledgers") : path.resolve(override);
+}
+
+export function ledgerDirFor(cwd: string): string {
+  return path.join(ledgerBaseDir(), cwdSlug(cwd));
+}
+
+export function ledgerFilePath(cwd: string, sessionId: string): string {
+  return path.join(ledgerDirFor(cwd), `${sessionId}.jsonl`);
+}

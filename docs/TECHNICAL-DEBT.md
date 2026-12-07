@@ -24,3 +24,15 @@ Architectural issues, workarounds, and design compromises discovered during deve
 - **Workaround**: None; `powershell` tool_calls are matched as a single whole string, same as every non-bash tool.
 - **Fix**: Generalize `splitShellCommand`/`evaluateBashPermission` (`src/statute/match.ts`, `src/statute/engine.ts`) to also run for `powershell`, with PowerShell's own separator/substitution syntax (`;`, `&&`, `||`, `|`, `$(...)`) rather than assuming bash's.
 - **Priority**: Medium — bundle with TD-0001's fix when `powershell` support is actually scoped; not blocking for Milestone 1.1.
+
+---
+
+## TD-0003: `path_stat`/`dir_entries` witness probes have no enforced timeout
+
+- **Discovered**: 2026-12-07, during Milestone 2 (Witness Probe registry)
+- **Location**: `src/witnesses/probes.ts` — `pathStat`/`dirEntries` call `fs.lstatSync`/`fs.readdirSync` directly, with no timeout at all, unlike `git_staged_files`/`git_status_porcelain`'s `execFileSync(..., { timeout: 100 })`.
+- **Issue**: ADR-0001 QST-WITNESS-PROBES's `<100ms` budget was argued from the `git` subprocess case specifically; a synchronous Node fs call on a healthy local disk is normally sub-millisecond, but Node has no built-in way to bound a *synchronous* fs call's wall time short of running it in a worker thread — so a pathological case (a stale/hung NFS or FUSE mount) could block the whole Magistrate dialectic indefinitely with no safeguard.
+- **Impact**: Low in practice (most workspaces are local disks), but it's a real, unbounded gap, not just an untested one.
+- **Workaround**: None; deliberately not solved with a worker-thread wrapper now, since that's real complexity for a case that's never been observed, and Tier 2 (the only actual caller) doesn't exist yet to even exercise it.
+- **Fix**: If this ever bites in practice, wrap `pathStat`/`dirEntries` in a worker thread with `Atomics.wait`-based timeout, or document that network-mounted workspaces are unsupported for witness probes.
+- **Priority**: Low — revisit only if a real hang is observed, or when Tier 2 actually starts calling these probes.

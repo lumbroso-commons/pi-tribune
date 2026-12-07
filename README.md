@@ -2,7 +2,7 @@
 
 Deterministic, `.claude/settings.json`-compatible permission guardrails for the [Pi coding-agent harness](https://pi.dev) (`@earendil-works/pi-coding-agent`), with an optional small-model "vigil" overseer layered on top.
 
-> **Status**: Milestone 1 (Tier-1 Statute Engine) is implemented and tested. Tiers 2 (Magistrate dialectic) and 3 (Appellate review) are design-complete but not yet built — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md). The package name is provisional while this repository is private.
+> **Status**: Milestone 1 (Tier-1 Statute Engine) and Milestone 2 (Witness Probe registry + Tort Ledger) are implemented and tested. Tier 2's Magistrate dialectic and Tier 3's Appellate review are design-complete but not yet built (Milestone 3) — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md). The package name is provisional while this repository is private.
 
 ## What it does
 
@@ -12,6 +12,14 @@ pi-vigil intercepts Pi's `tool_call` event and evaluates every `read`, `write`, 
 2. **Your `.claude/settings.json`** (`permissions.{allow,ask,deny}`) and an optional project-local `.pi/vigil.json` override, using the same rule grammar Claude Code itself uses — so a settings file you already trust works here unchanged. A compound Bash command (`a && b`, `a; b`, `a | b`, ...) is split into its sub-commands before matching, so an `allow` rule only lets the call through when *every* sub-command is individually covered — one allowed prefix can't wave through an unrelated chained command. Unquoted command/process substitution (`` $(...)``, `` `...` ``, `<(...)`, `>(...)`) always falls back to `ask`, since its hidden contents can't be checked.
 
 `deny` beats `ask` beats `allow`; anything unmatched falls into the same "ask" bucket as an explicit `ask` rule, and opens an interactive confirmation (or blocks outright when there's no UI to ask).
+
+## Tort Ledger and Witness Probes (Milestone 2)
+
+Every evaluated call — allowed, asked, or denied — is appended as one JSON line to an append-only Tort Ledger at `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd-slug>--/<session-id>.jsonl` (or under `PI_VIGIL_LEDGER_DIR` when set), `0o600`-permissioned and itself self-protected against being read, written, or deleted by any rule. Each record carries the tool, input, Tier 1's disposition and reason, and `parentToolCallId` when the call came from a codemode script rather than the top-level model turn — this is deliberately the honest Milestone 2 subset of the ledger schema ADR-0002 anticipates: the Tier 2-only fields (`inquiry`, `witnessCheck`, `finalVerdict`, `ground`, `wouldFlipIf`, ...) don't exist yet because the Magistrate dialectic that would populate them isn't built.
+
+Run `/vigil-export [session-id]` to write a sanitized copy of a session's ledger as JSON next to your project (best-effort: `write`/`edit` content is never exported, and common secret-shaped strings elsewhere are redacted — see `src/ledger/export.ts`'s own documented limits).
+
+The Witness Probe registry (`src/witnesses/`) seeds four read-only, fixed-argv checks — `path_stat`, `dir_entries`, `git_staged_files`, `git_status_porcelain` — that Tier 2 will eventually use to fact-check a worker's claims before trusting them (e.g. verifying "the index is empty" before a `git restore --staged .`). They're registered as plain functions, never as Pi tools, so nothing here is reachable from a worker's own tool calls; `registerWitnessProbe` makes the registry open to new probes beyond the four built-ins.
 
 ## Why this exists, and what it's building toward
 

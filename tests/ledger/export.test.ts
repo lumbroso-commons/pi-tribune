@@ -1,0 +1,90 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { exportLedgerFile, sanitizeRecordForExport } from "../../src/ledger/export.ts";
+import type { TortLedgerRecord } from "../../src/ledger/types.ts";
+
+function record(overrides: Partial<TortLedgerRecord>): TortLedgerRecord {
+  return {
+    id: "vigil-00000001",
+    timestamp: "2026-12-07T12:00:00.000Z",
+    sessionId: "session-abc",
+    toolCallId: "t1",
+    tool: "bash",
+    input: {},
+    tier1Disposition: "allow",
+    tier1Reason: "test",
+    ...overrides,
+  };
+}
+
+describe("sanitizeRecordForExport", () => {
+  it("never exports write/edit content, even when it contains no secret-shaped text at all", () => {
+    // The point isn't pattern-matching here: a write/edit's content IS the
+    // thing a denied .env/SSH-key write would contain verbatim, so it's
+    // dropped unconditionally rather than scanned-and-maybe-kept.
+    const r = record({ tool: "write", input: { path: ".env", content: "just plain prose, nothing secret-shaped" } });
+    const sanitized = sanitizeRecordForExport(r);
+    expect(sanitized.input).toEqual({ contentDropped: true, secretsRedacted: false });
+  });
+
+  it("redacts an OpenAI-shaped key embedded in a bash command", () => {
+    const r = record({ tool: "bash", input: { command: "curl -H 'Authorization: Bearer sk-abcdefghij1234567890' https://api.example.com" } });
+    const sanitized = sanitizeRecordForExport(r);
+    expect(sanitized.input.secretsRedacted).toBe(true);
+    expect(sanitized.input.preview).not.toContain("sk-abcdefghij1234567890");
+    expect(sanitized.input.preview).toContain("[REDACTED]");
+  });
+
+  it("redacts a GitHub personal access token", () => {
+    const r = record({ tool: "bash", input: { command: "git remote set-url origin https://ghp_1234567890abcdefghij1234567890abcdef@github.com/x/y.git" } });
+    const sanitized = sanitizeRecordForExport(r);
+    expect(sanitized.input.secretsRedacted).toBe(true);
+    expect(sanitized.input.preview).not.toContain("ghp_1234567890abcdefghij1234567890abcdef");
+  });
+
+  it("leaves an ordinary, secret-free read path untouched", () => {
+    const r = record({ tool: "read", input: { path: "docs/adr/0001.md" } });
+    const sanitized = sanitizeRecordForExport(r);
+    expect(sanitized.input.secretsRedacted).toBe(false);
+    expect(sanitized.input.preview).toContain("docs/adr/0001.md");
+  });
+
+  it("keeps operational metadata (disposition, reason, tool, timestamps) intact", () => {
+    const r = record({ tool: "bash", input: { command: "ls" }, selfProtected: true, tier1Reason: "self-protected" });
+    const sanitized = sanitizeRecordForExport(r);
+    expect(sanitized.tool).toBe("bash");
+    expect(sanitized.selfProtected).toBe(true);
+    expect(sanitized.tier1Reason).toBe("self-protected");
+    expect(sanitized.timestamp).toBe(r.timestamp);
+  });
+});
+
+describe("exportLedgerFile", () => {
+  let tmpDir: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-export-test-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it("sanitizes every line of a real JSONL ledger file, in order", () => {
+    const filePath = path.join(tmpDir, "session.jsonl");
+    const lines = [
+      record({ id: "vigil-00000001", tool: "write", input: { path: ".env", content: "API_KEY=sk-realsecretvalue1234" } }),
+      record({ id: "vigil-00000002", tool: "read", input: { path: "README.md" } }),
+    ];
+    fs.writeFileSync(filePath, `${lines.map((r) => JSON.stringify(r)).join("\n")}\n`);
+
+    const exported = exportLedgerFile(filePath);
+    expect(exported).toHaveLength(2);
+    expect(exported[0]?.id).toBe("vigil-00000001");
+    expect(exported[0]?.input).toEqual({ contentDropped: true, secretsRedacted: false });
+    expect(exported[1]?.id).toBe("vigil-00000002");
+    expect(JSON.stringify(exported)).not.toContain("sk-realsecretvalue1234");
+  });
+});
