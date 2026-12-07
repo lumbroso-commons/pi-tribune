@@ -240,6 +240,7 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 ### Consequences
 - Every non-trivial `auto`-mode approval carries `ground` + `would_flip_if` on a tamper-guarded ledger, satisfying FSS-26 §4's perturbation-auditability criterion.
 - Deceptive or prompt-injected workers lose plausible deniability during `inquire` cross-examination, while cooperative workers clarify benign house idioms without blind syntax mutation.
+- **Threat model, made explicit (`QST-CODEMODE-FLOOD`, ruled 2026-12-07)**: all three tiers assume a single, trusted-but-fallible worker and *localized* failure — a worker going wrong on its own — not a coordinated or adversarial multi-model attack. Tier 2's bounded one-question dialectic and Tier 3's after-the-fact batch review are sized for that threat model; they are not designed to resist a worker deliberately flooding the dialectic or ledger with volume to evade review. `QST-CODEMODE-FLOOD`'s answer stays on the record specifically so this assumption gets revisited explicitly — not silently inherited — the day pi-vigil is deployed somewhere it no longer holds (untrusted/adversarial models, multi-agent coordination).
 
 ---
 
@@ -288,6 +289,12 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Contributors: Jérémie Lumbroso (the catch), Witness 5 (Claude Sonnet 5; framing + recommendation).
 - Changes: Opened `QST-CODEMODE-FLOOD` — whether Tier 2/3 needs an active per-turn nested-call volume ceiling (Option A), or whether Milestone 2's Tort Ledger writer should merely capture `parentToolCallId`/fan-out counts now and defer any active gate until Tier 2 exists with real cost/latency data (Option B, recommended), or whether to defer both measurement and mitigation entirely (Option C).
 - Outcome: Remains `Accepted`; 1 new question (`QST-CODEMODE-FLOOD`) open, pending Jérémie's or Graphite's ruling — does not block Milestone 2, which proceeds regardless per the recommended Option B.
+
+### Iteration 6 (2026-12-07)
+- Trigger: Jérémie's ruling on `QST-CODEMODE-FLOOD`.
+- Contributors: Jérémie Lumbroso, Witness 5.
+- Changes: Closed `QST-CODEMODE-FLOOD` — accepted Option B's "capture now, defer the gate" shape, explicitly on the grounds of a specific, named threat model (a single trusted-but-fallible worker, localized rather than coordinated/adversarial failure) rather than as a general ruling. Added that threat model as its own bullet in `Consequences`, flagged for explicit reconsideration — not silent inheritance — if pi-vigil is ever deployed against untrusted/adversarial models or multi-agent coordination.
+- Outcome: Remains `Accepted`; 0 open questions remaining. Milestone 2 (Witness Probe registry + Tort Ledger writer) proceeds, now carrying `parentToolCallId`/fan-out capture as an explicit requirement rather than an implicit nice-to-have.
 
 ---
 
