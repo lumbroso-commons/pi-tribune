@@ -174,3 +174,9 @@ overrides:
   README.md:
     skip: true
     reason: "pi-vigil's front door is its public Pi package README, not the template's"
+  CHANGELOG.md:
+    skip: true
+    reason: "pi-vigil tracks its own package release changelog, not the template's"
+  QUICK-START.md:
+    skip: true
+    reason: "package installation and quick-start live in README.md"
