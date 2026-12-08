@@ -73,7 +73,7 @@ always: values in the hive's untracked `.claude/settings.local.json` under
 
 ## 1. What this project is
 
-A standalone, open-source-ready Pi coding-agent package (`@earendil-works/pi-coding-agent` extension) providing two-tier `tool_call` safety: (1) zero-latency deterministic `deny`/`ask`/`allow` rule evaluation with native `.claude/settings.json` compatibility, and (2) an optional fast small-model "vigil" overseer (e.g., Haiku 5.5 / Flash-tier classifier) inspired by Claude Code's `auto`-era safety monitor.
+A standalone, open-source-ready Pi coding-agent package (`@earendil-works/pi-coding-agent` extension) providing three-tier `tool_call` oversight: (1) **Statute** — zero-latency deterministic `deny`/`ask`/`allow` rule evaluation with native `.claude/settings.json` compatibility and the `/tribune` command; (2) **Magistrate** — a bounded, cross-family small-model dialectic (e.g. Haiku 5.5 / Flash-tier) that can ask one clarifying question or run a read-only witness probe before a Tier-1 "ask" call executes, inspired by Claude Code's `auto`-era safety monitor; (3) **Appellate** — a frontier-model retrospective reviewer that audits Magistrate dialectics against what actually happened and distills ICL precedents back into the Magistrate's prompt. Named `pi-tribune` (formerly `pi-vigil`) for Rome's *Tribunus Plebis* — *intercessio*, never *imperium*.
 
 **Read first**, in order:
 1. `CLAUDE.md` — directives, project context, workflow
