@@ -142,5 +142,24 @@
     "source": "panel",
     "archivedAt": "2026-12-07T20:29:10.976Z",
     "reason": "promoted"
+  },
+  {
+    "key": "jlumbroso-pi-tribune:2::27bd338e9f08::0",
+    "adrPath": "docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md",
+    "adrNumber": 2,
+    "questionText": "Should pi-tribune collect the Worker's own appeal against a Tier-1 block as a pure evidentiary record — never a persuasion channel — so stale or over-broad rules surface for human revision instead of being silently rationalized away?",
+    "draftText": "Yes, let's go with Option B+. This design is sufficiently novel that we should approach it carefully. Before proceeding with this, you should familiarize yourself with the Architecture of Complexity. We are trying to approach this as an Hora pipeline.",
+    "updatedAt": "2026-12-08T21:08:42.150Z",
+    "history": [
+      "Yes, let's go with Option B+. This design is sufficiently novel that we should approach it carefully.",
+      "Yes, let's go with Option B+. This design is sufficiently novel that we should approach it carefully.m",
+      "Yes, let's go with Option B+. This design is sufficiently novel that we should approach it carefully.",
+      "Yes, let's go with Option B+. This design is sufficiently novel that we should approach it carefully. ",
+      "Yes, let's go with Option B+. This design is sufficiently novel that we should approach it carefully. Before proceeding with this, you should familiariz"
+    ],
+    "totalOccurrences": 1,
+    "source": "panel",
+    "archivedAt": "2026-12-08T21:08:44.323Z",
+    "reason": "promoted"
   }
 ]
