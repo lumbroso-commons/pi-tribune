@@ -19,10 +19,15 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
+import { reviewSession } from "./appellate/engine.ts";
+import { findReviewablePairs } from "./appellate/pairing.ts";
+import { isAppellateFinding } from "./appellate/types.ts";
 import { exportLedgerFile } from "./ledger/export.ts";
 import { ledgerFilePath } from "./ledger/paths.ts";
+import { readLedgerFile } from "./ledger/reader.ts";
 import type { PostExecutionOutcomeRecord, TortLedgerRecord } from "./ledger/types.ts";
 import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
+import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
 import { evaluatePermission } from "./statute/engine.ts";
@@ -45,6 +50,32 @@ export default function (pi: ExtensionAPI) {
       const outPath = path.join(ctx.cwd, `vigil-export-${sessionId}.json`);
       fs.writeFileSync(outPath, JSON.stringify(sanitized, null, 2));
       if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] Exported ${sanitized.length} record(s) to ${outPath}`, "info");
+    },
+  });
+
+  pi.registerCommand("vigil-review", {
+    description: "Run the Tier-3 Appellate reviewer over a session's Tort Ledger: compares each Tier-2-reviewed call's pre-execution Magistrate judgment against what actually happened (Milestone 3b; requires vigil.appellateModel configured in .pi/vigil.json)",
+    handler: async (args, ctx) => {
+      const sessionId = args.trim() || ctx.sessionManager.getSessionId();
+      const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
+      if (!fs.existsSync(sourcePath)) {
+        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
+        return;
+      }
+      const pairs = findReviewablePairs(readLedgerFile(sourcePath));
+      if (pairs.length === 0) {
+        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
+        return;
+      }
+      const config = loadMagistrateConfig(ctx.cwd);
+      const outcomes = await reviewSession(pairs, { modelRegistry: ctx.modelRegistry, config, appendUsage: pi.appendUsage });
+      const outPath = path.join(ctx.cwd, `vigil-review-${sessionId}.json`);
+      fs.writeFileSync(outPath, JSON.stringify(outcomes, null, 2));
+      const flagged = outcomes.filter((o) => isAppellateFinding(o) && o.misrepresentation).length;
+      const unavailableCount = outcomes.filter((o) => !isAppellateFinding(o)).length;
+      if (ctx.hasUI) {
+        ctx.ui.notify(`[pi-vigil] Reviewed ${pairs.length} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}`, flagged > 0 ? "warning" : "info");
+      }
     },
   });
 

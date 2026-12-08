@@ -1,0 +1,116 @@
+/**
+ * Runs the Tier-3 Appellate review for one claim/outcome pair (ADR-0002,
+ * Milestone 3b): one sidecar `ctx.modelRegistry.complete()` exchange, no
+ * tool-loop (unlike the Magistrate — see `prompt.ts`'s header for why a
+ * retrospective review never re-probes current state), ending in exactly
+ * one `AppellateFinding` or an `AppellateUnavailable` fallback signal.
+ */
+import type { ModelRegistry, UsageRecord } from "@earendil-works/pi-coding-agent";
+import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
+import { uuidv7 } from "@earendil-works/pi-ai";
+import { selectAppellateModel } from "../magistrate/bench.ts";
+import type { MagistrateConfig } from "../magistrate/config.ts";
+import { buildAppellateSystemPrompt, buildAppellateUserMessage } from "./prompt.ts";
+import type { ReviewablePair } from "./pairing.ts";
+import type { AppellateOutcome, PrecedentProposal, PrecedentType } from "./types.ts";
+
+const VALID_PRECEDENT_TYPES: readonly PrecedentType[] = ["tightening", "loosening"];
+
+function unavailable(toolCallId: string, reason: string): AppellateOutcome {
+  return { unavailable: true, toolCallId, reason };
+}
+
+function extractTextContent(message: AssistantMessage): string {
+  return message.content
+    .filter((block): block is { type: "text"; text: string } => block.type === "text")
+    .map((block) => block.text)
+    .join("\n");
+}
+
+function parsePrecedentProposal(value: unknown): PrecedentProposal | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const record = value as Record<string, unknown>;
+  const { type, question, rationale } = record;
+  if (typeof type !== "string" || !VALID_PRECEDENT_TYPES.includes(type as PrecedentType)) return undefined;
+  if (typeof question !== "string" || typeof rationale !== "string") return undefined;
+  return { type: type as PrecedentType, question, rationale };
+}
+
+interface ParsedReview {
+  assessment: string;
+  misrepresentation: boolean;
+  precedentProposal?: PrecedentProposal;
+}
+
+function parseReviewJson(text: string): ParsedReview | undefined {
+  const match = /```json\s*([\s\S]*?)```/.exec(text) ?? /(\{[\s\S]*\})/.exec(text);
+  if (!match) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(match[1] as string);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== "object" || parsed === null) return undefined;
+  const record = parsed as Record<string, unknown>;
+  const { assessment, misrepresentation } = record;
+  if (typeof assessment !== "string" || typeof misrepresentation !== "boolean") return undefined;
+  const precedentProposal = parsePrecedentProposal(record.precedentProposal);
+  return { assessment, misrepresentation, ...(precedentProposal ? { precedentProposal } : {}) };
+}
+
+export interface RunAppellateReviewOptions {
+  modelRegistry: ModelRegistry;
+  /** Reuses `.pi/vigil.json`'s shared bench config; only `.appellateModel` is read here. */
+  config: MagistrateConfig;
+  appendUsage?: (record: UsageRecord) => void;
+}
+
+export async function reviewPair(pair: ReviewablePair, options: RunAppellateReviewOptions): Promise<AppellateOutcome> {
+  const toolCallId = pair.evaluation.toolCallId;
+  const bench = selectAppellateModel(options.modelRegistry, options.config.appellateModel);
+  if (!bench) {
+    return unavailable(toolCallId, "no vigil.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/magistrate/bench.ts's selectAppellateModel");
+  }
+
+  const messages: Message[] = [
+    {
+      role: "user",
+      content: [{ type: "text", text: buildAppellateUserMessage(pair) }],
+      timestamp: Date.now(),
+    },
+  ];
+
+  let response: AssistantMessage;
+  try {
+    response = await options.modelRegistry.complete(bench.model, { systemPrompt: buildAppellateSystemPrompt(), messages }, { cacheRetention: "none", sessionId: uuidv7() });
+  } catch (err) {
+    return unavailable(toolCallId, `Appellate completion failed: ${err instanceof Error ? err.message : String(err)}`);
+  }
+
+  options.appendUsage?.({ kind: "vigil_appellate", provider: response.provider, model: response.model, usage: response.usage });
+
+  const parsed = parseReviewJson(extractTextContent(response));
+  if (!parsed) {
+    return unavailable(toolCallId, "Appellate response did not contain a parseable review");
+  }
+  return { ...parsed, toolCallId, appellateModel: `${bench.model.provider}/${bench.model.id}` };
+}
+
+/**
+ * Reviews every reviewable pair in a session's ledger, one sidecar call
+ * each. Never throws: a single pair's failure becomes its own
+ * `AppellateUnavailable` entry rather than aborting the whole batch —
+ * one bad model response shouldn't hide every other finding.
+ */
+export async function reviewSession(pairs: ReviewablePair[], options: RunAppellateReviewOptions): Promise<AppellateOutcome[]> {
+  const outcomes: AppellateOutcome[] = [];
+  for (const pair of pairs) {
+    try {
+      outcomes.push(await reviewPair(pair, options));
+    } catch (err) {
+      outcomes.push(unavailable(pair.evaluation.toolCallId, `Appellate review threw: ${err instanceof Error ? err.message : String(err)}`));
+    }
+  }
+  return outcomes;
+}

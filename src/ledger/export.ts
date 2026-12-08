@@ -18,8 +18,8 @@
  *   `[REDACTED]`. A secret that doesn't match one of those shapes can
  *   still slip through — this is pattern-matching, not secret detection.
  */
-import * as fs from "node:fs";
-import type { AnyLedgerRecord, PostExecutionOutcomeRecord, TortLedgerRecord } from "./types.ts";
+import { readLedgerFile } from "./reader.ts";
+import type { PostExecutionOutcomeRecord, TortLedgerRecord } from "./types.ts";
 import { isPostExecutionOutcomeRecord } from "./types.ts";
 
 const SECRET_PATTERNS: RegExp[] = [
@@ -77,11 +77,5 @@ export function sanitizeRecordForExport(record: TortLedgerRecord): SanitizedTort
  * record kind doesn't have.
  */
 export function exportLedgerFile(filePath: string): SanitizedLedgerRecord[] {
-  const raw = fs.readFileSync(filePath, "utf-8");
-  return raw
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .map((line) => JSON.parse(line) as AnyLedgerRecord)
-    .map((record) => (isPostExecutionOutcomeRecord(record) ? record : sanitizeRecordForExport(record)));
+  return readLedgerFile(filePath).map((record) => (isPostExecutionOutcomeRecord(record) ? record : sanitizeRecordForExport(record)));
 }

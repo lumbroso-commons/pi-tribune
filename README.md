@@ -2,7 +2,7 @@
 
 Deterministic, `.claude/settings.json`-compatible permission guardrails for the [Pi coding-agent harness](https://pi.dev) (`@earendil-works/pi-coding-agent`), with an optional small-model "vigil" overseer layered on top.
 
-> **Status**: Milestone 1 (Tier-1 Statute Engine), Milestone 2 (Witness Probe registry + Tort Ledger), and Milestone 3a (Tier-2 Magistrate dialectic) are implemented and tested, plus Milestone 3b's foundation (post-execution outcome capture). The Appellate reviewer itself — the part that actually reads those outcomes and distills precedents — is design-complete but not yet built — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md). The package name is provisional while this repository is private.
+> **Status**: Milestone 1 (Tier-1 Statute Engine), Milestone 2 (Witness Probe registry + Tort Ledger), Milestone 3a (Tier-2 Magistrate dialectic), and Milestone 3b's core (Tier-3 Appellate review via `/vigil-review`) are implemented and tested. Precedent persistence (`vigil-precedents.json`, the tightening-auto-apply/loosening-ratify split, feeding precedents back into the Magistrate's prompt) and the Batch API adapter are design-complete but not yet built — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md). The package name is provisional while this repository is private.
 
 ## What it does
 
@@ -29,15 +29,23 @@ If Tier 2 ran at all, every spend it incurs is reported through `pi.appendUsage`
 
 Every evaluated call — allowed, asked, or denied, and (for an "ask" call) however Tier 2 and any human confirm actually resolved it — is appended as one JSON line to an append-only Tort Ledger at `$PI_CODING_AGENT_DIR/vigil/ledgers/--<cwd-slug>--/<session-id>.jsonl` (or under `PI_VIGIL_LEDGER_DIR` when set), `0o600`-permissioned and itself self-protected against being read, written, or deleted by any rule. Every record carries the tool, input, Tier 1's disposition and reason, and `parentToolCallId` when the call came from a codemode script rather than the top-level model turn. When Tier 2 actually rendered a judgment, the same record also carries `magistrateVerdict`, `observedFacts`, `unverifiedClaims`, `wouldFlipIf`, `inquiry` (when set), `witnessChecks`, and `magistrateModel`; `magistrateUnavailable` is set instead when Tier 2 couldn't run; `humanDecision` is set when a human was actually shown a confirm dialog.
 
-A second kind of line, `{"kind": "post_execution_outcome", ...}`, is appended separately (never a mutation of the original record — the ledger stays strictly append-only) once Pi's `tool_result` event fires, correlated back to the original record by `toolCallId`. It carries only `isError`, not a full exit code — Pi's own `BashToolDetails` has no structured exit-code field to read, only truncation metadata, so this deliberately doesn't invent one by guessing at free-text output. This is Milestone 3b's foundation: the raw material an Appellate reviewer needs to compare a call's pre-execution claims against what actually happened. The reviewer itself — reading these pairs, flagging misrepresentations, distilling `vigil-precedents.json` — isn't built yet.
+A second kind of line, `{"kind": "post_execution_outcome", ...}`, is appended separately (never a mutation of the original record — the ledger stays strictly append-only) once Pi's `tool_result` event fires, correlated back to the original record by `toolCallId`. It carries only `isError`, not a full exit code — Pi's own `BashToolDetails` has no structured exit-code field to read, only truncation metadata, so this deliberately doesn't invent one by guessing at free-text output.
 
 Run `/vigil-export [session-id]` to write a sanitized copy of a session's ledger as JSON next to your project (best-effort: `write`/`edit` content is never exported, and common secret-shaped strings elsewhere are redacted — see `src/ledger/export.ts`'s own documented limits).
 
 The Witness Probe registry (`src/witnesses/`) seeds four read-only, fixed-argv checks — `path_stat`, `dir_entries`, `git_staged_files`, `git_status_porcelain` — that the Magistrate can call mid-dialectic to fact-check a worker's claims before trusting them (e.g. verifying "the index is empty" before a `git restore --staged .`). They're registered as plain functions, never as Pi tools, so nothing here is reachable from a worker's own tool calls; the worker also never sees whether a probe ran or what it returned. `registerWitnessProbe` makes the registry open to new probes beyond the four built-ins.
 
+## Tier-3 Appellate review (Milestone 3b)
+
+Run `/vigil-review [session-id]` to retrospectively audit a session: it pairs every call the Magistrate actually judged (`magistrateVerdict` set) with its real post-execution outcome, then asks a configured frontier model, once per pair, whether the outcome contradicts what the Magistrate claimed beforehand. It's retrospective and read-only — it never re-runs witness probes against *current* state (a probe result today proves nothing about what was true when the original call happened), only reads the `witnessChecks` the Magistrate already recorded then. Findings are written to `vigil-review-<session-id>.json` next to your project: each is `{toolCallId, assessment, misrepresentation, precedentProposal, appellateModel}`, or `{unavailable: true, toolCallId, reason}` when that one pair's review itself failed (one bad response never hides every other finding).
+
+`/vigil-review` requires `vigil.appellateModel` set in `.pi/vigil.json` — unlike the Magistrate's bench, there is **no auto-select fallback** here: the Magistrate's cost-minimizing heuristic (prefer the cheapest cross-family model) is exactly backwards for a "Frontier Model Batch Review," and guessing a "most capable" model from cost alone would be an even cruder proxy than the one it's already standing in for. No Appellate review running at all is strictly safer than one nobody actually chose to run.
+
+This is Milestone 3b's core; what's not built yet: persisting a flagged `precedentProposal` to `vigil-precedents.json`, the tightening-auto-apply/loosening-ratify split (`QST-APPELLATE-CADENCE`), feeding a ratified precedent back into the Magistrate's own prompt, and the async Batch API adapter for reviewing many pairs without one sidecar call each.
+
 ## Why this exists, and what it's building toward
 
-Standard permission gates stop at a binary allow/deny. pi-vigil's longer-term design (ADR-0002) replaces that with a three-tier "common-law" architecture: Tier 1 is the zero-latency statutory layer; Tier 2 (this milestone) is the bounded Haiku-class "Magistrate" that can ask a worker model one clarifying question before escalating, recording the exchange on a tamper-guarded tort ledger; Tier 3 will add a frontier-model "Appellate" reviewer that batch-audits Tier 2's dialectics against what actually happened, distilling in-context-learning precedents. The full rationale is in `docs/adr/0001-*.md` and `docs/adr/0002-*.md`.
+Standard permission gates stop at a binary allow/deny. pi-vigil's longer-term design (ADR-0002) replaces that with a three-tier "common-law" architecture: Tier 1 is the zero-latency statutory layer; Tier 2 is the bounded Haiku-class "Magistrate" that can ask a worker model one clarifying question before escalating, recording the exchange on a tamper-guarded tort ledger; Tier 3 is the frontier-model "Appellate" reviewer that audits Tier 2's dialectics against what actually happened, distilling in-context-learning precedents. The full rationale is in `docs/adr/0001-*.md` and `docs/adr/0002-*.md`.
 
 ## Prior art
 
@@ -93,11 +101,11 @@ Use this for pi-vigil-specific rules you don't want mixed into `.claude/settings
 ```json
 {
   "magistrateModel": "anthropic/claude-haiku-5-5",
-  "appellateModel": "google/gemini-flash"
+  "appellateModel": "anthropic/claude-opus-5-5"
 }
 ```
 
-Both are optional (`<provider>/<model-id>`, matching how Pi itself scopes a model). Left unset, `src/magistrate/bench.ts` auto-selects: the cheapest authenticated model from a family *other* than whatever's doing the coding, preferring small well-known candidates (haiku/flash/mini/nano/lite in the id) when any are available. `appellateModel` isn't read by anything yet — it's reserved for Milestone 3b's Appellate reviewer.
+`magistrateModel` is optional (`<provider>/<model-id>`, matching how Pi itself scopes a model) — left unset, `src/magistrate/bench.ts` auto-selects the cheapest authenticated model from a family *other* than whatever's doing the coding, preferring small well-known candidates (haiku/flash/mini/nano/lite in the id) when any are available. `appellateModel` is **not** optional in the same way: `/vigil-review` (Milestone 3b) requires it set to something authenticated, with no auto-select fallback — see the Tier-3 section above for why a cost-minimizing auto-pick would be the wrong default for a frontier reviewer.
 
 ## Development
 

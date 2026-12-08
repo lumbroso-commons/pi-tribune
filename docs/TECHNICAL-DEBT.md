@@ -96,3 +96,27 @@ Architectural issues, workarounds, and design compromises discovered during deve
 - **Workaround**: Re-running the full suite is enough to confirm green; this was not blocking.
 - **Fix**: If this recurs, consider running the git-subprocess-backed test files in Vitest's `forks` pool (process isolation) rather than default threads, or add a retry specifically for these two tests rather than the whole suite.
 - **Priority**: Low — revisit only if it recurs; logged now so a second occurrence isn't mistaken for a brand-new issue.
+
+---
+
+## TD-0009: `/vigil-review` makes one sidecar completion call per reviewable pair, not a real batch call
+
+- **Discovered**: 2026-12-07, during Milestone 3b (Appellate review core, `src/appellate/engine.ts`)
+- **Location**: `src/appellate/engine.ts` — `reviewSession()` loops `reviewPair()` once per pair, each its own `ctx.modelRegistry.complete()` exchange.
+- **Issue**: ADR-0002 names "Frontier Model Batch Review" and ADR-0001 §Decision item 3 explicitly wants "Batch API support for Tier 3" (Anthropic Message Batches / OpenAI Batch / Vertex Batch) — an async, much-cheaper mechanism for reviewing many pairs at once. This milestone implements the review *logic* (pairing, prompt, judgment) correctly, but transports every pair through Pi's existing synchronous `complete()`, one call each, same as the Magistrate. For a session with many Tier-2-judged calls, `/vigil-review` is as slow and as expensive per-pair as Tier 2 itself, with none of batch pricing's savings.
+- **Impact**: Low today (no production session has generated enough Tier-2-judged volume yet to make this costly), but it's the specific scoping gap this slice left open, not a silent one — this IS the item TD-0007/README's "not built yet" list already names, now named with its own tracking number.
+- **Workaround**: `/vigil-review` is still fully correct, just not cost-optimal; nothing here blocks using it on a session of any size today.
+- **Fix**: Add a real Batch API adapter (verify what Pi's `ModelRegistry`/`complete()` exposes toward this first, if anything, before assuming raw provider-HTTP calls bypassing Pi's own credential handling are even the right shape) and have `reviewSession` prefer it when available, falling back to today's one-call-per-pair loop otherwise.
+- **Priority**: Low — revisit once a real session's Tier-2-judged call volume makes the cost/latency difference actually matter, or when Batch API work is explicitly scheduled.
+
+---
+
+## TD-0010: A flagged `precedentProposal` is reported, never persisted or ratified
+
+- **Discovered**: 2026-12-07, during Milestone 3b (Appellate review core)
+- **Location**: `src/appellate/types.ts`'s `PrecedentProposal`; `/vigil-review`'s output in `src/index.ts`.
+- **Issue**: `QST-APPELLATE-CADENCE`'s accepted answer (Option B) specifies tightening precedents auto-apply (capped at K=5 unratified rules) and loosening precedents require human ratification via `/vigil-review` before taking effect. This slice gets as far as the Appellate model *proposing* a `precedentProposal` in its JSON output, written into `vigil-review-<session-id>.json` for a human to read — but nothing writes `vigil-precedents.json`, nothing auto-applies a tightening precedent, nothing offers a ratify/reject interaction for a loosening one, and nothing feeds a precedent back into the Magistrate's own prompt (`src/magistrate/prompt.ts`) so it could actually act on one.
+- **Impact**: Low — a real gap against the ADR's full design, not a silent one; `/vigil-review`'s findings are still useful read directly even without this machinery.
+- **Workaround**: Read `vigil-review-<session-id>.json` directly; there is no automation yet.
+- **Fix**: The next Milestone 3b slice: design and implement `vigil-precedents.json`'s schema, the K=5 unratified-tightening cap (ADR-0002's own "flipping excess to a different option if exceeded" — needs its own interpretive call about which option to flip to), the ratify/reject interaction (extending `/vigil-review` or a new command), and wiring an accepted precedent into `buildMagistrateSystemPrompt()`/`buildMagistrateUserMessage()`.
+- **Priority**: Medium — this is the part of Milestone 3b that actually closes the feedback loop back to Tier 2; everything built so far is groundwork for it.

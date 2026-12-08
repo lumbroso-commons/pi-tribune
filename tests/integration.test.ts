@@ -21,10 +21,11 @@ type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<
 type ToolResultHandler = (event: ToolResultEvent, ctx: ExtensionContext) => Promise<ToolResultEventResult | void>;
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 
-function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; vigilExport: CommandHandler } {
+function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; vigilExport: CommandHandler; vigilReview: CommandHandler } {
   let toolCall: ToolCallHandler | undefined;
   let toolResult: ToolResultHandler | undefined;
   let vigilExport: CommandHandler | undefined;
+  let vigilReview: CommandHandler | undefined;
   const fakePi = {
     on: (event: string, handler: ToolCallHandler | ToolResultHandler) => {
       if (event === "tool_call") toolCall = handler as ToolCallHandler;
@@ -33,12 +34,13 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
     },
     registerCommand: (name: string, options: { handler: CommandHandler }) => {
       if (name === "vigil-export") vigilExport = options.handler;
+      if (name === "vigil-review") vigilReview = options.handler;
     },
   } as unknown as ExtensionAPI;
 
   pivigil(fakePi);
-  if (!toolCall || !toolResult || !vigilExport) throw new Error("extension did not register the expected hooks");
-  return { toolCall, toolResult, vigilExport };
+  if (!toolCall || !toolResult || !vigilExport || !vigilReview) throw new Error("extension did not register the expected hooks");
+  return { toolCall, toolResult, vigilExport, vigilReview };
 }
 
 /** A test double, not a real `ExtensionContext` — only the fields pi-vigil's own code actually reads. */
@@ -255,5 +257,47 @@ describe("src/index.ts integration", () => {
     const lines = fs.readFileSync(ledgerFilePath(repo, "session-9"), "utf-8").trim().split("\n");
     expect(lines).toHaveLength(1);
     expect(JSON.parse(lines[0] as string)).toMatchObject({ kind: "post_execution_outcome", isError: true });
+  });
+
+  it("/vigil-review pairs a real Tier-2-judged, executed call with its outcome and writes a real finding to disk", async () => {
+    const { toolCall, toolResult, vigilReview } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    fs.mkdirSync(path.join(repo, ".pi"));
+    fs.writeFileSync(path.join(repo, ".pi", "vigil.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
+
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const magistrateRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+    });
+    const magistrateCtx = fakeContext(repo, "session-10", { modelRegistry: magistrateRegistry });
+    await toolCall({ type: "tool_call", toolCallId: "t10", toolName: "bash", input: { command: "echo hi" } }, magistrateCtx);
+    await toolResult({ type: "tool_result", toolCallId: "t10", toolName: "bash", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], isError: false, details: undefined }, magistrateCtx);
+
+    const appellateModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+    const appellateRegistry = fakeModelRegistry({
+      available: [appellateModel],
+      findResult: appellateModel,
+      authedIds: ["claude-opus-5-5"],
+      completions: [fakeAssistantMessage([{ type: "text", text: '```json\n{"assessment":"outcome matches the claim","misrepresentation":false,"precedentProposal":null}\n```' }])],
+    });
+    const reviewCtx = fakeContext(repo, "session-10", { modelRegistry: appellateRegistry });
+
+    await vigilReview("", reviewCtx);
+
+    const report = JSON.parse(fs.readFileSync(path.join(repo, "vigil-review-session-10.json"), "utf-8"));
+    expect(report).toHaveLength(1);
+    expect(report[0]).toMatchObject({ toolCallId: "t10", misrepresentation: false, appellateModel: "anthropic/claude-opus-5-5" });
+  });
+
+  it("/vigil-review is a no-op notice, not a crash, when nothing in the session is reviewable", async () => {
+    const { vigilReview } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+
+    await expect(vigilReview("", fakeContext(repo, "session-11"))).resolves.toBeUndefined();
   });
 });

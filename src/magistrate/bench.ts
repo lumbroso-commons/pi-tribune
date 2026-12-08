@@ -80,12 +80,13 @@ function parseModelRef(ref: string): { provider: string; modelId: string } | und
 }
 
 /**
- * Pick a model for the Magistrate (or, with the same logic, the Appellate
- * reviewer in Milestone 3b): the explicit `configuredRef` when it names a
- * model Pi actually has credentials for, otherwise the cheapest-input-cost
- * available model from a family other than the Worker's, preferring small
- * well-known candidates (haiku/flash/mini/nano/lite in the id) when any
- * are in that pool.
+ * Pick a model for the Magistrate: the explicit `configuredRef` when it
+ * names a model Pi actually has credentials for, otherwise the
+ * cheapest-input-cost available model from a family other than the
+ * Worker's, preferring small well-known candidates (haiku/flash/mini/
+ * nano/lite in the id) when any are in that pool. See
+ * `selectAppellateModel` below for why the Appellate reviewer does not
+ * share this heuristic.
  */
 export function selectBenchModel(
   modelRegistry: ModelRegistry,
@@ -115,4 +116,27 @@ export function selectBenchModel(
 
   const crossFamilyNote = crossFamily.length > 0 ? "cross-family from the Worker" : "same-family fallback (no cross-family candidate available)";
   return { model: cheapest, reason: `auto-selected (${crossFamilyNote}, cheapest input cost in its pool)` };
+}
+
+/**
+ * Pick a model for the Appellate reviewer (Milestone 3b) — deliberately
+ * NOT `selectBenchModel` with different numbers. That function's
+ * auto-select heuristic prefers the *cheapest* candidate, which is
+ * correct for a Haiku-class Magistrate but exactly backwards for
+ * ADR-0002's "Frontier Model Batch Review": picking the cheapest model
+ * when nothing is configured would silently hand frontier-grade review
+ * authority to whatever's least capable, not most. Rather than guess at
+ * a "most capable" heuristic from cost alone (an even cruder proxy than
+ * "cheapest" already is for the Magistrate), this requires explicit
+ * configuration — `vigil.appellateModel` in `.pi/vigil.json` — and
+ * returns `undefined` (unavailable) otherwise, same fail-safe shape as
+ * `MagistrateUnavailable`: no Appellate review happening at all is
+ * strictly safer than reviewing with a model nobody chose for the job.
+ */
+export function selectAppellateModel(modelRegistry: ModelRegistry, configuredRef: string | undefined): BenchSelection | undefined {
+  if (!configuredRef) return undefined;
+  const parsed = parseModelRef(configuredRef);
+  const configured = parsed ? modelRegistry.find(parsed.provider, parsed.modelId) : undefined;
+  if (!configured || !modelRegistry.hasConfiguredAuth(configured)) return undefined;
+  return { model: configured, reason: `configured explicitly as "${configuredRef}"` };
 }
