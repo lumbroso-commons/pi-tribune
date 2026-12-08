@@ -1,6 +1,6 @@
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { cwdSlug, ledgerBaseDir, ledgerDirFor, ledgerFilePath } from "../../src/ledger/paths.ts";
+import { cwdSlug, isSafeSessionId, ledgerBaseDir, ledgerDirFor, ledgerFilePath } from "../../src/ledger/paths.ts";
 
 describe("cwdSlug", () => {
   it("matches Pi's own session-directory encoding exactly", () => {
@@ -42,5 +42,34 @@ describe("ledgerBaseDir / ledgerDirFor / ledgerFilePath", () => {
     process.env.PI_VIGIL_LEDGER_DIR = "/ci/ledgers";
     expect(ledgerDirFor("/repo")).toBe(path.join("/ci/ledgers", "--repo--"));
     expect(ledgerFilePath("/repo", "session-123")).toBe(path.join("/ci/ledgers", "--repo--", "session-123.jsonl"));
+  });
+});
+
+describe("isSafeSessionId", () => {
+  it("accepts a real-shaped session id", () => {
+    expect(isSafeSessionId("session-abc123")).toBe(true);
+    expect(isSafeSessionId("018f3e2a-7b4c-7d1e-9f0a-123456789abc")).toBe(true);
+  });
+
+  describe("Regression tests", () => {
+    it("rejects a path-traversal attempt via /vigil-export's or /vigil-review's session-id argument (Graphite 4's cross-family catch, ADR-0001 Iteration 10)", () => {
+      // Bug: ledgerFilePath/the export-output filename both path.join() the
+      // raw command argument straight in -- a crafted "../../../etc/passwd"-
+      // shaped sessionId could read a ledger (or write an export file)
+      // outside the intended directory. Neither /vigil-export nor
+      // /vigil-review rejected this before calling ledgerFilePath.
+      expect(isSafeSessionId("../../../etc/passwd")).toBe(false);
+      expect(isSafeSessionId("..")).toBe(false);
+      expect(isSafeSessionId("foo/../bar")).toBe(false);
+    });
+
+    it("rejects any path separator, forward or backslash", () => {
+      expect(isSafeSessionId("a/b")).toBe(false);
+      expect(isSafeSessionId("a\\b")).toBe(false);
+    });
+
+    it("rejects an empty session id", () => {
+      expect(isSafeSessionId("")).toBe(false);
+    });
   });
 });

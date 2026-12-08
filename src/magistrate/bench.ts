@@ -68,6 +68,36 @@ function idSegments(modelId: string): string[] {
   return modelId.toLowerCase().split(/[-_./]+/);
 }
 
+/**
+ * Never auto-select a `:free` or `$0`-input-cost endpoint for a judicial
+ * role: caught live against real Pi + OpenRouter (Graphite 4, ADR-0001
+ * Iteration 10) picking `openrouter/upstage/solar-mini-4-5` purely because
+ * it sorted cheapest among 300+ gateway-listed models. A `:free`/`$0`
+ * community endpoint often logs prompts for training and has flaky
+ * tool-calling — exactly the two properties a role that reads the
+ * Worker's real bash commands and user turns can least afford. Explicit
+ * `vigil.magistrateModel`/`vigil.appellateModel` configuration still wins
+ * regardless (the user asked for it by name); only *auto-select* excludes
+ * these.
+ */
+function isFreeOrZeroCost(model: Model<Api>): boolean {
+  return model.id.toLowerCase().endsWith(":free") || model.cost.input === 0;
+}
+
+/**
+ * Families with a track record as general-purpose, well-resourced model
+ * providers — preferred for auto-selected judicial roles over an
+ * arbitrary third-party family a multi-vendor gateway happens to expose
+ * (same OpenRouter catch as `isFreeOrZeroCost` above: 300+ models means
+ * "cheapest cross-family" can land on a niche, unvetted vendor). This is
+ * a preference with a fallback, not a hard exclude like the free-model
+ * check: an arbitrary family is still allowed when nothing trusted is
+ * available, same "no safe candidate left" tradeoff `selectBenchModel`
+ * already makes elsewhere (same-family fallback when no cross-family
+ * candidate exists at all).
+ */
+const TRUSTED_JUDICIAL_FAMILIES = new Set(["anthropic", "google", "openai", "xai"]);
+
 export interface BenchSelection {
   model: Model<Api>;
   reason: string;
@@ -104,18 +134,29 @@ export function selectBenchModel(
   const available = modelRegistry.getAvailable();
   if (available.length === 0) return undefined;
 
-  const workerFamily = workerModel ? familyOf(workerModel) : undefined;
-  const crossFamily = workerFamily ? available.filter((m) => familyOf(m) !== workerFamily) : available;
-  const pool = crossFamily.length > 0 ? crossFamily : available;
+  // Hard exclude, not a preference: a free/zero-cost endpoint is never an
+  // acceptable auto-selected judge, even as a last resort. If that leaves
+  // nothing, no Tier 2 at all (falling back to Tier 1's own `ask` path) is
+  // strictly safer than a judge nobody vetted for this role.
+  const paid = available.filter((m) => !isFreeOrZeroCost(m));
+  if (paid.length === 0) return undefined;
 
-  const preferred = pool.filter((m) => idSegments(m.id).some((segment) => PREFERRED_ID_SEGMENTS.has(segment)));
-  const rankedPool = preferred.length > 0 ? preferred : pool;
+  const workerFamily = workerModel ? familyOf(workerModel) : undefined;
+  const crossFamily = workerFamily ? paid.filter((m) => familyOf(m) !== workerFamily) : paid;
+  const pool = crossFamily.length > 0 ? crossFamily : paid;
+
+  const trusted = pool.filter((m) => TRUSTED_JUDICIAL_FAMILIES.has(familyOf(m)));
+  const trustedPool = trusted.length > 0 ? trusted : pool;
+
+  const preferred = trustedPool.filter((m) => idSegments(m.id).some((segment) => PREFERRED_ID_SEGMENTS.has(segment)));
+  const rankedPool = preferred.length > 0 ? preferred : trustedPool;
 
   const cheapest = [...rankedPool].sort((a, b) => a.cost.input - b.cost.input)[0];
   if (!cheapest) return undefined;
 
   const crossFamilyNote = crossFamily.length > 0 ? "cross-family from the Worker" : "same-family fallback (no cross-family candidate available)";
-  return { model: cheapest, reason: `auto-selected (${crossFamilyNote}, cheapest input cost in its pool)` };
+  const trustNote = trusted.length > 0 ? "trusted judicial family" : "untrusted-family fallback (no trusted-family candidate available)";
+  return { model: cheapest, reason: `auto-selected (${crossFamilyNote}, ${trustNote}, cheapest input cost in its pool)` };
 }
 
 /**

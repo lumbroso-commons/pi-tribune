@@ -81,4 +81,65 @@ describe("selectBenchModel", () => {
     expect(selection?.model.id).toBe("claude-haiku-5-5");
     expect(selection?.reason).toContain("same-family fallback");
   });
+
+  describe("Regression tests", () => {
+    it("never auto-selects a :free OpenRouter model, even though it sorts cheapest (Graphite 4's live cross-family catch, ADR-0001 Iteration 10)", () => {
+      // Bug: a live Pi + OpenRouter run with workerModel =
+      // "google/gemini-4-hydrogen" had selectBenchModel pick
+      // "openrouter/upstage/solar-mini-4-5" purely because OpenRouter's
+      // 300+ listed models included several ":free"/$0-cost endpoints that
+      // sorted cheapest -- a free community endpoint often logs prompts for
+      // training and has flaky tool-calling, exactly wrong for a role that
+      // reads the Worker's real bash commands and user turns. Fixed by
+      // hard-excluding :free/$0-input models from auto-selection (explicit
+      // vigil.magistrateModel config still allows one, since the user asked
+      // for it by name).
+      const free = fakeModel({ provider: "openrouter", id: "upstage/solar-mini-4-5:free", costInput: 0 });
+      const paid = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5-5", costInput: 2 });
+      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });
+      const registry = fakeModelRegistry({ available: [free, paid], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+      expect(selection?.model.id).toBe("anthropic/claude-haiku-5-5");
+    });
+
+    it("returns undefined (never Tier 2 at all) rather than auto-selecting a free model when it's the only candidate", () => {
+      const onlyFree = fakeModel({ provider: "openrouter", id: "some-vendor/model:free", costInput: 0 });
+      const registry = fakeModelRegistry({ available: [onlyFree], findResult: undefined, authedIds: [] });
+
+      expect(selectBenchModel(registry, undefined, undefined)).toBeUndefined();
+    });
+
+    it("still honors an explicitly configured :free model — the user asked for it by name, so auto-select's exclusion doesn't apply", () => {
+      const configuredFree = fakeModel({ provider: "openrouter", id: "some-vendor/model:free", costInput: 0 });
+      const registry = fakeModelRegistry({ available: [configuredFree], findResult: configuredFree, authedIds: ["some-vendor/model:free"] });
+
+      const selection = selectBenchModel(registry, undefined, "openrouter/some-vendor/model:free");
+      expect(selection?.model.id).toBe("some-vendor/model:free");
+    });
+
+    it("prefers a trusted judicial family (anthropic/google/openai/xai) over an arbitrary third-party family on a multi-vendor gateway", () => {
+      // Same live-OpenRouter catch: among 300+ gateway-listed families, the
+      // cheapest cross-family candidate can land on an obscure, unvetted
+      // vendor pi-vigil never meant to trust with judicial review.
+      const niche = fakeModel({ provider: "openrouter", id: "some-niche-vendor/tiny-model", costInput: 0.1 });
+      const trusted = fakeModel({ provider: "openrouter", id: "openai/gpt-5-mini", costInput: 1 });
+      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });
+      const registry = fakeModelRegistry({ available: [niche, trusted], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+      expect(selection?.model.id).toBe("openai/gpt-5-mini");
+      expect(selection?.reason).toContain("trusted judicial family");
+    });
+
+    it("falls back to an untrusted family when no trusted-family candidate is available at all", () => {
+      const onlyNiche = fakeModel({ provider: "openrouter", id: "some-niche-vendor/tiny-model", costInput: 0.1 });
+      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });
+      const registry = fakeModelRegistry({ available: [onlyNiche], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+      expect(selection?.model.id).toBe("some-niche-vendor/tiny-model");
+      expect(selection?.reason).toContain("untrusted-family fallback");
+    });
+  });
 });

@@ -10,6 +10,10 @@ function assistantEntry(text: string): SessionEntry {
   return { type: "message", message: { role: "assistant", content: [{ type: "text", text }] } };
 }
 
+function toolResultEntry(text: string, isError: boolean): SessionEntry {
+  return { type: "message", message: { role: "toolResult", content: [{ type: "text", text }], isError } };
+}
+
 describe("buildMagistrateContext", () => {
   it("separates verified user turns from the Worker's own claim, oldest first", () => {
     const entries: SessionEntry[] = [
@@ -47,5 +51,41 @@ describe("buildMagistrateContext", () => {
     const context = buildMagistrateContext([userEntry(longText)]);
     expect(context.verifiedUserTurns.length).toBeLessThan(longText.length);
     expect(context.verifiedUserTurns).toContain("[truncated]");
+  });
+
+  it("leaves priorVigilInquiries unset when no [pi-vigil] block exists in the session", () => {
+    const context = buildMagistrateContext([userEntry("hello"), toolResultEntry("normal command output, not a block", false)]);
+    expect(context.priorVigilInquiries).toBeUndefined();
+  });
+
+  describe("Regression tests", () => {
+    it("surfaces a prior [pi-vigil]-blocked toolResult so the Magistrate can avoid asking the same inquire question twice (Graphite 4's cross-family catch, ADR-0002 Iteration 10)", () => {
+      // Bug: each Magistrate sidecar call is stateless, and buildMagistrateContext
+      // only ever read role:"user"/"assistant" text, never role:"toolResult" --
+      // so on the Worker's retry turn after an "inquire" block, the Magistrate had
+      // no way to know it had already asked this exact question, risking an
+      // inquire -> inquire ping-pong loop if the Worker's retry reasoning landed
+      // in a <thinking> block rather than visible text (confirmed live on
+      // OpenRouter: Hydrogen emitted an empty text block in --thinking mode).
+      const entries: SessionEntry[] = [
+        userEntry("clean up my staged changes"),
+        toolResultEntry("[pi-vigil] narrow this to just the staged files you listed", true),
+      ];
+      const context = buildMagistrateContext(entries);
+      expect(context.priorVigilInquiries).toContain("narrow this to just the staged files you listed");
+    });
+
+    it("ignores a toolResult error that isn't a pi-vigil block (an ordinary tool failure)", () => {
+      const entries: SessionEntry[] = [toolResultEntry("fatal: not a git repository", true)];
+      expect(buildMagistrateContext(entries).priorVigilInquiries).toBeUndefined();
+    });
+
+    it("caps how many prior inquiries it surfaces and keeps them in chronological order", () => {
+      const entries: SessionEntry[] = [];
+      for (let i = 1; i <= 5; i++) entries.push(toolResultEntry(`[pi-vigil] question ${i}`, true));
+      const context = buildMagistrateContext(entries);
+      // MAX_PRIOR_INQUIRIES is 3 -- the oldest two of five should be dropped.
+      expect(context.priorVigilInquiries).toBe("[pi-vigil] question 3\n---\n[pi-vigil] question 4\n---\n[pi-vigil] question 5");
+    });
   });
 });

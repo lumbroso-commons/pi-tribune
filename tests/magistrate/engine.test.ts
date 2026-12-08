@@ -32,7 +32,7 @@ describe("runMagistrateDialectic", () => {
       ],
     });
 
-    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp" });
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
     expect(isMagistrateJudgment(outcome)).toBe(true);
     const judgment = outcome as MagistrateJudgment;
     expect(judgment.verdict).toBe("allow");
@@ -56,6 +56,7 @@ describe("runMagistrateDialectic", () => {
       workerModel: undefined,
       config: {},
       cwd: "/tmp",
+      sessionId: "s1",
       appendUsage: (record) => usageRecords.push(record),
     });
 
@@ -84,7 +85,7 @@ describe("runMagistrateDialectic", () => {
       ],
     });
 
-    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp" });
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
     const judgment = outcome as MagistrateJudgment;
     expect(judgment.verdict).toBe("inquire");
     expect(judgment.inquiry).toBe("Can you list exactly which files are staged before restoring?");
@@ -102,7 +103,7 @@ describe("runMagistrateDialectic", () => {
       ],
     });
 
-    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp" });
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
     expect((outcome as MagistrateJudgment).verdict).toBe("escalate");
   });
 
@@ -127,7 +128,7 @@ describe("runMagistrateDialectic", () => {
         ],
       });
 
-      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: repo });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: repo, sessionId: "s1" });
       const judgment = outcome as MagistrateJudgment;
       expect(judgment.verdict).toBe("allow");
       expect(judgment.witnessChecks).toHaveLength(1);
@@ -142,14 +143,14 @@ describe("runMagistrateDialectic", () => {
 
   it("is unavailable when no eligible model exists", async () => {
     const registry = fakeModelRegistry({ available: [], findResult: undefined, authedIds: [] });
-    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp" });
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
     expect(isMagistrateJudgment(outcome)).toBe(false);
   });
 
   it("is unavailable, not throwing, when the completion call itself throws", async () => {
     const registry = fakeModelRegistry({ available: [BENCH_MODEL], findResult: undefined, authedIds: [], completeError: new Error("provider is down") });
 
-    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp" });
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
     expect(isMagistrateJudgment(outcome)).toBe(false);
     expect((outcome as { reason: string }).reason).toContain("provider is down");
   });
@@ -162,7 +163,7 @@ describe("runMagistrateDialectic", () => {
       completions: [fakeAssistantMessage([{ type: "text", text: "I'm not sure, let me think about it." }])],
     });
 
-    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp" });
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
     expect(isMagistrateJudgment(outcome)).toBe(false);
   });
 
@@ -175,7 +176,7 @@ describe("runMagistrateDialectic", () => {
       completions: [neverendingToolCall, neverendingToolCall, neverendingToolCall, neverendingToolCall],
     });
 
-    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp" });
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
     expect(isMagistrateJudgment(outcome)).toBe(false);
   });
 });

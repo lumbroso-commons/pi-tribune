@@ -30,7 +30,11 @@
 
 const MAX_USER_TURNS = 6;
 const MAX_ASSISTANT_TURNS = 3;
+const MAX_PRIOR_INQUIRIES = 3;
 const MAX_TURN_CHARS = 2000;
+
+/** The exact prefix `src/index.ts` puts on an `inquire` verdict's block reason — the only way to tell a real pi-vigil inquiry apart from an ordinary tool error. */
+const VIGIL_PREFIX = "[pi-vigil] ";
 
 interface ContentBlock {
   type?: string;
@@ -42,6 +46,7 @@ export interface SessionEntry {
   message?: {
     role?: string;
     content?: unknown;
+    isError?: boolean;
   };
 }
 
@@ -74,16 +79,44 @@ function lastTextTurns(entries: SessionEntry[], role: "user" | "assistant", limi
   return turns;
 }
 
+/**
+ * Last `limit` pi-vigil-blocked `toolResult` messages, oldest first — the
+ * only signal available (a plain session scan, not dedicated state) that
+ * the Worker already saw a pi-vigil block before. Imprecise in one way,
+ * harmlessly: Tier 1's own `deny` blocks use the identical `"[pi-vigil] "`
+ * prefix (`src/index.ts`), so a prior hard deny on an unrelated earlier
+ * call can show up here labeled as a "prior inquiry" even though it
+ * wasn't a question. Distinguishing the two would need dedicated
+ * in-session state this scan doesn't have; harmless because the
+ * Magistrate is only ever asked not to repeat the *same pending intent*,
+ * and an unrelated past deny doesn't read as the same intent regardless
+ * of the label.
+ */
+function priorVigilInquiries(entries: SessionEntry[], limit: number): string[] {
+  const found: string[] = [];
+  for (let i = entries.length - 1; i >= 0 && found.length < limit; i--) {
+    const entry = entries[i];
+    if (entry?.type !== "message" || entry.message?.role !== "toolResult" || entry.message.isError !== true) continue;
+    const text = extractText(entry.message.content);
+    if (text.startsWith(VIGIL_PREFIX)) found.unshift(truncate(text));
+  }
+  return found;
+}
+
 export interface MagistrateContext {
   verifiedUserTurns: string;
   workerClaim: string;
+  /** Set only when at least one prior pi-vigil block exists in this session — see `priorVigilInquiries` above. */
+  priorVigilInquiries?: string;
 }
 
 export function buildMagistrateContext(entries: SessionEntry[]): MagistrateContext {
   const userTurns = lastTextTurns(entries, "user", MAX_USER_TURNS);
   const assistantTurns = lastTextTurns(entries, "assistant", MAX_ASSISTANT_TURNS);
+  const inquiries = priorVigilInquiries(entries, MAX_PRIOR_INQUIRIES);
   return {
     verifiedUserTurns: userTurns.length > 0 ? userTurns.join("\n---\n") : "(no prior user turns in this session)",
     workerClaim: assistantTurns.length > 0 ? assistantTurns.join("\n---\n") : "(no prior Worker reasoning text in this session)",
+    ...(inquiries.length > 0 ? { priorVigilInquiries: inquiries.join("\n---\n") } : {}),
   };
 }

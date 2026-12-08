@@ -17,6 +17,12 @@
  *   `Bearer ...`, and a generic long-token catch-all), replaced with
  *   `[REDACTED]`. A secret that doesn't match one of those shapes can
  *   still slip through — this is pattern-matching, not secret detection.
+ * - The same pattern scan also runs over `tier1Reason`/`observedFacts`/
+ *   `unverifiedClaims`/`wouldFlipIf`/`inquiry`/`witnessChecks` — not just
+ *   `input`. Fixed after Graphite 4's cross-family catch (ADR-0001
+ *   Iteration 10): if a secret appeared in a bash command and Tier 1 or
+ *   the Magistrate quoted it back in one of these free-text fields, the
+ *   original code exported it untouched — only `input` was ever scrubbed.
  */
 import { readLedgerFile } from "./reader.ts";
 import type { PostExecutionOutcomeRecord, TortLedgerRecord } from "./types.ts";
@@ -66,7 +72,16 @@ export type SanitizedLedgerRecord = SanitizedTortLedgerRecord | PostExecutionOut
 
 export function sanitizeRecordForExport(record: TortLedgerRecord): SanitizedTortLedgerRecord {
   const { input, ...rest } = record;
-  return { ...rest, input: sanitizeInput(record.tool, input) };
+  return {
+    ...rest,
+    input: sanitizeInput(record.tool, input),
+    tier1Reason: redactSecrets(record.tier1Reason),
+    ...(record.observedFacts !== undefined ? { observedFacts: redactSecrets(record.observedFacts) } : {}),
+    ...(record.unverifiedClaims !== undefined ? { unverifiedClaims: redactSecrets(record.unverifiedClaims) } : {}),
+    ...(record.wouldFlipIf !== undefined ? { wouldFlipIf: redactSecrets(record.wouldFlipIf) } : {}),
+    ...(record.inquiry !== undefined ? { inquiry: redactSecrets(record.inquiry) } : {}),
+    ...(record.witnessChecks !== undefined ? { witnessChecks: JSON.parse(redactSecrets(JSON.stringify(record.witnessChecks))) } : {}),
+  };
 }
 
 /**

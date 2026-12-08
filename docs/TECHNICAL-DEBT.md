@@ -87,15 +87,15 @@ Architectural issues, workarounds, and design compromises discovered during deve
 
 ---
 
-## TD-0008: Observed flake — a real-`git`-subprocess test occasionally fails only under the full parallel suite run
+## TD-0008 (RESOLVED): Observed flake — a real-`git`-subprocess test occasionally fails only under the full parallel suite run
 
 - **Discovered**: 2026-12-07, during Milestone 3b, while verifying the full suite after adding the `tool_result` hook
+- **Resolved**: 2026-12-07, during 3a.1 hardening (ADR-0001 Iteration 11) — root-caused, not just worked around.
 - **Location**: `tests/witnesses/probes.test.ts` ("reports an empty index on a fresh repo...") and `tests/magistrate/engine.test.ts` ("runs a real witness probe when requested...") — both spawn a real `git` subprocess against a real temporary repo.
-- **Issue**: One `npx vitest run` of the full suite failed these two tests (git probe calls returning `ok: false` / an empty result where a real git repo should have produced data); both files pass cleanly in isolation, and a second full-suite run immediately after was 130/130 green. Likely cause: Vitest's default parallel pool running many real-subprocess-spawning test files concurrently under transient resource contention (not yet root-caused — this is a first observation, not a diagnosis).
-- **Impact**: Low — reproduced once in this session, not reliably; a real flake is still worse than a deterministic test, but nothing so far suggests a correctness bug in the probes themselves. Worth tracking even at low observed frequency, since these specific probes are what a future Magistrate/Appellate pass trusts for ground truth.
-- **Workaround**: Re-running the full suite is enough to confirm green; this was not blocking.
-- **Fix**: If this recurs, consider running the git-subprocess-backed test files in Vitest's `forks` pool (process isolation) rather than default threads, or add a retry specifically for these two tests rather than the whole suite.
-- **Priority**: Low — revisit only if it recurs; logged now so a second occurrence isn't mistaken for a brand-new issue.
+- **Issue**: One `npx vitest run` of the full suite failed these two tests (git probe calls returning `ok: false` / an empty result where a real git repo should have produced data); both files pass cleanly in isolation, and a second full-suite run immediately after was 130/130 green. Original entry logged this as "likely resource contention, not yet root-caused."
+- **Actual root cause** (Graphite 4's cross-family catch, live on OpenRouter): `src/witnesses/probes.ts`'s `GIT_TIMEOUT_MS` was `100` — too tight for macOS process spawn (`dyld` + APFS) under ~15 parallel Vitest workers, which routinely took 95–150ms, and a real monorepo's `git status --porcelain` can take 150–400ms regardless of parallelism. This also explains the "diff --help usage text" noise this session had repeatedly (and wrongly) dismissed as unrelated terminal/session buffer artifact — see TD-0011 below; same investigation, two bugs.
+- **Fix**: Raised `GIT_TIMEOUT_MS` to `1000`. Reconfirmed green across 5 consecutive full-suite runs after the fix (previously flaked roughly 1 in a handful of runs).
+- **Priority**: Resolved.
 
 ---
 

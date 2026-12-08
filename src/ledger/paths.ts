@@ -29,3 +29,16 @@ export function ledgerDirFor(cwd: string): string {
 export function ledgerFilePath(cwd: string, sessionId: string): string {
   return path.join(ledgerDirFor(cwd), `${sessionId}.jsonl`);
 }
+
+/**
+ * `/vigil-export [session-id]` / `/vigil-review [session-id]` take their
+ * session id from a human-typed command argument — `path.join` happily
+ * resolves a `../`-laden one, letting a crafted argument read a ledger
+ * (or write an export file) outside the intended directory entirely
+ * (Graphite 4's cross-family catch, ADR-0001 Iteration 10). Reject any
+ * path separator or `..` outright rather than trying to canonicalize —
+ * a real session id never legitimately needs either.
+ */
+export function isSafeSessionId(sessionId: string): boolean {
+  return sessionId.length > 0 && !/[/\\]/.test(sessionId) && !sessionId.includes("..");
+}

@@ -7,7 +7,6 @@
  */
 import type { ModelRegistry, UsageRecord } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import { uuidv7 } from "@earendil-works/pi-ai";
 import { selectAppellateModel } from "../magistrate/bench.ts";
 import type { MagistrateConfig } from "../magistrate/config.ts";
 import { buildAppellateSystemPrompt, buildAppellateUserMessage } from "./prompt.ts";
@@ -63,6 +62,17 @@ export interface RunAppellateReviewOptions {
   modelRegistry: ModelRegistry;
   /** Reuses `.pi/vigil.json`'s shared bench config; only `.appellateModel` is read here. */
   config: MagistrateConfig;
+  /**
+   * The real Pi session id (`ctx.sessionManager.getSessionId()`) —
+   * reused as-is across every pair `reviewSession` reviews in one
+   * `/vigil-review` run, so `complete()`'s own prompt caching reuses the
+   * cached `buildAppellateSystemPrompt()` prefix instead of each pair
+   * starting cold (same fix as the Magistrate's engine, Graphite 4's
+   * cross-family catch, ADR-0001 Iteration 10 — extended here on the same
+   * reasoning, since a `/vigil-review` run reviewing many pairs is exactly
+   * the repeat-call shape that fix is for).
+   */
+  sessionId: string;
   appendUsage?: (record: UsageRecord) => void;
 }
 
@@ -83,7 +93,7 @@ export async function reviewPair(pair: ReviewablePair, options: RunAppellateRevi
 
   let response: AssistantMessage;
   try {
-    response = await options.modelRegistry.complete(bench.model, { systemPrompt: buildAppellateSystemPrompt(), messages }, { cacheRetention: "none", sessionId: uuidv7() });
+    response = await options.modelRegistry.complete(bench.model, { systemPrompt: buildAppellateSystemPrompt(), messages }, { cacheRetention: "short", sessionId: `vigil-appellate-${options.sessionId}` });
   } catch (err) {
     return unavailable(toolCallId, `Appellate completion failed: ${err instanceof Error ? err.message : String(err)}`);
   }

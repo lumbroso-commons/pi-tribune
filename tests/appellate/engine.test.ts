@@ -45,7 +45,7 @@ describe("reviewPair", () => {
     const modelRegistry = fakeModelRegistry({ available: [fakeModel({ provider: "anthropic", id: "claude-opus-5-5" })], findResult: undefined, authedIds: [] });
     const config: MagistrateConfig = {};
 
-    const outcome = await reviewPair(pair(), { modelRegistry, config });
+    const outcome = await reviewPair(pair(), { modelRegistry, config, sessionId: "s1" });
 
     expect(isAppellateFinding(outcome)).toBe(false);
     if (!isAppellateFinding(outcome)) {
@@ -59,7 +59,7 @@ describe("reviewPair", () => {
     const modelRegistry = fakeModelRegistry({ available: [configuredModel], findResult: configuredModel, authedIds: [] });
     const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
 
-    const outcome = await reviewPair(pair(), { modelRegistry, config });
+    const outcome = await reviewPair(pair(), { modelRegistry, config, sessionId: "s1" });
 
     expect(isAppellateFinding(outcome)).toBe(false);
   });
@@ -74,7 +74,7 @@ describe("reviewPair", () => {
     });
     const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
 
-    const outcome = await reviewPair(pair(), { modelRegistry, config });
+    const outcome = await reviewPair(pair(), { modelRegistry, config, sessionId: "s1" });
 
     expect(isAppellateFinding(outcome)).toBe(true);
     if (isAppellateFinding(outcome)) {
@@ -106,7 +106,7 @@ describe("reviewPair", () => {
     });
     const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
 
-    const outcome = await reviewPair(pair({ isError: true }), { modelRegistry, config });
+    const outcome = await reviewPair(pair({ isError: true }), { modelRegistry, config, sessionId: "s1" });
 
     expect(isAppellateFinding(outcome)).toBe(true);
     if (isAppellateFinding(outcome)) {
@@ -120,7 +120,7 @@ describe("reviewPair", () => {
     const modelRegistry = fakeModelRegistry({ available: [configuredModel], findResult: configuredModel, authedIds: ["claude-opus-5-5"], completeError: new Error("rate limited") });
     const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
 
-    const outcome = await reviewPair(pair(), { modelRegistry, config });
+    const outcome = await reviewPair(pair(), { modelRegistry, config, sessionId: "s1" });
 
     expect(isAppellateFinding(outcome)).toBe(false);
     if (!isAppellateFinding(outcome)) expect(outcome.reason).toContain("rate limited");
@@ -132,7 +132,7 @@ describe("reviewSession", () => {
     const config: MagistrateConfig = {};
     const modelRegistry = fakeModelRegistry({ available: [], findResult: undefined, authedIds: [] });
 
-    const outcomes = await reviewSession([pair({ toolCallId: "t1" }), pair({ toolCallId: "t2" })], { modelRegistry, config });
+    const outcomes = await reviewSession([pair({ toolCallId: "t1" }), pair({ toolCallId: "t2" })], { modelRegistry, config, sessionId: "s1" });
 
     expect(outcomes).toHaveLength(2);
     expect(outcomes.map((o) => o.toolCallId)).toEqual(["t1", "t2"]);

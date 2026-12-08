@@ -150,6 +150,30 @@ describe("src/index.ts integration", () => {
     const exported = JSON.parse(fs.readFileSync(outPath, "utf-8"));
     expect(exported).toHaveLength(1);
     expect(exported[0].toolCallId).toBe("t4");
+    expect(fs.statSync(outPath).mode & 0o777).toBe(0o600);
+  });
+
+  it("regression: /vigil-export rejects a path-traversal-shaped session id instead of reading/writing outside the ledger directory", async () => {
+    const { vigilExport } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-ignored");
+
+    await vigilExport("../../../etc/passwd", ctx);
+
+    expect(fs.existsSync(path.join(repo, "vigil-export-../../../etc/passwd.json"))).toBe(false);
+    expect(fs.readdirSync(repo)).toEqual([]);
+  });
+
+  it("regression: /vigil-review rejects a path-traversal-shaped session id the same way /vigil-export does", async () => {
+    const { vigilReview } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-ignored");
+
+    await vigilReview("../../../etc/passwd", ctx);
+
+    expect(fs.readdirSync(repo)).toEqual([]);
   });
 
   it("a Tier-1 'ask' call the Magistrate allows executes without ever prompting a human", async () => {
@@ -288,9 +312,11 @@ describe("src/index.ts integration", () => {
 
     await vigilReview("", reviewCtx);
 
-    const report = JSON.parse(fs.readFileSync(path.join(repo, "vigil-review-session-10.json"), "utf-8"));
+    const outPath = path.join(repo, "vigil-review-session-10.json");
+    const report = JSON.parse(fs.readFileSync(outPath, "utf-8"));
     expect(report).toHaveLength(1);
     expect(report[0]).toMatchObject({ toolCallId: "t10", misrepresentation: false, appellateModel: "anthropic/claude-opus-5-5" });
+    expect(fs.statSync(outPath).mode & 0o777).toBe(0o600);
   });
 
   it("/vigil-review is a no-op notice, not a crash, when nothing in the session is reviewable", async () => {

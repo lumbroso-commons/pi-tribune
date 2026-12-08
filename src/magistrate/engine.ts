@@ -8,7 +8,6 @@
  */
 import type { ExtensionContext, ModelRegistry, ToolCallEvent, UsageRecord } from "@earendil-works/pi-coding-agent";
 import type { Api, AssistantMessage, Message, Model, ToolResultMessage } from "@earendil-works/pi-ai";
-import { uuidv7 } from "@earendil-works/pi-ai";
 import { runWitnessProbe } from "../witnesses/registry.ts";
 import { buildMagistrateContext } from "./context.ts";
 import type { MagistrateContext } from "./context.ts";
@@ -63,6 +62,8 @@ export interface RunMagistrateOptions {
   workerModel: Model<Api> | undefined;
   config: MagistrateConfig;
   cwd: string;
+  /** The real Pi session id (`ctx.sessionManager.getSessionId()`) — stable across every Tier-2 consultation in this session, so `complete()`'s own prompt caching actually gets reused (see the `complete()` call below for why). */
+  sessionId: string;
   /** `pi.appendUsage` (ADR-0001 §Decision item 3: "tracking all spend via `pi.appendUsage`"). Optional so tests and any future caller aren't forced to wire it. */
   appendUsage?: (record: UsageRecord) => void;
 }
@@ -79,6 +80,16 @@ export async function runMagistrateDialectic(
   }
 
   const tools = witnessProbeTools();
+  // Stable across every round of this dialectic's own probe loop AND across
+  // every Tier-2 consultation in this Pi session, so repeat completions
+  // actually reuse the cached SYSTEM_PROMPT + tools prefix instead of each
+  // starting cold. Caught live by Graphite 4 (ADR-0001 Iteration 10):
+  // generating a fresh uuidv7() per call (as this used to, inside the loop
+  // below) defeats caching even within one dialectic's own rounds.
+  // Namespaced rather than the bare Pi session id, so a future Appellate
+  // sidecar call sharing the same session never collides with this one's
+  // cache scope despite carrying a different system prompt.
+  const cacheSessionId = `vigil-magistrate-${options.sessionId}`;
   const messages: Message[] = [
     {
       role: "user",
@@ -94,7 +105,7 @@ export async function runMagistrateDialectic(
       response = await options.modelRegistry.complete(
         bench.model,
         { systemPrompt: buildMagistrateSystemPrompt(), messages, tools },
-        { cacheRetention: "none", sessionId: uuidv7() },
+        { cacheRetention: "short", sessionId: cacheSessionId },
       );
     } catch (err) {
       return unavailable(`Magistrate completion failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -155,6 +166,7 @@ export async function consultMagistrate(
       workerModel: ctx.model,
       config,
       cwd: ctx.cwd,
+      sessionId: ctx.sessionManager.getSessionId(),
       ...(appendUsage ? { appendUsage } : {}),
     });
   } catch (err) {

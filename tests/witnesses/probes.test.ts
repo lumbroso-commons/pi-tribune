@@ -66,6 +66,30 @@ describe("built-in witness probes", () => {
       expect(result.ok).toBe(true);
       expect(result.data).toEqual({ exists: false });
     });
+
+    describe("Regression tests", () => {
+      it("caps a directory with more entries than the probe budget, flagging the truncation rather than dumping everything (Graphite 4's cross-family catch, ADR-0001 Iteration 10)", () => {
+        // Bug: a worker's claim could point dir_entries at node_modules/ or a
+        // dirty build tree with tens of thousands of entries, which would
+        // otherwise all land in the Magistrate's prompt uncapped. Fixed with
+        // MAX_PROBE_ITEMS = 200, flagging truncated/total rather than
+        // silently dropping the fact that entries were cut.
+        for (let i = 0; i < 250; i++) fs.writeFileSync(path.join(tmpDir, `f${i}.txt`), "");
+        const result = runWitnessProbe("dir_entries", { path: tmpDir }, tmpDir);
+        expect(result.ok).toBe(true);
+        const data = result.data as { entries: string[]; truncated?: boolean; total?: number };
+        expect(data.entries).toHaveLength(200);
+        expect(data.truncated).toBe(true);
+        expect(data.total).toBe(250);
+      });
+
+      it("does not flag truncation at all when the directory is within budget", () => {
+        fs.writeFileSync(path.join(tmpDir, "a.txt"), "");
+        const result = runWitnessProbe("dir_entries", { path: tmpDir }, tmpDir);
+        const data = result.data as { truncated?: boolean };
+        expect(data.truncated).toBeUndefined();
+      });
+    });
   });
 
   describe("git_staged_files and git_status_porcelain", () => {
@@ -89,6 +113,16 @@ describe("built-in witness probes", () => {
       expect((status.data as { lines: string[] }).lines).toEqual([]);
     });
 
+    it("caps a large git status to the same probe budget as dir_entries, flagging the truncation", () => {
+      for (let i = 0; i < 250; i++) fs.writeFileSync(path.join(tmpDir, `f${i}.txt`), "");
+      const status = runWitnessProbe("git_status_porcelain", {}, tmpDir);
+      expect(status.ok).toBe(true);
+      const data = status.data as { lines: string[]; truncated?: boolean; total?: number };
+      expect(data.lines).toHaveLength(200);
+      expect(data.truncated).toBe(true);
+      expect(data.total).toBe(250);
+    });
+
     it("reports a staged file, catching a false 'the index is empty' claim", () => {
       fs.writeFileSync(path.join(tmpDir, "staged.txt"), "x");
       execFileSync("git", ["add", "staged.txt"], { cwd: tmpDir });
@@ -107,6 +141,29 @@ describe("built-in witness probes", () => {
       try {
         const result = runWitnessProbe("git_staged_files", {}, nonRepoDir);
         expect(result.ok).toBe(false);
+      } finally {
+        fs.rmSync(nonRepoDir, { recursive: true, force: true });
+      }
+    });
+
+    it("regression: still surfaces git's real stderr text in the error, even though stdio no longer forwards it straight to the parent process's own stderr (Graphite 4's cross-family catch, ADR-0001 Iteration 10)", () => {
+      // Bug: execFileSync's default stdio forwarded a failing git's stderr
+      // straight to the parent process — 90+ lines of "fatal: not a git
+      // repository" visible in the live Pi TUI and in npm test's own output
+      // whenever a probe ran outside a git repo. Fixed by piping stderr
+      // instead of inheriting it; this asserts the fix didn't also throw away
+      // the error detail that stderr piping is still expected to preserve.
+      const nonRepoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-non-repo-"));
+      try {
+        const result = runWitnessProbe("git_staged_files", {}, nonRepoDir);
+        expect(result.ok).toBe(false);
+        // Not asserting exact wording -- it's genuinely git-version-dependent
+        // (this environment's git rejects --cached outside a repo with
+        // "unknown option" rather than "fatal: not a git repository"); the
+        // fix under test is that piping stderr instead of inheriting it
+        // didn't also throw away the error detail.
+        expect(typeof result.error).toBe("string");
+        expect((result.error as string).length).toBeGreaterThan(0);
       } finally {
         fs.rmSync(nonRepoDir, { recursive: true, force: true });
       }

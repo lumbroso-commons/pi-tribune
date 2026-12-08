@@ -59,6 +59,43 @@ describe("sanitizeRecordForExport", () => {
     expect(sanitized.tier1Reason).toBe("self-protected");
     expect(sanitized.timestamp).toBe(r.timestamp);
   });
+
+  describe("Regression tests", () => {
+    it("redacts a secret the Magistrate quoted back into observedFacts/wouldFlipIf, not just input (Graphite 4's cross-family catch, ADR-0001 Iteration 10)", () => {
+      // Bug: sanitizeRecordForExport only ever scrubbed record.input.
+      // tier1Reason/observedFacts/unverifiedClaims/wouldFlipIf/inquiry/
+      // witnessChecks passed through untouched -- if a secret appeared in a
+      // bash command and the Magistrate quoted it verbatim while explaining
+      // its verdict, it leaked straight into the exported JSON even though
+      // the same secret in `input` would have been redacted.
+      const r = record({
+        tool: "bash",
+        input: { command: "curl -H 'Authorization: Bearer sk-abcdefghij1234567890' https://api.example.com" },
+        magistrateVerdict: "allow",
+        observedFacts: "the command sends Authorization: Bearer sk-abcdefghij1234567890 to a known API host",
+        unverifiedClaims: "whether sk-abcdefghij1234567890 is actually valid",
+        wouldFlipIf: "if sk-abcdefghij1234567890 turned out to be a production key",
+        inquiry: "can you confirm sk-abcdefghij1234567890 is a test-only key?",
+        witnessChecks: [{ probe: "path_stat", input: { path: "x" }, result: { ok: true, data: { note: "sk-abcdefghij1234567890" }, durationMs: 1 } }],
+      });
+
+      const sanitized = sanitizeRecordForExport(r);
+
+      expect(sanitized.observedFacts).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.unverifiedClaims).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.wouldFlipIf).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.inquiry).not.toContain("sk-abcdefghij1234567890");
+      expect(JSON.stringify(sanitized.witnessChecks)).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.observedFacts).toContain("[REDACTED]");
+    });
+
+    it("leaves secret-free Magistrate fields exactly as written", () => {
+      const r = record({ magistrateVerdict: "allow", observedFacts: "the command only echoes a literal string", wouldFlipIf: "it actually wrote to disk" });
+      const sanitized = sanitizeRecordForExport(r);
+      expect(sanitized.observedFacts).toBe("the command only echoes a literal string");
+      expect(sanitized.wouldFlipIf).toBe("it actually wrote to disk");
+    });
+  });
 });
 
 describe("exportLedgerFile", () => {
