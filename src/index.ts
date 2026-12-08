@@ -5,8 +5,9 @@
  * Magistrate dialectic (`src/magistrate/`) into Pi's `tool_call` event,
  * logging every evaluated call to the Tort Ledger and registering the
  * Witness Probe registry + `/vigil-export` (Milestones 2 and 3a,
- * ADR-0001/ADR-0002). Tier 3 (Appellate review) is not built yet
- * (Milestone 3b).
+ * ADR-0001/ADR-0002). A separate `tool_result` hook records what actually
+ * happened after each call executes (Milestone 3b's foundation — the
+ * Appellate reviewer itself isn't built yet).
  *
  * Only a Tier-1 "ask" call ever reaches the Magistrate — `deny` and
  * `allow` are decided and recorded immediately. The ledger write happens
@@ -20,7 +21,7 @@ import * as path from "node:path";
 import type { ExtensionAPI, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
 import { exportLedgerFile } from "./ledger/export.ts";
 import { ledgerFilePath } from "./ledger/paths.ts";
-import type { TortLedgerRecord } from "./ledger/types.ts";
+import type { PostExecutionOutcomeRecord, TortLedgerRecord } from "./ledger/types.ts";
 import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
@@ -131,5 +132,30 @@ export default function (pi: ExtensionAPI) {
       return finish({ block: true, reason: "[pi-vigil] Blocked by user" });
     }
     return finish(undefined);
+  });
+
+  // Milestone 3b: records what actually happened after a call executed, as
+  // its own append-only line (never a mutation of the tool_call record
+  // above) correlated by toolCallId — the raw material a future Appellate
+  // reviewer needs to compare pre-execution claims against reality.
+  pi.on("tool_result", async (event, ctx) => {
+    try {
+      const record: PostExecutionOutcomeRecord = {
+        kind: "post_execution_outcome",
+        id: newLedgerRecordId(),
+        timestamp: new Date().toISOString(),
+        sessionId: ctx.sessionManager.getSessionId(),
+        toolCallId: event.toolCallId,
+        ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
+        tool: event.toolName,
+        isError: event.isError,
+      };
+      appendLedgerRecord(record, ctx.cwd);
+    } catch (err) {
+      if (ctx.hasUI) {
+        ctx.ui.notify(`[pi-vigil] Failed to write post-execution outcome: ${err instanceof Error ? err.message : String(err)}`, "warning");
+      }
+    }
+    return undefined;
   });
 }

@@ -10,9 +10,7 @@
  * supersedes this header's own Milestone-2-era placeholder names
  * (`workerRepresentation`, `finalVerdict`, `ground`) — those were written
  * before the Magistrate's actual prompt schema (QST-DEFERENCE-BLINDING)
- * existed to check them against. `postExecutionOutcome` remains a true
- * Tier-3 field: nothing here yet tells the Appellate reviewer what
- * actually happened after a call executed.
+ * existed to check them against.
  *
  * `humanDecision` is set only when Tier 2 escalated (or was unavailable)
  * and a human was shown the interactive confirm — recording what Tier 1's
@@ -23,11 +21,26 @@
  * capturing codemode fan-out now, as a free byproduct of this schema, so a
  * future Tier 3 Appellate pass has real data to look at if that question's
  * "trusted, localized failure" threat model is ever revisited.
+ *
+ * Milestone 3b adds `PostExecutionOutcomeRecord`: a *separate* ledger line
+ * (never a mutation of the original record — the ledger is append-only by
+ * design, QST-TORT-LEDGER-SCOPE) correlated by `toolCallId`, written from
+ * Pi's `tool_result` event. It deliberately carries only `isError`, not a
+ * real exit code — `BashToolResultEvent`'s own `details` (`BashToolDetails`,
+ * verified against Pi's source) has no structured exit-code field, only
+ * truncation metadata, so inventing one by parsing free-text output would
+ * be fragile per-tool guesswork rather than an honest fact. A future
+ * Appellate reviewer (not built yet) correlates a `kind: undefined`
+ * (implicitly `"tool_call_evaluation"`) record with its matching
+ * `"post_execution_outcome"` record by `toolCallId` to compare pre- and
+ * post-execution reality.
  */
 import type { Disposition, PermissionRule } from "../statute/types.ts";
 import type { MagistrateVerdict, WitnessCheckRecord } from "../magistrate/types.ts";
 
 export interface TortLedgerRecord {
+  /** Absent on every record written before Milestone 3b; always implicitly `"tool_call_evaluation"` when absent. */
+  kind?: "tool_call_evaluation";
   /** `vigil-<8 hex chars>`, matching the COD worked example's shape. */
   id: string;
   /** ISO-8601. */
@@ -57,4 +70,25 @@ export interface TortLedgerRecord {
   magistrateUnavailable?: string;
   /** Set only when a human was actually shown an interactive confirm (Tier-2 escalate, or no Tier 2 available). */
   humanDecision?: "allow" | "deny";
+}
+
+/** What actually happened after a call executed (Milestone 3b, ADR-0002's `postExecutionOutcome`). */
+export interface PostExecutionOutcomeRecord {
+  kind: "post_execution_outcome";
+  /** `vigil-<8 hex chars>`, same shape as `TortLedgerRecord.id`. */
+  id: string;
+  /** ISO-8601. */
+  timestamp: string;
+  sessionId: string;
+  /** Correlates to the `TortLedgerRecord` with the same `toolCallId`. */
+  toolCallId: string;
+  parentToolCallId?: string;
+  tool: string;
+  isError: boolean;
+}
+
+export type AnyLedgerRecord = TortLedgerRecord | PostExecutionOutcomeRecord;
+
+export function isPostExecutionOutcomeRecord(record: AnyLedgerRecord): record is PostExecutionOutcomeRecord {
+  return record.kind === "post_execution_outcome";
 }

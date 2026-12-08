@@ -72,3 +72,27 @@ Architectural issues, workarounds, and design compromises discovered during deve
 - **Workaround**: `MagistrateUnavailable` already degrades gracefully to Tier 1's own `ask` handling, which is strictly safe, just not the specific Option-B mechanism the ADR anticipated as the toggle.
 - **Fix**: If sidecar-call cache-miss costs are ever observed in practice, implement Option B as a real second transport and the config toggle `QST-DIALECTIC-TRANSPORT` names, rather than only falling back to "no Tier 2 at all."
 - **Priority**: Low — revisit only if the specific failure mode Option C's "if wrong" clause describes is actually observed.
+
+---
+
+## TD-0007: `PostExecutionOutcomeRecord` carries `isError`, not a real exit code
+
+- **Discovered**: 2026-12-07, during Milestone 3b (post-execution outcome capture)
+- **Location**: `src/ledger/types.ts` — `PostExecutionOutcomeRecord`; `src/index.ts`'s `tool_result` handler.
+- **Issue**: The COD worked example's `postExecutionOutcome` shows `{ exitCode: 0, isError: false }`. `BashToolResultEvent.details` (`BashToolDetails`, verified against Pi's source) has no structured exit-code field — only `truncation`/`fullOutputPath`/`fullOutputError`. An exit code could in principle be scraped from `content`'s free-text output, but that's tool- and shell-specific guesswork (does Pi always render it the same way? what about `powershell`, or an MCP tool that never had an "exit code" concept at all?), not an honest structured fact.
+- **Impact**: Low — `isError` is still a real, useful signal for the Appellate reviewer (not yet built) to compare against a pre-execution claim; it's a strictly smaller fact than the COD example anticipated, not a wrong one.
+- **Workaround**: None needed; `isError` is what's actually used.
+- **Fix**: If Pi's `BashToolDetails` (or an MCP tool's own `structuredContent`) ever grows a real structured exit-code field, read it then. Don't parse free text for this.
+- **Priority**: Low — revisit only if the Appellate reviewer (Milestone 3b, remainder) turns out to actually need exit-code granularity `isError` can't provide.
+
+---
+
+## TD-0008: Observed flake — a real-`git`-subprocess test occasionally fails only under the full parallel suite run
+
+- **Discovered**: 2026-12-07, during Milestone 3b, while verifying the full suite after adding the `tool_result` hook
+- **Location**: `tests/witnesses/probes.test.ts` ("reports an empty index on a fresh repo...") and `tests/magistrate/engine.test.ts` ("runs a real witness probe when requested...") — both spawn a real `git` subprocess against a real temporary repo.
+- **Issue**: One `npx vitest run` of the full suite failed these two tests (git probe calls returning `ok: false` / an empty result where a real git repo should have produced data); both files pass cleanly in isolation, and a second full-suite run immediately after was 130/130 green. Likely cause: Vitest's default parallel pool running many real-subprocess-spawning test files concurrently under transient resource contention (not yet root-caused — this is a first observation, not a diagnosis).
+- **Impact**: Low — reproduced once in this session, not reliably; a real flake is still worse than a deterministic test, but nothing so far suggests a correctness bug in the probes themselves. Worth tracking even at low observed frequency, since these specific probes are what a future Magistrate/Appellate pass trusts for ground truth.
+- **Workaround**: Re-running the full suite is enough to confirm green; this was not blocking.
+- **Fix**: If this recurs, consider running the git-subprocess-backed test files in Vitest's `forks` pool (process isolation) rather than default threads, or add a retry specifically for these two tests rather than the whole suite.
+- **Priority**: Low — revisit only if it recurs; logged now so a second occurrence isn't mistaken for a brand-new issue.

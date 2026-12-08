@@ -11,13 +11,13 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { ledgerFilePath } from "./paths.ts";
-import type { TortLedgerRecord } from "./types.ts";
+import type { AnyLedgerRecord } from "./types.ts";
 
 export function newLedgerRecordId(): string {
   return `vigil-${crypto.randomBytes(4).toString("hex")}`;
 }
 
-export function appendLedgerRecord(record: TortLedgerRecord, cwd: string): void {
+export function appendLedgerRecord(record: AnyLedgerRecord, cwd: string): void {
   const filePath = ledgerFilePath(cwd, record.sessionId);
   fs.mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   fs.appendFileSync(filePath, `${JSON.stringify(record)}\n`, { encoding: "utf-8", mode: 0o600 });

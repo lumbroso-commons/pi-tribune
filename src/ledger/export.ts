@@ -19,7 +19,8 @@
  *   still slip through — this is pattern-matching, not secret detection.
  */
 import * as fs from "node:fs";
-import type { TortLedgerRecord } from "./types.ts";
+import type { AnyLedgerRecord, PostExecutionOutcomeRecord, TortLedgerRecord } from "./types.ts";
+import { isPostExecutionOutcomeRecord } from "./types.ts";
 
 const SECRET_PATTERNS: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{10,}\b/g,
@@ -61,17 +62,26 @@ function sanitizeInput(tool: string, input: unknown): SanitizedInput {
 }
 
 export type SanitizedTortLedgerRecord = Omit<TortLedgerRecord, "input"> & { input: SanitizedInput };
+export type SanitizedLedgerRecord = SanitizedTortLedgerRecord | PostExecutionOutcomeRecord;
 
 export function sanitizeRecordForExport(record: TortLedgerRecord): SanitizedTortLedgerRecord {
   const { input, ...rest } = record;
   return { ...rest, input: sanitizeInput(record.tool, input) };
 }
 
-export function exportLedgerFile(filePath: string): SanitizedTortLedgerRecord[] {
+/**
+ * A `PostExecutionOutcomeRecord` carries nothing a `write`/`edit`'s denied
+ * content or a secret-shaped string could ever hide in — just an id,
+ * timestamps, and `isError` — so it passes through unchanged rather than
+ * through `sanitizeInput`, which assumes an `input`/`tool` shape this
+ * record kind doesn't have.
+ */
+export function exportLedgerFile(filePath: string): SanitizedLedgerRecord[] {
   const raw = fs.readFileSync(filePath, "utf-8");
   return raw
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line.length > 0)
-    .map((line) => sanitizeRecordForExport(JSON.parse(line) as TortLedgerRecord));
+    .map((line) => JSON.parse(line) as AnyLedgerRecord)
+    .map((record) => (isPostExecutionOutcomeRecord(record) ? record : sanitizeRecordForExport(record)));
 }

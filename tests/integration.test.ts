@@ -10,7 +10,7 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ToolCallEvent, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ToolCallEvent, ToolCallEventResult, ToolResultEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pivigil from "../src/index.ts";
 import { ledgerFilePath } from "../src/ledger/paths.ts";
@@ -18,14 +18,17 @@ import type { TortLedgerRecord } from "../src/ledger/types.ts";
 import { fakeAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./magistrate/fixtures.ts";
 
 type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void>;
+type ToolResultHandler = (event: ToolResultEvent, ctx: ExtensionContext) => Promise<ToolResultEventResult | void>;
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 
-function installExtension(): { toolCall: ToolCallHandler; vigilExport: CommandHandler } {
+function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; vigilExport: CommandHandler } {
   let toolCall: ToolCallHandler | undefined;
+  let toolResult: ToolResultHandler | undefined;
   let vigilExport: CommandHandler | undefined;
   const fakePi = {
-    on: (event: string, handler: ToolCallHandler) => {
-      if (event === "tool_call") toolCall = handler;
+    on: (event: string, handler: ToolCallHandler | ToolResultHandler) => {
+      if (event === "tool_call") toolCall = handler as ToolCallHandler;
+      if (event === "tool_result") toolResult = handler as ToolResultHandler;
       return () => {};
     },
     registerCommand: (name: string, options: { handler: CommandHandler }) => {
@@ -34,8 +37,8 @@ function installExtension(): { toolCall: ToolCallHandler; vigilExport: CommandHa
   } as unknown as ExtensionAPI;
 
   pivigil(fakePi);
-  if (!toolCall || !vigilExport) throw new Error("extension did not register the expected hooks");
-  return { toolCall, vigilExport };
+  if (!toolCall || !toolResult || !vigilExport) throw new Error("extension did not register the expected hooks");
+  return { toolCall, toolResult, vigilExport };
 }
 
 /** A test double, not a real `ExtensionContext` — only the fields pi-vigil's own code actually reads. */
@@ -218,5 +221,39 @@ describe("src/index.ts integration", () => {
     const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-7"), "utf-8").trim()) as TortLedgerRecord;
     expect(record.magistrateVerdict).toBe("escalate");
     expect(record.humanDecision).toBe("deny");
+  });
+
+  it("a real tool_result appends a correlated post_execution_outcome line alongside the tool_call record", async () => {
+    const { toolCall, toolResult } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-8");
+
+    await toolCall({ type: "tool_call", toolCallId: "t8", toolName: "bash", input: { command: "echo hi" } }, ctx);
+    await toolResult({ type: "tool_result", toolCallId: "t8", toolName: "bash", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], isError: false, details: undefined }, ctx);
+
+    const lines = fs
+      .readFileSync(ledgerFilePath(repo, "session-8"), "utf-8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(lines).toHaveLength(2);
+    expect(lines[0].kind).toBeUndefined();
+    expect(lines[0].toolCallId).toBe("t8");
+    expect(lines[1]).toMatchObject({ kind: "post_execution_outcome", toolCallId: "t8", isError: false });
+  });
+
+  it("a failing tool_result is still recorded, with a ledger-write failure never surfacing as a modified tool result", async () => {
+    const { toolResult } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-9");
+
+    const result = await toolResult({ type: "tool_result", toolCallId: "t9", toolName: "bash", input: {}, content: [], isError: true, details: undefined }, ctx);
+
+    expect(result).toBeUndefined();
+    const lines = fs.readFileSync(ledgerFilePath(repo, "session-9"), "utf-8").trim().split("\n");
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0] as string)).toMatchObject({ kind: "post_execution_outcome", isError: true });
   });
 });
