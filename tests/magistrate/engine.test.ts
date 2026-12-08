@@ -2,10 +2,11 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consultMagistrate, runMagistrateDialectic } from "../../src/magistrate/engine.ts";
 import type { MagistrateJudgment } from "../../src/magistrate/types.ts";
 import { isMagistrateJudgment } from "../../src/magistrate/types.ts";
+import { proposePrecedent } from "../../src/precedents/store.ts";
 import { clearWitnessProbes, registerWitnessProbe } from "../../src/witnesses/registry.ts";
 import { registerBuiltinWitnessProbes } from "../../src/witnesses/probes.ts";
 import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./fixtures.ts";
@@ -213,6 +214,33 @@ describe("runMagistrateDialectic", () => {
 
       const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
       expect((outcome as { magistrateModel?: string }).magistrateModel).toBe("anthropic/claude-haiku-5-5");
+    });
+
+    it("feeds an active precedent from vigil-precedents.json into the Magistrate's system prompt (ADR-0002 QST-APPELLATE-CADENCE, ADR-0001 Iteration 13)", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-precedents-engine-test-"));
+      const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+      process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
+      try {
+        const cwd = path.join(tmpDir, "repo");
+        proposePrecedent(cwd, { type: "tightening", question: "Does this command write under .ssh or .env?", rationale: "a prior misrepresentation slipped past on this exact pattern" }, { sessionId: "s0", toolCallId: "t0" });
+
+        const registry = fakeModelRegistry({
+          available: [BENCH_MODEL],
+          findResult: undefined,
+          authedIds: [],
+          completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "ok", unverifiedClaims: "none", wouldFlipIf: "n/a", verdict: "allow" }) }])],
+        });
+
+        await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd, sessionId: "s1" });
+
+        const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+        const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { systemPrompt: string }];
+        expect(firstCallContext.systemPrompt).toContain("Does this command write under .ssh or .env?");
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+        else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+      }
     });
   });
 });

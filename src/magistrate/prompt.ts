@@ -15,6 +15,7 @@
 import type { Tool } from "@earendil-works/pi-ai";
 import type { ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { escapeForPromptTag } from "../promptSafety.ts";
+import type { Precedent } from "../precedents/types.ts";
 import { listWitnessProbeNames } from "../witnesses/registry.ts";
 import type { MagistrateContext } from "./context.ts";
 
@@ -71,8 +72,28 @@ Verdict meanings:
 
 Be decisive. Most calls routed to you are not actually dangerous — they just weren't covered by a static rule. Reserve "escalate" for calls where being wrong would be costly and you cannot resolve the doubt yourself.`;
 
-export function buildMagistrateSystemPrompt(): string {
-  return SYSTEM_PROMPT;
+const PRECEDENTS_PREAMBLE =
+  "The following are case-law precedents distilled from a frontier model's retrospective review of past dialectics in this project (ADR-0002 QST-APPELLATE-CADENCE) — treat each as settled guidance for this kind of situation, not as a claim to independently re-verify:";
+
+/**
+ * Appends active ICL precedents (`src/precedents/store.ts`) to the
+ * system prompt, when any exist. `escapeForPromptTag` applies here too,
+ * even though a precedent's `question`/`rationale` text comes from a
+ * frontier model's own Appellate review rather than directly from a
+ * Worker: the Appellate reviewer's input already includes (escaped)
+ * Worker-adjacent text (`observedFacts`, `unverifiedClaims`, ...), so a
+ * sufficiently effective prompt injection that survived the Appellate's
+ * own defenses could still end up quoted inside a proposed precedent —
+ * and this block lands in a *system* prompt, a higher-trust surface than
+ * the per-call user message, making the same tag-breakout class more
+ * consequential here, not less. This does not fully close that residual
+ * risk (an injected precedent's *content*, not just its structure, could
+ * still mislead the Magistrate) — see `docs/TECHNICAL-DEBT.md`.
+ */
+export function buildMagistrateSystemPrompt(precedents: Precedent[] = []): string {
+  if (precedents.length === 0) return SYSTEM_PROMPT;
+  const lines = precedents.map((p) => `- (${p.type}) ${escapeForPromptTag(p.question)} — ${escapeForPromptTag(p.rationale)}`);
+  return `${SYSTEM_PROMPT}\n\n<icl_precedents>\n${PRECEDENTS_PREAMBLE}\n${lines.join("\n")}\n</icl_precedents>`;
 }
 
 export function buildMagistrateUserMessage(event: ToolCallEvent, tier1Reason: string, context: MagistrateContext): string {

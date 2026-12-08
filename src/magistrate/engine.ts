@@ -8,6 +8,7 @@
  */
 import type { ExtensionContext, ModelRegistry, ToolCallEvent, UsageRecord } from "@earendil-works/pi-coding-agent";
 import type { Api, AssistantMessage, Message, Model, ToolResultMessage } from "@earendil-works/pi-ai";
+import { activePrecedents } from "../precedents/store.ts";
 import { runWitnessProbe } from "../witnesses/registry.ts";
 import { buildMagistrateContext } from "./context.ts";
 import type { MagistrateContext } from "./context.ts";
@@ -79,6 +80,12 @@ export async function runMagistrateDialectic(
     return unavailable("no eligible, authenticated model available for the Magistrate bench");
   }
   const benchRef = `${bench.model.provider}/${bench.model.id}`;
+  // Loaded once per dialectic, not per round: a human only ever ratifies or
+  // an Appellate run only ever proposes precedents outside the hot
+  // tool_call path, so this is effectively static for the dialectic's own
+  // lifetime, and re-reading it mid-loop would risk destabilizing the
+  // very cache key the comment below is trying to keep stable.
+  const systemPrompt = buildMagistrateSystemPrompt(activePrecedents(options.cwd));
 
   const tools = witnessProbeTools();
   // Stable across every round of this dialectic's own probe loop AND across
@@ -103,11 +110,7 @@ export async function runMagistrateDialectic(
   for (let round = 0; round <= MAX_PROBE_ROUNDS; round++) {
     let response: AssistantMessage;
     try {
-      response = await options.modelRegistry.complete(
-        bench.model,
-        { systemPrompt: buildMagistrateSystemPrompt(), messages, tools },
-        { cacheRetention: "short", sessionId: cacheSessionId },
-      );
+      response = await options.modelRegistry.complete(bench.model, { systemPrompt, messages, tools }, { cacheRetention: "short", sessionId: cacheSessionId });
     } catch (err) {
       return unavailable(`Magistrate completion failed: ${err instanceof Error ? err.message : String(err)}`, benchRef);
     }

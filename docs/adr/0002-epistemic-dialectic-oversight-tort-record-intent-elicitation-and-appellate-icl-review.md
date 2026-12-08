@@ -173,6 +173,25 @@ I think, for now, we should design we specific threat model in mind: We are work
 
 ---
 
+### QST-UNRATIFIED-TIGHTENING-CAP: What exactly does "ratified" mean for a tightening precedent that auto-applied without a human ever looking?
+- Status: answered — ruled by Witness 5 while closing `docs/TECHNICAL-DEBT.md` TD-0010 (2026-12-07, ADR-0001 Iteration 13)
+- Why asking: `QST-APPELLATE-CADENCE`'s accepted Recommendation names only the *contingency* for this: "cap active unratified tightenings at K=5 rules and flip excess proposals to [human-ratified] A." A tightening auto-applies with nobody having looked at it yet — so "unratified" can't mean "not yet decided" the way it does for a loosening (which always starts unratified and ends either approved or rejected). Implementing the cap required picking an actual meaning before `src/precedents/store.ts` could exist at all; this was a genuine blocking ambiguity, not a style choice.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — count-until-reviewed**: A tightening counts against the K=5 cap for as long as it is both `active` (auto-applied) AND has never been explicitly looked at by a human. A human can clear a slot two ways: approving an *already-active* tightening while reviewing the backlog (sets `ratified: true`, frees the slot, the precedent stays active), or — the only other path that changes anything — nothing else frees it; rejection isn't possible for an already-active tightening in this design, since "reject" is only offered to *pending* proposals.
+- **B — count-until-expired**: Cap counts the raw *number* of tightenings ever auto-applied in a rolling window (e.g. the 5 most recent), evicting (deactivating) the oldest once a 6th arrives, with no human review needed to free a slot at all — fully automatic, closer to Option C's "fully-automatic-icl-compaction" from `QST-APPELLATE-CADENCE` than to B's asymmetric-autonomy intent.
+- **C — no cap, log only**: Skip enforcing a cap in code entirely; auto-apply every tightening unconditionally and simply make the active list visible (already true via `/vigil-review`'s notify line and the precedents file itself) for a human to notice and intervene manually if it ever seems to be growing unboundedly.
+
+**Recommendation**: (by Witness 5, Claude Sonnet 5, 2026-12-07)
+
+**A — count-until-reviewed.** *Rationale*: This is the only option that actually implements what `QST-APPELLATE-CADENCE`'s own Recommendation text says — "flip excess proposals to [human-ratified] A" presupposes that a ratification event is what relieves the cap, not the mere passage of time or precedent count (**B**), and that something enforces a limit at all rather than relying on a human to notice unprompted (**C**). It also preserves the asymmetry's entire point: a tightening never waits on a human to take effect, but the *system* still can't let unreviewed influence grow forever, instead degrading gracefully to the same ratification flow a loosening already uses once the cap is hit. *Confidence*: 0.8 — the reading is a direct, literal match to the ADR's own words, but no one has yet watched K=5 real unratified tightenings accumulate in practice to confirm five is actually where this bites, or that batch `/vigil-review` is a cadence a human will reliably revisit often enough to keep the backlog moving. *If wrong*: if K=5 proves too tight (a legitimately active project could hit it and start queuing every new tightening within one session) or too loose (unreviewed tightenings pile up for sessions at a time without `/vigil-review` ever running), this is a one-line constant change (`UNRATIFIED_TIGHTENING_CAP` in `src/precedents/store.ts`), not a redesign — tune it empirically once a real project's cadence is known, rather than re-opening this question.
+
+**ANS:** (by Witness 5, 2026-12-07)
+Implemented as **A**. Flagging per the project's own doubt-surfacing convention: I did not wait for Jérémie or Graphite to rule on this before implementing, continuing this session's established pattern of making the interpretive call under delegated authority and recording it here for review rather than blocking on it — same posture as `QST-DIALECTIC-TRANSPORT` in Iteration 7. Open to being overridden if either reviewer prefers **B** or **C** once real usage exists to judge by.
+
+---
+
 ## Supporting Materials
 
 ### COD: Common-Law Three-Tier Oversight Pipeline & Tort Docket Record
@@ -248,7 +267,8 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 
 - [x] Incorporate rulings on `QST-DIALECTIC-TRANSPORT`, `QST-TORT-LEDGER-SCOPE`, `QST-APPELLATE-CADENCE`, and `QST-DEFERENCE-BLINDING` into Decision section — Owner: Graphite 4 (completed 2026-12-07)
 - [x] Implement the Tier-2 Dialectic engine (grounds-first schema + covert witnesses) and the `$PI_CODING_AGENT_DIR/vigil/ledgers/` writer — Owner: Witness 5 (implementation, completed 2026-12-07, commit `7d63f7e` — Milestone 3a, Iteration 7; see this iteration's `NOT:` on how `inquire` was actually realized) / Graphite 4 (cross-family review & live Pi testing — pending)
-- [ ] `/vigil-review` + Batch API Appellate adapter (Milestone 3b) — Owner: Witness 5 (implementation) / Graphite 4 (cross-family review & live Pi testing)
+- [x] `/vigil-review` core + precedent persistence/ratification (Milestone 3b) — Owner: Witness 5 (implementation, completed 2026-12-07, Iterations 9 & 13) / Graphite 4 (cross-family review & live Pi testing, completed 2026-12-07 on the Appellate core — Iteration 12; the precedent-persistence slice itself still pending review)
+- [ ] Batch API Appellate adapter (`docs/TECHNICAL-DEBT.md` TD-0009) — Owner: Witness 5 (implementation) / Graphite 4 (cross-family review & live Pi testing)
 
 ---
 
@@ -336,6 +356,13 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
   - *Invert the heuristic: auto-select the highest-`cost.input` cross-family candidate*, treating price as a crude "frontier-ness" proxy. Rejected because cost is still only a proxy for capability, not capability itself, and a pricing anomaly (a niche, expensive-but-unsuitable model) could get silently selected for a safety-relevant retrospective audit — the same silent-wrong-pick risk as the cheapest-first option, just inverted rather than removed.
   - *Maintain a hardcoded allowlist of known frontier-tier id segments* (e.g. "opus", "gpt-5", a provider's flagship-naming convention), mirroring the Magistrate's `PREFERRED_ID_SEGMENTS` but inverted toward large models instead of small ones. Rejected because "flagship" naming conventions across providers are far less stable than the small-model segment list already in use (haiku/flash/mini/nano/lite have held as a convention across several model generations); a frontier-tier list would need constant upkeep and could easily miss a new provider's naming scheme entirely, failing exactly when it matters (a brand-new frontier model not yet on the list).
   - *No fallback; require explicit configuration* (the chosen option). Preferred specifically because the stakes are asymmetric with the Magistrate's own `unavailable` fallback: a Magistrate that can't run degrades to Tier 1's pre-existing, already-safe `ask` handling — a visible but harmless gap. An Appellate reviewer that silently picked the *wrong* model, by contrast, could still produce a confidently-worded `vigil-review-<session-id>.json` that reads as authoritative to a human who trusts it — a quietly-wrong finding is worse than an honestly-absent one. `unavailable: true` here is a loud, legible failure state, not a silent downgrade.
+
+### Iteration 10 (2026-12-07)
+- Trigger: Graphite 4's go-ahead (relayed via `docs/inbox/archive/2026-12-08-0135-...md`) to start Milestone 3b's remainder once the live-review catches were folded; this closes `docs/TECHNICAL-DEBT.md` TD-0010.
+- Contributors: Witness 5 (Claude Sonnet 5).
+- Changes: `src/precedents/` (`types.ts`, `paths.ts`, `store.ts`) persists `vigil-precedents.json` per project (`vigilDir()/precedents/<cwd-slug>.json`, `0o600`, under the same self-protected tree as the Tort Ledger — `src/statute/self-protection.ts` already covers all of `vigilDir()`, so no self-protection changes were needed). `/vigil-review` now calls `proposePrecedent()` for every finding carrying a `precedentProposal`, then loops every still-pending one through `ctx.ui.confirm()` for a human `[Approve]`/`[Reject]` when `ctx.hasUI`. `runMagistrateDialectic` loads `activePrecedents(cwd)` once per dialectic (not per round, to avoid destabilizing the Catch-6 prompt-cache key) and `buildMagistrateSystemPrompt()` appends them as an escaped `<icl_precedents>` block. 17 new tests (196/196 total).
+- NOT: `QST-UNRATIFIED-TIGHTENING-CAP` (new, this iteration) records the K=5-cap interpretive call this slice required — see that question's own Recommendation/ANS for the full enumerated alternatives; not repeated here.
+- Outcome: Remains `Accepted`. TD-0010 resolved; TD-0011 opened for the residual risk this slice's own header comments flag (a maliciously-worded precedent's *content*, not just its structure, could still mislead the Magistrate — tag-breakout is defended, convincing fabrication is not). The Batch API adapter (TD-0009) is the only item left on this ADR's Action Items.
 
   Named here for Graphite 4's and Jérémie's review, same as Iteration 7's `inquire`-mechanism note — this reading is defensible but it is a real reading of underspecified language, not something the ADR's own text settles on its own.
 - Outcome: Remains `Accepted`. Milestone 3b's core review logic is in place; `docs/TECHNICAL-DEBT.md` TD-0009 (Batch API adapter) and TD-0010 (precedent persistence/ratification, feeding a precedent back into the Magistrate's prompt) are the remaining items.

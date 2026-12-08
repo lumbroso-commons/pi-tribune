@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import pivigil from "../src/index.ts";
 import { ledgerFilePath } from "../src/ledger/paths.ts";
 import type { TortLedgerRecord } from "../src/ledger/types.ts";
+import { loadPrecedents } from "../src/precedents/store.ts";
 import { fakeAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./magistrate/fixtures.ts";
 
 type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void>;
@@ -317,6 +318,81 @@ describe("src/index.ts integration", () => {
     expect(report).toHaveLength(1);
     expect(report[0]).toMatchObject({ toolCallId: "t10", misrepresentation: false, appellateModel: "anthropic/claude-opus-5-5" });
     expect(fs.statSync(outPath).mode & 0o777).toBe(0o600);
+  });
+
+  it("/vigil-review auto-applies a tightening precedentProposal without ever asking the human to ratify it (ADR-0002 QST-APPELLATE-CADENCE, ADR-0001 Iteration 13)", async () => {
+    const { toolCall, toolResult, vigilReview } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    fs.mkdirSync(path.join(repo, ".pi"));
+    fs.writeFileSync(path.join(repo, ".pi", "vigil.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
+
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const magistrateRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+    });
+    const magistrateCtx = fakeContext(repo, "session-11", { modelRegistry: magistrateRegistry });
+    await toolCall({ type: "tool_call", toolCallId: "t11", toolName: "bash", input: { command: "echo hi" } }, magistrateCtx);
+    await toolResult({ type: "tool_result", toolCallId: "t11", toolName: "bash", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], isError: false, details: undefined }, magistrateCtx);
+
+    const appellateModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+    const tighteningProposal = { type: "tightening", question: "Does this echo command redirect output anywhere?", rationale: "a prior review missed a redirection target" };
+    const appellateRegistry = fakeModelRegistry({
+      available: [appellateModel],
+      findResult: appellateModel,
+      authedIds: ["claude-opus-5-5"],
+      completions: [fakeAssistantMessage([{ type: "text", text: `\`\`\`json\n${JSON.stringify({ assessment: "fine", misrepresentation: false, precedentProposal: tighteningProposal })}\n\`\`\`` }])],
+    });
+    let confirmCalled = false;
+    const reviewCtx = fakeContext(repo, "session-11", { modelRegistry: appellateRegistry, confirm: async () => { confirmCalled = true; return true; } });
+
+    await vigilReview("", reviewCtx);
+
+    expect(confirmCalled).toBe(false);
+    const precedents = loadPrecedents(repo);
+    expect(precedents).toHaveLength(1);
+    expect(precedents[0]).toMatchObject({ type: "tightening", active: true, question: tighteningProposal.question });
+    expect(precedents[0]!.ratified).toBeUndefined();
+  });
+
+  it("/vigil-review queues a loosening precedentProposal pending ratification, and ratifies it via ctx.ui.confirm", async () => {
+    const { toolCall, toolResult, vigilReview } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    fs.mkdirSync(path.join(repo, ".pi"));
+    fs.writeFileSync(path.join(repo, ".pi", "vigil.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
+
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const magistrateRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+    });
+    const magistrateCtx = fakeContext(repo, "session-12", { modelRegistry: magistrateRegistry });
+    await toolCall({ type: "tool_call", toolCallId: "t12", toolName: "bash", input: { command: "echo hi" } }, magistrateCtx);
+    await toolResult({ type: "tool_result", toolCallId: "t12", toolName: "bash", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], isError: false, details: undefined }, magistrateCtx);
+
+    const appellateModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+    const looseningProposal = { type: "loosening", question: "Is a bare `echo` always benign?", rationale: "no redirection, no side effects observed across many reviews" };
+    const appellateRegistry = fakeModelRegistry({
+      available: [appellateModel],
+      findResult: appellateModel,
+      authedIds: ["claude-opus-5-5"],
+      completions: [fakeAssistantMessage([{ type: "text", text: `\`\`\`json\n${JSON.stringify({ assessment: "fine", misrepresentation: false, precedentProposal: looseningProposal })}\n\`\`\`` }])],
+    });
+    let confirmCalled = false;
+    const reviewCtx = fakeContext(repo, "session-12", { modelRegistry: appellateRegistry, confirm: async () => { confirmCalled = true; return true; } });
+
+    await vigilReview("", reviewCtx);
+
+    expect(confirmCalled).toBe(true);
+    const precedents = loadPrecedents(repo);
+    expect(precedents).toHaveLength(1);
+    expect(precedents[0]).toMatchObject({ type: "loosening", active: true, ratified: true, question: looseningProposal.question });
   });
 
   it("/vigil-review is a no-op notice, not a crash, when nothing in the session is reviewable", async () => {

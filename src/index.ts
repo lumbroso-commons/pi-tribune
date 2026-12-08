@@ -30,6 +30,7 @@ import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
 import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
+import { pendingPrecedents, proposePrecedent, ratifyPrecedent } from "./precedents/store.ts";
 import { evaluatePermission } from "./statute/engine.ts";
 import { loadStatuteConfig } from "./statute/rules.ts";
 import { registerBuiltinWitnessProbes } from "./witnesses/probes.ts";
@@ -81,8 +82,45 @@ export default function (pi: ExtensionAPI) {
       fs.writeFileSync(outPath, JSON.stringify(outcomes, null, 2), { mode: 0o600 });
       const flagged = outcomes.filter((o) => isAppellateFinding(o) && o.misrepresentation).length;
       const unavailableCount = outcomes.filter((o) => !isAppellateFinding(o)).length;
+
+      // Persist every proposed precedent (ADR-0002 QST-APPELLATE-CADENCE),
+      // then offer any still-pending ones (new from this run, or left over
+      // from a past one) for ratification. Never let a precedents-file
+      // hiccup turn an otherwise-successful review into a failed command —
+      // the review's own report is already written above regardless.
+      let autoApplied = 0;
+      let queued = 0;
+      try {
+        for (const outcome of outcomes) {
+          if (!isAppellateFinding(outcome) || !outcome.precedentProposal) continue;
+          const entry = proposePrecedent(ctx.cwd, outcome.precedentProposal, { sessionId, toolCallId: outcome.toolCallId });
+          if (entry.active) autoApplied++;
+          else queued++;
+        }
+      } catch (err) {
+        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] Could not persist proposed precedents: ${err instanceof Error ? err.message : String(err)}`, "warning");
+      }
+
+      let ratified = 0;
       if (ctx.hasUI) {
-        ctx.ui.notify(`[pi-vigil] Reviewed ${pairs.length} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}`, flagged > 0 ? "warning" : "info");
+        try {
+          for (const precedent of pendingPrecedents(ctx.cwd)) {
+            const approve = await ctx.ui.confirm(
+              "pi-vigil precedent ratification",
+              `(${precedent.type}) ${precedent.question}\n\n${precedent.rationale}\n\nApprove this as active guidance for the Magistrate?`,
+            );
+            ratifyPrecedent(ctx.cwd, precedent.id, approve ? "approve" : "reject");
+            ratified++;
+          }
+        } catch (err) {
+          ctx.ui.notify(`[pi-vigil] Precedent ratification stopped early: ${err instanceof Error ? err.message : String(err)}`, "warning");
+        }
+      }
+
+      if (ctx.hasUI) {
+        const stillPending = pendingPrecedents(ctx.cwd).length;
+        const precedentNote = autoApplied + queued + ratified > 0 ? ` ${autoApplied} precedent(s) auto-applied, ${ratified} ratified this run, ${stillPending} still pending.` : "";
+        ctx.ui.notify(`[pi-vigil] Reviewed ${pairs.length} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}.${precedentNote}`, flagged > 0 ? "warning" : "info");
       }
     },
   });
