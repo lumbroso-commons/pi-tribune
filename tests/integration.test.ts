@@ -11,7 +11,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ToolCallEvent, ToolCallEventResult, ToolResultEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pitribune from "../src/index.ts";
 import { ledgerFilePath } from "../src/ledger/paths.ts";
 import type { CaseLedgerRecord } from "../src/ledger/types.ts";
@@ -208,6 +208,29 @@ describe("src/index.ts integration", () => {
     notified = undefined;
     await tribune("status", ctx);
     expect(notified).toContain("Statute mode:");
+  });
+
+  it("regression: /tribune status still reports something in headless/print mode, where ctx.ui.notify is a confirmed no-op (live-dogfooding finding, 2026-12-08)", async () => {
+    // Found running a real `pi -p "/tribune status"` session: Pi's own
+    // core/extensions/runner.js sets ctx.ui.notify to a bare `() => {}`
+    // whenever hasUI is false (print/json mode) -- so gating status's only
+    // output behind `if (ctx.hasUI)`, same as every other command here,
+    // made it silently produce nothing at all in the one context (a
+    // scripted/CI/headless caller) where someone might actually want to
+    // read it programmatically. /tribune export|review|ratify still have
+    // a real file on disk to inspect instead; status has no other output
+    // channel, so it falls back to console.log when there's no UI.
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-headless-status", { hasUI: false });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await tribune("status", ctx);
+
+    expect(logSpy).toHaveBeenCalled();
+    expect(logSpy.mock.calls[0]?.[0]).toContain("Statute mode:");
+    logSpy.mockRestore();
   });
 
   it("a Tier-1 'ask' call the Magistrate allows executes without ever prompting a human", async () => {

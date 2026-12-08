@@ -84,7 +84,15 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
     `Case Ledger (this session): ${ledgerCount} record(s).`,
     `Precedents: ${activeCount} active, ${unreviewedCount} unreviewed.`,
   ];
+  // ctx.ui.notify is a confirmed no-op outside TUI/RPC mode (Pi's own
+  // core/extensions/runner.js: `notify: () => {}` when hasUI is false) —
+  // found live, dogfooding `/tribune status` in `-p`/print mode, which
+  // produced no output at all. /tribune export|review|ratify still have a
+  // real side effect (a written file) a headless caller can inspect
+  // instead; status has no other output channel, so it falls back to
+  // stdout directly when there's no UI to notify.
   if (ctx.hasUI) ctx.ui.notify(lines.join(" "), "info");
+  else console.log(lines.join("\n"));
 }
 
 /** `/tribune export [session-id]`: a sanitized copy of a session's Case Ledger. */
