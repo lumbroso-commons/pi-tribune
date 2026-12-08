@@ -11,12 +11,13 @@
     "cyan": "graphite",
     "blue": "witness"
   },
-  "_hive_identifier": "pi-vigil",
-  "_hive_display_name": "Pi Vigil",
-  "_hive_repository": "https://github.com/jlumbroso/pi-vigil",
+  "_hive_identifier": "pi-tribune",
+  "_hive_display_name": "Pi Tribune",
+  "_hive_repository": "https://github.com/jlumbroso/pi-tribune",
   "_federation": {
     "connected": [
       "~/Programming/consulate",
+      "~/Programming/pi-gear",
       "~/Programming/adrs4ai/initial-meta-repository/subprojects/pneumatic"
     ]
   },
@@ -89,7 +90,7 @@
       "uuid": "01a2485c-f442-7608-83a0-6d7d2f6d2374",
       "project_dir": "~/Programming/consulate",
       "uuid_note": "Cross-registered pointer (pneumatic ADR-0012) to Graphite 4's resident session in ~/Programming/consulate.",
-      "role": "Graphite 4 — founding Gemini 4 Carbon seat. Surveys existing Pi guardrail packages and architects pi-vigil's deterministic .claude/settings.json + optional Haiku-5.5 vigil overseer extension.",
+      "role": "Graphite 4 — founding Gemini 4 Carbon seat. Surveys existing Pi guardrail packages and architects pi-tribune's deterministic .claude/settings.json + three-tier Statute -> Magistrate -> Appellate epistemic oversight extension.",
       "display_name": "Graphite 4",
       "color": "cyan",
       "model": "openrouter/google/gemini-4-carbon",
@@ -126,7 +127,7 @@
     },
     "witness": {
       "uuid": "c0118c44-26f8-431b-a187-bec0dcbf00d9",
-      "role": "Witness 5 — resident Claude Sonnet 5 implementer seat. Builds pi-vigil's Tier-1 statute engine, the extensible witness-probe registry, the tamper-guarded tort ledger, and the Tier-2 Magistrate / Tier-3 Appellate dialectic specified in ADR-0001 and ADR-0002.",
+      "role": "Witness 5 — resident Claude Sonnet 5 implementer seat. Builds pi-tribune's Tier-1 statute engine, the extensible witness-probe registry, the tamper-guarded case ledger, and the Tier-2 Magistrate / Tier-3 Appellate dialectic specified in ADR-0001 and ADR-0002.",
       "display_name": "Witness 5",
       "color": "blue",
       "color_note": "Chosen for ADR-0001's Witness Probe Registry (QST-WITNESS-PROBES) and for the steward role itself: testing is witnessing — checking claims against the world rather than trusting rhetoric (FSS-26 §2's 'direction of fit').",
@@ -144,7 +145,7 @@
         "docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md",
         "docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md"
       ],
-      "founding_brief": "/Users/jlumbroso/Programming/pi-vigil/docs/inbox/2026-12-07-1840-graphite-to-recruit-founding-resident-implementer-for-pi-vigil.md",
+      "founding_brief": "docs/inbox/archive/2026-12-07-1840-graphite-to-recruit-founding-resident-implementer-for-pi-vigil.md",
       "founded_by": "graphite",
       "founded": "2026-12-07"
     }

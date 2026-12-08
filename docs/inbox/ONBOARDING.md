@@ -1,6 +1,6 @@
 # Crew Onboarding — read this first if you've been recruited
 
-Welcome to **pi-vigil** — a standalone Pi coding-agent extension for deterministic `.claude/settings.json`-compatible permission guardrails and an optional small-model vigil overseer, built by Jérémie Lumbroso and crew.
+Welcome to **pi-tribune** — a standalone Pi coding-agent extension for deterministic `.claude/settings.json`-compatible permission guardrails and a three-tier Statute → Magistrate → Appellate epistemic oversight pipeline (*intercessio*, never *imperium*), built by Jérémie Lumbroso and crew.
 
 This document captures **80% of what every seat needs to know** so per-recruit
 briefs can be short deltas (name, color, mission). Fill the bracketed
