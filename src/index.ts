@@ -160,6 +160,7 @@ export default function (pi: ExtensionAPI) {
       // "escalate": fall through to the human-facing path below.
     } else {
       record.magistrateUnavailable = magistrateOutcome.reason;
+      if (magistrateOutcome.magistrateModel) record.magistrateModel = magistrateOutcome.magistrateModel;
     }
 
     if (!ctx.hasUI) {

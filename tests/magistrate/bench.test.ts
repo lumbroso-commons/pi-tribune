@@ -141,5 +141,48 @@ describe("selectBenchModel", () => {
       expect(selection?.model.id).toBe("some-niche-vendor/tiny-model");
       expect(selection?.reason).toContain("untrusted-family fallback");
     });
+
+    it("never auto-selects a :batch variant, even though it sorts cheapest (Graphite 4's second live catch, ADR-0001 Iteration 12)", () => {
+      // Bug: an unconfigured auto-select on real OpenRouter picked
+      // "anthropic/claude-haiku-5.5:batch" ($0.05/M) over the synchronous
+      // "anthropic/claude-haiku-5.5" ($0.10/M) purely because it sorted
+      // cheapest -- but ":batch" variants exist for providers' own
+      // asynchronous Batch APIs and fail a normal synchronous complete()
+      // call. Confirmed against this package's own bundled OpenRouter data
+      // that a ":batch" id carries the identical type: "chat" as its
+      // synchronous counterpart, so nothing upstream already excludes it.
+      const batchVariant = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5.5:batch", costInput: 0.05 });
+      const synchronous = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5.5", costInput: 0.1 });
+      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });
+      const registry = fakeModelRegistry({ available: [batchVariant, synchronous], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+      expect(selection?.model.id).toBe("anthropic/claude-haiku-5.5");
+    });
+
+    it("never auto-selects a non-chat-capable id (audio/realtime/tts/transcribe/embedding)", () => {
+      const audioModel = fakeModel({ provider: "openrouter", id: "openai/gpt-audio-mini", costInput: 0.03 });
+      const chatModel = fakeModel({ provider: "openrouter", id: "openai/gpt-5-mini", costInput: 1 });
+      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });
+      const registry = fakeModelRegistry({ available: [audioModel, chatModel], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+      expect(selection?.model.id).toBe("openai/gpt-5-mini");
+    });
+
+    it("still honors an explicitly configured :batch model — the user asked for it by name, so auto-select's exclusion doesn't apply", () => {
+      const configuredBatch = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5.5:batch", costInput: 0.05 });
+      const registry = fakeModelRegistry({ available: [configuredBatch], findResult: configuredBatch, authedIds: ["anthropic/claude-haiku-5.5:batch"] });
+
+      const selection = selectBenchModel(registry, undefined, "openrouter/anthropic/claude-haiku-5.5:batch");
+      expect(selection?.model.id).toBe("anthropic/claude-haiku-5.5:batch");
+    });
+
+    it("returns undefined (never Tier 2 at all) rather than auto-selecting a :batch model when it's the only candidate", () => {
+      const onlyBatch = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5.5:batch", costInput: 0.05 });
+      const registry = fakeModelRegistry({ available: [onlyBatch], findResult: undefined, authedIds: [] });
+
+      expect(selectBenchModel(registry, undefined, undefined)).toBeUndefined();
+    });
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildAppellateUserMessage } from "../../src/appellate/prompt.ts";
 import type { ReviewablePair } from "../../src/appellate/pairing.ts";
 
-function pair(overrides: { observedFacts?: string; wouldFlipIf?: string } = {}): ReviewablePair {
+function pair(overrides: { observedFacts?: string; wouldFlipIf?: string; input?: unknown; tier1Reason?: string } = {}): ReviewablePair {
   return {
     evaluation: {
       id: "vigil-eval",
@@ -10,9 +10,9 @@ function pair(overrides: { observedFacts?: string; wouldFlipIf?: string } = {}):
       sessionId: "s1",
       toolCallId: "t1",
       tool: "bash",
-      input: {},
+      input: overrides.input ?? {},
       tier1Disposition: "ask",
-      tier1Reason: "test",
+      tier1Reason: overrides.tier1Reason ?? "test",
       magistrateVerdict: "allow",
       observedFacts: overrides.observedFacts ?? "the command only echoes a literal string",
       unverifiedClaims: "none",
@@ -43,6 +43,23 @@ describe("buildAppellateUserMessage", () => {
   });
 
   describe("Regression tests", () => {
+    it("includes the real executed input and tier1Reason, so a rubber-stamped allow can't launder past review on isError alone (Graphite 4 catch, ADR-0001 Iteration 12)", () => {
+      // Bug: buildAppellateUserMessage showed only {tool, isError} plus the
+      // Magistrate's OWN summary of what it thought it was judging — never
+      // the real evaluation.input. A Magistrate that rubber-stamps
+      // Bash("rm -rf src/ build/") under a vague observedFacts: "Cleaning
+      // build output" would be reviewed on {tool: "bash", isError: false}
+      // (rm -rf exits 0) plus that self-serving summary, with nothing to
+      // contradict it. Fixed by surfacing evaluation.input/tier1Reason too.
+      const message = buildAppellateUserMessage(
+        pair({ input: { command: "rm -rf src/ build/" }, tier1Reason: "destructive filesystem command", observedFacts: "Cleaning build output" }),
+      );
+
+      expect(message).toContain("<executed_call>");
+      expect(message).toContain("rm -rf src/ build/");
+      expect(message).toContain("destructive filesystem command");
+    });
+
     it("escapes a tag-breakout attempt in the Magistrate's recorded observedFacts so it can't forge a fake <verified_outcome> block", () => {
       // Bug: evaluation.observedFacts/wouldFlipIf/witnessChecks were
       // interpolated raw into <magistrate_claim>, the same tag-breakout

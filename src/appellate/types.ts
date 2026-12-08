@@ -34,12 +34,27 @@ export interface AppellateFinding {
   misrepresentation: boolean;
   precedentProposal?: PrecedentProposal;
   appellateModel: string;
+  /**
+   * Set (never omitted at `false`) when the appellate reviewer shares a
+   * model family with the Magistrate or the Worker it's auditing —
+   * `QST-DEFERENCE-BLINDING`'s invariant is about the *prompt* never
+   * naming either model, not about the family match being invisible to a
+   * human reading the finding afterward. Computed strictly after the
+   * blinded judgment already came back (`familyOf` on the already-
+   * resolved `bench.model` vs. the ledger record's own `magistrateModel`/
+   * `workerModel` strings), so this never leaks model identity into the
+   * prompt itself. Graphite 4's polish suggestion alongside `ADR-0001`'s
+   * `selectAppellateModel` design confirmation (Iteration 12).
+   */
+  sameFamilyWarning: boolean;
 }
 
 export interface AppellateUnavailable {
   unavailable: true;
   toolCallId: string;
   reason: string;
+  /** Same provenance fix as `MagistrateUnavailable.magistrateModel` (ADR-0001 Iteration 12) — set whenever a bench model was actually selected before the review itself failed. */
+  appellateModel?: string;
 }
 
 export type AppellateOutcome = AppellateFinding | AppellateUnavailable;

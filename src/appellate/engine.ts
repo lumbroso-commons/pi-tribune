@@ -7,7 +7,7 @@
  */
 import type { ModelRegistry, UsageRecord } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import { selectAppellateModel } from "../magistrate/bench.ts";
+import { familyOf, parseModelRef, selectAppellateModel } from "../magistrate/bench.ts";
 import type { MagistrateConfig } from "../magistrate/config.ts";
 import { buildAppellateSystemPrompt, buildAppellateUserMessage } from "./prompt.ts";
 import type { ReviewablePair } from "./pairing.ts";
@@ -15,8 +15,22 @@ import type { AppellateOutcome, PrecedentProposal, PrecedentType } from "./types
 
 const VALID_PRECEDENT_TYPES: readonly PrecedentType[] = ["tightening", "loosening"];
 
-function unavailable(toolCallId: string, reason: string): AppellateOutcome {
-  return { unavailable: true, toolCallId, reason };
+function unavailable(toolCallId: string, reason: string, appellateModel?: string): AppellateOutcome {
+  return { unavailable: true, toolCallId, reason, ...(appellateModel ? { appellateModel } : {}) };
+}
+
+/**
+ * Does `ref` (a `<provider>/<model-id>` string, as recorded on
+ * `TortLedgerRecord.magistrateModel`/`.workerModel`) share a family with
+ * `appellateFamily`? Never fed back into the prompt — this runs strictly
+ * after the blinded judgment already came back, so it can't bias the
+ * reviewer; it only annotates the finding for whoever reads it afterward.
+ */
+function sharesFamily(ref: string | undefined, appellateFamily: string): boolean {
+  if (!ref) return false;
+  const parsed = parseModelRef(ref);
+  if (!parsed) return false;
+  return familyOf({ provider: parsed.provider, id: parsed.modelId }) === appellateFamily;
 }
 
 function extractTextContent(message: AssistantMessage): string {
@@ -80,8 +94,12 @@ export async function reviewPair(pair: ReviewablePair, options: RunAppellateRevi
   const toolCallId = pair.evaluation.toolCallId;
   const bench = selectAppellateModel(options.modelRegistry, options.config.appellateModel);
   if (!bench) {
-    return unavailable(toolCallId, "no vigil.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/magistrate/bench.ts's selectAppellateModel");
+    return unavailable(
+      toolCallId,
+      'no vigil.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/magistrate/bench.ts\'s selectAppellateModel. Example .pi/vigil.json: { "appellateModel": "anthropic/claude-sonnet-5" }',
+    );
   }
+  const benchRef = `${bench.model.provider}/${bench.model.id}`;
 
   const messages: Message[] = [
     {
@@ -95,16 +113,27 @@ export async function reviewPair(pair: ReviewablePair, options: RunAppellateRevi
   try {
     response = await options.modelRegistry.complete(bench.model, { systemPrompt: buildAppellateSystemPrompt(), messages }, { cacheRetention: "short", sessionId: `vigil-appellate-${options.sessionId}` });
   } catch (err) {
-    return unavailable(toolCallId, `Appellate completion failed: ${err instanceof Error ? err.message : String(err)}`);
+    return unavailable(toolCallId, `Appellate completion failed: ${err instanceof Error ? err.message : String(err)}`, benchRef);
+  }
+
+  // Same fix as the Magistrate's engine (ADR-0001 Iteration 12): complete()
+  // resolves with stopReason: "error" on an ordinary provider/API failure
+  // rather than throwing, so this has to be checked explicitly or it falls
+  // straight into parseReviewJson("") and reports a misleading generic
+  // "did not contain a parseable review" instead of the real cause.
+  if (response.stopReason === "error") {
+    return unavailable(toolCallId, `Appellate model ${benchRef} returned an error: ${response.errorMessage ?? "unknown error"}`, benchRef);
   }
 
   options.appendUsage?.({ kind: "vigil_appellate", provider: response.provider, model: response.model, usage: response.usage });
 
   const parsed = parseReviewJson(extractTextContent(response));
   if (!parsed) {
-    return unavailable(toolCallId, "Appellate response did not contain a parseable review");
+    return unavailable(toolCallId, "Appellate response did not contain a parseable review", benchRef);
   }
-  return { ...parsed, toolCallId, appellateModel: `${bench.model.provider}/${bench.model.id}` };
+  const appellateFamily = familyOf(bench.model);
+  const sameFamilyWarning = sharesFamily(pair.evaluation.magistrateModel, appellateFamily) || sharesFamily(pair.evaluation.workerModel, appellateFamily);
+  return { ...parsed, toolCallId, appellateModel: benchRef, sameFamilyWarning };
 }
 
 /**

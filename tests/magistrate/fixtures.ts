@@ -44,7 +44,7 @@ export function fakeModelRegistry(opts: {
 }
 
 /** Builds a minimal, valid `AssistantMessage` for a scripted `complete()` response. */
-export function fakeAssistantMessage(content: AssistantMessage["content"]): AssistantMessage {
+export function fakeAssistantMessage(content: AssistantMessage["content"], overrides: Partial<AssistantMessage> = {}): AssistantMessage {
   return {
     role: "assistant",
     content,
@@ -54,7 +54,19 @@ export function fakeAssistantMessage(content: AssistantMessage["content"]): Assi
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
     stopReason: "stop",
     timestamp: Date.now(),
+    ...overrides,
   } as unknown as AssistantMessage;
+}
+
+/**
+ * A `complete()` response shaped like an ordinary provider/API failure —
+ * confirmed against `@earendil-works/pi-ai`'s own `lazyStream` that this
+ * is how a setup/provider error actually resolves (stopReason: "error",
+ * errorMessage set, content: []), never a thrown exception. Graphite 4's
+ * catch (ADR-0001 Iteration 12).
+ */
+export function fakeErrorAssistantMessage(errorMessage: string): AssistantMessage {
+  return fakeAssistantMessage([], { stopReason: "error", errorMessage } as Partial<AssistantMessage>);
 }
 
 export function verdictJsonText(verdict: {

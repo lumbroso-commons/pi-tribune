@@ -20,8 +20,8 @@ import type { MagistrateOutcome, MagistrateVerdict, WitnessCheckRecord } from ".
 const MAX_PROBE_ROUNDS = 2;
 const VALID_VERDICTS: readonly MagistrateVerdict[] = ["allow", "inquire", "escalate"];
 
-function unavailable(reason: string): MagistrateOutcome {
-  return { unavailable: true, reason };
+function unavailable(reason: string, magistrateModel?: string): MagistrateOutcome {
+  return { unavailable: true, reason, ...(magistrateModel ? { magistrateModel } : {}) };
 }
 
 function extractTextContent(message: AssistantMessage): string {
@@ -78,6 +78,7 @@ export async function runMagistrateDialectic(
   if (!bench) {
     return unavailable("no eligible, authenticated model available for the Magistrate bench");
   }
+  const benchRef = `${bench.model.provider}/${bench.model.id}`;
 
   const tools = witnessProbeTools();
   // Stable across every round of this dialectic's own probe loop AND across
@@ -108,7 +109,19 @@ export async function runMagistrateDialectic(
         { cacheRetention: "short", sessionId: cacheSessionId },
       );
     } catch (err) {
-      return unavailable(`Magistrate completion failed: ${err instanceof Error ? err.message : String(err)}`);
+      return unavailable(`Magistrate completion failed: ${err instanceof Error ? err.message : String(err)}`, benchRef);
+    }
+
+    // complete() does not throw on an ordinary provider/API error (a 4xx/5xx,
+    // a rate limit, bad auth, ...) — it resolves with stopReason: "error" and
+    // errorMessage set, content: [] (confirmed against @earendil-works/pi-ai's
+    // own lazyStream: a setup/provider failure resolves the stream's result
+    // rather than rejecting it). Graphite 4's catch (ADR-0001 Iteration 12):
+    // without this check, every one of those failures fell straight into
+    // parseVerdictJson("") and reported the generic, misleading "did not
+    // contain a parseable verdict" below instead of the real cause.
+    if (response.stopReason === "error") {
+      return unavailable(`Magistrate model ${benchRef} returned an error: ${response.errorMessage ?? "unknown error"}`, benchRef);
     }
 
     options.appendUsage?.({ kind: "vigil_magistrate", provider: response.provider, model: response.model, usage: response.usage });
@@ -118,9 +131,12 @@ export async function runMagistrateDialectic(
       const text = extractTextContent(response);
       const parsed = parseVerdictJson(text);
       if (!parsed) {
-        return unavailable(toolCalls.length > 0 ? "Magistrate kept requesting witness probes past the round budget without concluding" : "Magistrate response did not contain a parseable verdict");
+        return unavailable(
+          toolCalls.length > 0 ? "Magistrate kept requesting witness probes past the round budget without concluding" : "Magistrate response did not contain a parseable verdict",
+          benchRef,
+        );
       }
-      return { ...parsed, witnessChecks, magistrateModel: `${bench.model.provider}/${bench.model.id}` };
+      return { ...parsed, witnessChecks, magistrateModel: benchRef };
     }
 
     messages.push(response);
@@ -140,7 +156,7 @@ export async function runMagistrateDialectic(
     }
   }
 
-  return unavailable("Magistrate dialectic loop ended without a verdict (unreachable in practice; round budget guards this)");
+  return unavailable("Magistrate dialectic loop ended without a verdict (unreachable in practice; round budget guards this)", benchRef);
 }
 
 /**

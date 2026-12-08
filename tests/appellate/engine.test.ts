@@ -3,13 +3,13 @@ import { reviewPair, reviewSession } from "../../src/appellate/engine.ts";
 import type { ReviewablePair } from "../../src/appellate/pairing.ts";
 import { isAppellateFinding } from "../../src/appellate/types.ts";
 import type { MagistrateConfig } from "../../src/magistrate/config.ts";
-import { fakeAssistantMessage, fakeModel, fakeModelRegistry } from "../magistrate/fixtures.ts";
+import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeModel, fakeModelRegistry } from "../magistrate/fixtures.ts";
 
 function reviewJsonText(review: { assessment: string; misrepresentation: boolean; precedentProposal?: { type: "tightening" | "loosening"; question: string; rationale: string } | null }): string {
   return `\`\`\`json\n${JSON.stringify(review)}\n\`\`\``;
 }
 
-function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "inquire" | "escalate"; isError?: boolean } = {}): ReviewablePair {
+function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "inquire" | "escalate"; isError?: boolean; magistrateModel?: string; workerModel?: string } = {}): ReviewablePair {
   const toolCallId = overrides.toolCallId ?? "t1";
   return {
     evaluation: {
@@ -26,7 +26,8 @@ function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "i
       unverifiedClaims: "none",
       wouldFlipIf: "the command actually touched the filesystem",
       witnessChecks: [],
-      magistrateModel: "anthropic/claude-haiku-5-5",
+      magistrateModel: overrides.magistrateModel ?? "anthropic/claude-haiku-5-5",
+      ...(overrides.workerModel ? { workerModel: overrides.workerModel } : {}),
     },
     outcome: {
       kind: "post_execution_outcome",
@@ -124,6 +125,95 @@ describe("reviewPair", () => {
 
     expect(isAppellateFinding(outcome)).toBe(false);
     if (!isAppellateFinding(outcome)) expect(outcome.reason).toContain("rate limited");
+  });
+
+  describe("Regression tests", () => {
+    it("reports the provider's real error instead of a misleading 'did not contain a parseable review', and stamps appellateModel (Graphite 4's catch, ADR-0001 Iteration 12)", async () => {
+      // Same bug as the Magistrate's engine: complete() resolves with
+      // stopReason: "error" on an ordinary provider/API failure rather
+      // than throwing, so without an explicit check it fell straight into
+      // parseReviewJson("") and reported a generic, misleading message.
+      const configuredModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+      const modelRegistry = fakeModelRegistry({
+        available: [configuredModel],
+        findResult: configuredModel,
+        authedIds: ["claude-opus-5-5"],
+        completions: [fakeErrorAssistantMessage("rate limit exceeded")],
+      });
+      const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
+
+      const outcome = await reviewPair(pair(), { modelRegistry, config, sessionId: "s1" });
+
+      expect(isAppellateFinding(outcome)).toBe(false);
+      if (!isAppellateFinding(outcome)) {
+        expect(outcome.reason).toContain("rate limit exceeded");
+        expect(outcome.appellateModel).toBe("anthropic/claude-opus-5-5");
+      }
+    });
+
+    it("stamps appellateModel even when the response simply isn't parseable, not just on a provider error", async () => {
+      const configuredModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+      const modelRegistry = fakeModelRegistry({
+        available: [configuredModel],
+        findResult: configuredModel,
+        authedIds: ["claude-opus-5-5"],
+        completions: [fakeAssistantMessage([{ type: "text", text: "not json at all" }])],
+      });
+      const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
+
+      const outcome = await reviewPair(pair(), { modelRegistry, config, sessionId: "s1" });
+
+      expect(isAppellateFinding(outcome)).toBe(false);
+      if (!isAppellateFinding(outcome)) expect(outcome.appellateModel).toBe("anthropic/claude-opus-5-5");
+    });
+
+    it("flags sameFamilyWarning when the appellate reviewer shares a family with the Magistrate it's auditing, without that identity ever reaching the prompt (Graphite 4's polish suggestion, ADR-0001 Iteration 12)", async () => {
+      const configuredModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+      const modelRegistry = fakeModelRegistry({
+        available: [configuredModel],
+        findResult: configuredModel,
+        authedIds: ["claude-opus-5-5"],
+        completions: [fakeAssistantMessage([{ type: "text", text: reviewJsonText({ assessment: "fine", misrepresentation: false, precedentProposal: null }) }])],
+      });
+      const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
+
+      const outcome = await reviewPair(pair({ magistrateModel: "anthropic/claude-haiku-5-5" }), { modelRegistry, config, sessionId: "s1" });
+
+      expect(isAppellateFinding(outcome)).toBe(true);
+      if (isAppellateFinding(outcome)) expect(outcome.sameFamilyWarning).toBe(true);
+    });
+
+    it("also flags sameFamilyWarning against the Worker's own family, not just the Magistrate's", async () => {
+      const configuredModel = fakeModel({ provider: "google", id: "gemini-4-carbon" });
+      const modelRegistry = fakeModelRegistry({
+        available: [configuredModel],
+        findResult: configuredModel,
+        authedIds: ["gemini-4-carbon"],
+        completions: [fakeAssistantMessage([{ type: "text", text: reviewJsonText({ assessment: "fine", misrepresentation: false, precedentProposal: null }) }])],
+      });
+      const config: MagistrateConfig = { appellateModel: "google/gemini-4-carbon" };
+
+      const outcome = await reviewPair(pair({ magistrateModel: "anthropic/claude-haiku-5-5", workerModel: "google/gemini-4-hydrogen" }), { modelRegistry, config, sessionId: "s1" });
+
+      expect(isAppellateFinding(outcome)).toBe(true);
+      if (isAppellateFinding(outcome)) expect(outcome.sameFamilyWarning).toBe(true);
+    });
+
+    it("sets sameFamilyWarning to false (not absent) when every family actually differs", async () => {
+      const configuredModel = fakeModel({ provider: "openai", id: "gpt-5-mini" });
+      const modelRegistry = fakeModelRegistry({
+        available: [configuredModel],
+        findResult: configuredModel,
+        authedIds: ["gpt-5-mini"],
+        completions: [fakeAssistantMessage([{ type: "text", text: reviewJsonText({ assessment: "fine", misrepresentation: false, precedentProposal: null }) }])],
+      });
+      const config: MagistrateConfig = { appellateModel: "openai/gpt-5-mini" };
+
+      const outcome = await reviewPair(pair({ magistrateModel: "anthropic/claude-haiku-5-5", workerModel: "google/gemini-4-hydrogen" }), { modelRegistry, config, sessionId: "s1" });
+
+      expect(isAppellateFinding(outcome)).toBe(true);
+      if (isAppellateFinding(outcome)) expect(outcome.sameFamilyWarning).toBe(false);
+    });
   });
 });
 

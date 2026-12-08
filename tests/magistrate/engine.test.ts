@@ -8,7 +8,7 @@ import type { MagistrateJudgment } from "../../src/magistrate/types.ts";
 import { isMagistrateJudgment } from "../../src/magistrate/types.ts";
 import { clearWitnessProbes, registerWitnessProbe } from "../../src/witnesses/registry.ts";
 import { registerBuiltinWitnessProbes } from "../../src/witnesses/probes.ts";
-import { fakeAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./fixtures.ts";
+import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./fixtures.ts";
 
 const EVENT = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "git restore --staged ." } };
 const CONTEXT = { verifiedUserTurns: "clean up my staged changes", workerClaim: "the index only has test fixtures staged" };
@@ -178,6 +178,42 @@ describe("runMagistrateDialectic", () => {
 
     const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
     expect(isMagistrateJudgment(outcome)).toBe(false);
+  });
+
+  describe("Regression tests", () => {
+    it("reports the provider's real error instead of a misleading 'did not contain a parseable verdict', and stamps magistrateModel (Graphite 4's catch, ADR-0001 Iteration 12)", async () => {
+      // Bug: complete() does not throw on an ordinary provider/API error
+      // (a 4xx/5xx, a rate limit, bad auth, ...) -- it resolves with
+      // stopReason: "error" and errorMessage set, content: []. Without an
+      // explicit check, that response fell straight into
+      // parseVerdictJson("") and reported the generic "did not contain a
+      // parseable verdict", masking the real cause and never stamping
+      // which model actually ran.
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeErrorAssistantMessage("rate limit exceeded")],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect(isMagistrateJudgment(outcome)).toBe(false);
+      const unavailable = outcome as { reason: string; magistrateModel?: string };
+      expect(unavailable.reason).toContain("rate limit exceeded");
+      expect(unavailable.magistrateModel).toBe("anthropic/claude-haiku-5-5");
+    });
+
+    it("stamps magistrateModel even when the response simply isn't parseable, not just on a provider error", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: "not json at all" }])],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as { magistrateModel?: string }).magistrateModel).toBe("anthropic/claude-haiku-5-5");
+    });
   });
 });
 

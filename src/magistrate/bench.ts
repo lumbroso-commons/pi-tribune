@@ -85,6 +85,30 @@ function isFreeOrZeroCost(model: Model<Api>): boolean {
 }
 
 /**
+ * Never auto-select a `:batch` variant, or a non-chat-capable model id
+ * (audio/realtime/tts/transcribe/embedding), for a role that needs a
+ * synchronous `complete()` reply mid-tool-loop: caught live against real
+ * Pi + OpenRouter (Graphite 4, ADR-0001 Iteration 12) picking
+ * `anthropic/claude-haiku-5.5:batch` ($0.05/M, half the price of the
+ * synchronous `anthropic/claude-haiku-5.5` at $0.10/M) purely because it
+ * sorted cheapest — `:batch` variants exist for providers' own
+ * asynchronous Batch APIs and fail a normal synchronous `complete()`
+ * call; confirmed against this package's own bundled OpenRouter model
+ * data (`providers/data/openrouter.json`) that every `:batch` entry
+ * carries the identical `type: "chat"` as its synchronous counterpart, so
+ * nothing in the registry's own typing already excludes it. Non-chat ids
+ * like `openai/gpt-audio`/`openai/gpt-audio-mini` are confirmed present
+ * in that same bundled data under `type: "chat"` too. Same explicit-
+ * config-always-wins carve-out as `isFreeOrZeroCost` above.
+ */
+const NON_CHAT_ID_SEGMENTS = new Set(["audio", "realtime", "tts", "transcribe", "embedding"]);
+
+function isBatchOrNonChatVariant(model: Model<Api>): boolean {
+  if (model.id.toLowerCase().endsWith(":batch")) return true;
+  return idSegments(model.id).some((segment) => NON_CHAT_ID_SEGMENTS.has(segment));
+}
+
+/**
  * Families with a track record as general-purpose, well-resourced model
  * providers — preferred for auto-selected judicial roles over an
  * arbitrary third-party family a multi-vendor gateway happens to expose
@@ -103,7 +127,8 @@ export interface BenchSelection {
   reason: string;
 }
 
-function parseModelRef(ref: string): { provider: string; modelId: string } | undefined {
+/** Exported for `src/appellate/engine.ts`'s post-hoc `sameFamilyWarning` check — see its own comment for why that has to parse these the same way `selectBenchModel`/`selectAppellateModel` do. */
+export function parseModelRef(ref: string): { provider: string; modelId: string } | undefined {
   const slash = ref.indexOf("/");
   if (slash <= 0 || slash === ref.length - 1) return undefined;
   return { provider: ref.slice(0, slash), modelId: ref.slice(slash + 1) };
@@ -134,16 +159,18 @@ export function selectBenchModel(
   const available = modelRegistry.getAvailable();
   if (available.length === 0) return undefined;
 
-  // Hard exclude, not a preference: a free/zero-cost endpoint is never an
-  // acceptable auto-selected judge, even as a last resort. If that leaves
-  // nothing, no Tier 2 at all (falling back to Tier 1's own `ask` path) is
-  // strictly safer than a judge nobody vetted for this role.
-  const paid = available.filter((m) => !isFreeOrZeroCost(m));
-  if (paid.length === 0) return undefined;
+  // Hard excludes, not preferences: a free/zero-cost endpoint is never an
+  // acceptable auto-selected judge, and a `:batch`/non-chat variant can't
+  // even complete the synchronous call this role needs, even as a last
+  // resort. If that leaves nothing, no Tier 2 at all (falling back to
+  // Tier 1's own `ask` path) is strictly safer than a judge nobody vetted
+  // for this role, or one that can't actually respond.
+  const eligible = available.filter((m) => !isFreeOrZeroCost(m) && !isBatchOrNonChatVariant(m));
+  if (eligible.length === 0) return undefined;
 
   const workerFamily = workerModel ? familyOf(workerModel) : undefined;
-  const crossFamily = workerFamily ? paid.filter((m) => familyOf(m) !== workerFamily) : paid;
-  const pool = crossFamily.length > 0 ? crossFamily : paid;
+  const crossFamily = workerFamily ? eligible.filter((m) => familyOf(m) !== workerFamily) : eligible;
+  const pool = crossFamily.length > 0 ? crossFamily : eligible;
 
   const trusted = pool.filter((m) => TRUSTED_JUDICIAL_FAMILIES.has(familyOf(m)));
   const trustedPool = trusted.length > 0 ? trusted : pool;
