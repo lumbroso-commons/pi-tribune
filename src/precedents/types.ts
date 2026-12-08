@@ -1,7 +1,7 @@
 /**
  * Persisted ICL precedent types (ADR-0002 `QST-APPELLATE-CADENCE`, Option
  * B: tightening precedents auto-apply immediately; loosening precedents
- * always require human ratification via `/vigil-review`).
+ * always require human ratification via `/tribune review`).
  *
  * `active`/`ratified`/`rejectedAt` are three independent booleans/fields,
  * not a single enum, because the asymmetric design genuinely has four

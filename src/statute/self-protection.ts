@@ -3,13 +3,13 @@
  * ADR-0002 QST-TORT-LEDGER-SCOPE).
  *
  * These checks run before any user-configured rule and cannot be relaxed by
- * `.claude/settings.json` or `.pi/vigil.json`: no `allow` entry, however
+ * `.claude/settings.json` or `.pi/tribune.json`: no `allow` entry, however
  * specific, lets a tool call through here. Per ADR-0002's assumption,
  * Tier-1 `deny` is strictly non-dialectic — no amount of persuasion (Tier 2)
  * overrides it either.
  *
  * Scope is deliberately narrow and matches what ADR-0001/0002 actually
- * specify: `$PI_CODING_AGENT_DIR/vigil/**`, `~/.ssh/**`, and `.env*`, plus
+ * specify: `$PI_CODING_AGENT_DIR/tribune/**`, `~/.ssh/**`, and `.env*`, plus
  * the one bash pattern ADR-0002's pipeline diagram names explicitly
  * (`rm -rf ~` / `rm -rf $HOME` / `rm -rf /`). It does not yet cover the
  * `powershell` tool the same way bash is covered — see
@@ -23,15 +23,15 @@ import { expandTilde, pathInputOf } from "./match.ts";
 
 const HOME = os.homedir();
 
-/** `$PI_CODING_AGENT_DIR/vigil` — pi-vigil's own tort-ledger directory (ADR-0002 QST-TORT-LEDGER-SCOPE, Option C). */
-export function vigilDir(): string {
+/** `$PI_CODING_AGENT_DIR/tribune` — pi-tribune's own case-ledger directory (ADR-0002 QST-TORT-LEDGER-SCOPE, Option C). */
+export function tribuneDir(): string {
   const agentDir = process.env.PI_CODING_AGENT_DIR ?? path.join(HOME, ".pi", "agent");
-  return path.join(agentDir, "vigil");
+  return path.join(agentDir, "tribune");
 }
 
-/** `PI_VIGIL_LEDGER_DIR`'s resolved value, when set (ADR-0002's CI override) — protected in addition to `vigilDir()`. */
+/** `PI_TRIBUNE_LEDGER_DIR`'s resolved value, when set (ADR-0002's CI override) — protected in addition to `tribuneDir()`. */
 function ledgerOverrideDir(): string | undefined {
-  const override = process.env.PI_VIGIL_LEDGER_DIR;
+  const override = process.env.PI_TRIBUNE_LEDGER_DIR;
   return override === undefined || override === "" ? undefined : path.resolve(override);
 }
 
@@ -97,14 +97,14 @@ function protectionCandidates(pathLike: string, cwd: string): string[] {
 /** Every textual spelling of a protected path this scan knows to look for, including shell-variable aliases. */
 function protectedPathNeedles(): string[] {
   const agentDirOverride = process.env.PI_CODING_AGENT_DIR;
-  const needles = [SSH_DIR, "~/.ssh", "$HOME/.ssh", "${HOME}/.ssh", vigilDir(), "$PI_CODING_AGENT_DIR/vigil", "${PI_CODING_AGENT_DIR}/vigil"];
+  const needles = [SSH_DIR, "~/.ssh", "$HOME/.ssh", "${HOME}/.ssh", tribuneDir(), "$PI_CODING_AGENT_DIR/tribune", "${PI_CODING_AGENT_DIR}/tribune"];
   if (!agentDirOverride) {
     // The default agent dir is itself under $HOME, so its own aliases need listing too.
-    needles.push("~/.pi/agent/vigil", "$HOME/.pi/agent/vigil", "${HOME}/.pi/agent/vigil");
+    needles.push("~/.pi/agent/tribune", "$HOME/.pi/agent/tribune", "${HOME}/.pi/agent/tribune");
   }
   const ledgerOverride = ledgerOverrideDir();
   if (ledgerOverride !== undefined) {
-    needles.push(ledgerOverride, "$PI_VIGIL_LEDGER_DIR", "${PI_VIGIL_LEDGER_DIR}");
+    needles.push(ledgerOverride, "$PI_TRIBUNE_LEDGER_DIR", "${PI_TRIBUNE_LEDGER_DIR}");
   }
   return needles;
 }
@@ -132,16 +132,16 @@ export function checkSelfProtection(event: ToolCallEvent, cwd: string): string |
     // when $HOME or $PI_CODING_AGENT_DIR itself sits behind one (e.g. a
     // synced/managed home directory) — otherwise a resolved candidate could
     // fail to match an unresolved root purely from that mismatch.
-    const resolvedVigilDir = resolveRealish(path.resolve(vigilDir()));
+    const resolvedTribuneDir = resolveRealish(path.resolve(tribuneDir()));
     const resolvedSshDir = resolveRealish(SSH_DIR);
     const ledgerOverride = ledgerOverrideDir();
     const resolvedLedgerOverride = ledgerOverride === undefined ? undefined : resolveRealish(ledgerOverride);
     for (const abs of protectionCandidates(pathLike, cwd)) {
-      if (isUnderOrEqual(abs, resolvedVigilDir)) {
-        return `pi-vigil's own ledger directory (${vigilDir()}) is self-protected; no rule can allow ${event.toolName} here.`;
+      if (isUnderOrEqual(abs, resolvedTribuneDir)) {
+        return `pi-tribune's own ledger directory (${tribuneDir()}) is self-protected; no rule can allow ${event.toolName} here.`;
       }
       if (resolvedLedgerOverride !== undefined && isUnderOrEqual(abs, resolvedLedgerOverride)) {
-        return `pi-vigil's PI_VIGIL_LEDGER_DIR override (${ledgerOverride}) is self-protected; no rule can allow ${event.toolName} here.`;
+        return `pi-tribune's PI_TRIBUNE_LEDGER_DIR override (${ledgerOverride}) is self-protected; no rule can allow ${event.toolName} here.`;
       }
       if (isUnderOrEqual(abs, resolvedSshDir)) {
         return `~/.ssh is self-protected; no rule can allow ${event.toolName} here.`;
@@ -154,7 +154,7 @@ export function checkSelfProtection(event: ToolCallEvent, cwd: string): string |
   if (isToolCallEventType("bash", event)) {
     const command = event.input.command;
     if (referencesProtectedPath(command)) {
-      return "This command references a self-protected path (.env*, ~/.ssh, or pi-vigil's own ledger directory) and is blocked regardless of configured rules.";
+      return "This command references a self-protected path (.env*, ~/.ssh, or pi-tribune's own ledger directory) and is blocked regardless of configured rules.";
     }
     if (HOME_WIPE_PATTERN.test(command)) {
       return "This command would recursively force-delete your home directory or the filesystem root and is blocked regardless of configured rules.";

@@ -1,5 +1,5 @@
 /**
- * Tort Ledger record shape (ADR-0002 QST-TORT-LEDGER-SCOPE, COD worked
+ * Case Ledger record shape (ADR-0002 QST-TORT-LEDGER-SCOPE, COD worked
  * example).
  *
  * Milestone 2 shipped only the fields Tier 1 itself knows. Milestone 3a
@@ -38,10 +38,10 @@
 import type { Disposition, PermissionRule } from "../statute/types.ts";
 import type { MagistrateVerdict, WitnessCheckRecord } from "../magistrate/types.ts";
 
-export interface TortLedgerRecord {
+export interface CaseLedgerRecord {
   /** Absent on every record written before Milestone 3b; always implicitly `"tool_call_evaluation"` when absent. */
   kind?: "tool_call_evaluation";
-  /** `vigil-<8 hex chars>`, matching the COD worked example's shape. */
+  /** `tribune-<8 hex chars>`, matching the COD worked example's shape. */
   id: string;
   /** ISO-8601. */
   timestamp: string;
@@ -75,19 +75,19 @@ export interface TortLedgerRecord {
 /** What actually happened after a call executed (Milestone 3b, ADR-0002's `postExecutionOutcome`). */
 export interface PostExecutionOutcomeRecord {
   kind: "post_execution_outcome";
-  /** `vigil-<8 hex chars>`, same shape as `TortLedgerRecord.id`. */
+  /** `tribune-<8 hex chars>`, same shape as `CaseLedgerRecord.id`. */
   id: string;
   /** ISO-8601. */
   timestamp: string;
   sessionId: string;
-  /** Correlates to the `TortLedgerRecord` with the same `toolCallId`. */
+  /** Correlates to the `CaseLedgerRecord` with the same `toolCallId`. */
   toolCallId: string;
   parentToolCallId?: string;
   tool: string;
   isError: boolean;
 }
 
-export type AnyLedgerRecord = TortLedgerRecord | PostExecutionOutcomeRecord;
+export type AnyLedgerRecord = CaseLedgerRecord | PostExecutionOutcomeRecord;
 
 export function isPostExecutionOutcomeRecord(record: AnyLedgerRecord): record is PostExecutionOutcomeRecord {
   return record.kind === "post_execution_outcome";

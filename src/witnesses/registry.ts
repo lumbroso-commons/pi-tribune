@@ -2,7 +2,7 @@
  * The Witness Probe registry: extensible by design (ADR-0001
  * QST-WITNESS-PROBES's answer — "design this mechanism well enough to
  * allow to be extended"). Anyone with access to this module's exports
- * (pi-vigil's own code, not a worker's tool calls) can register a new
+ * (pi-tribune's own code, not a worker's tool calls) can register a new
  * probe under a new name; nothing here assumes the four built-ins
  * (`src/witnesses/probes.ts`) are the only ones that will ever exist.
  */

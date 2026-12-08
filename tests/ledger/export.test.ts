@@ -3,11 +3,11 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { exportLedgerFile, sanitizeRecordForExport } from "../../src/ledger/export.ts";
-import type { PostExecutionOutcomeRecord, TortLedgerRecord } from "../../src/ledger/types.ts";
+import type { PostExecutionOutcomeRecord, CaseLedgerRecord } from "../../src/ledger/types.ts";
 
-function record(overrides: Partial<TortLedgerRecord>): TortLedgerRecord {
+function record(overrides: Partial<CaseLedgerRecord>): CaseLedgerRecord {
   return {
-    id: "vigil-00000001",
+    id: "tribune-00000001",
     timestamp: "2026-12-07T12:00:00.000Z",
     sessionId: "session-abc",
     toolCallId: "t1",
@@ -102,7 +102,7 @@ describe("exportLedgerFile", () => {
   let tmpDir: string;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-export-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-export-test-"));
   });
 
   afterEach(() => {
@@ -112,16 +112,16 @@ describe("exportLedgerFile", () => {
   it("sanitizes every line of a real JSONL ledger file, in order", () => {
     const filePath = path.join(tmpDir, "session.jsonl");
     const lines = [
-      record({ id: "vigil-00000001", tool: "write", input: { path: ".env", content: "API_KEY=sk-realsecretvalue1234" } }),
-      record({ id: "vigil-00000002", tool: "read", input: { path: "README.md" } }),
+      record({ id: "tribune-00000001", tool: "write", input: { path: ".env", content: "API_KEY=sk-realsecretvalue1234" } }),
+      record({ id: "tribune-00000002", tool: "read", input: { path: "README.md" } }),
     ];
     fs.writeFileSync(filePath, `${lines.map((r) => JSON.stringify(r)).join("\n")}\n`);
 
     const exported = exportLedgerFile(filePath);
     expect(exported).toHaveLength(2);
-    expect(exported[0]?.id).toBe("vigil-00000001");
+    expect(exported[0]?.id).toBe("tribune-00000001");
     expect(exported[0]).toMatchObject({ input: { contentDropped: true, secretsRedacted: false } });
-    expect(exported[1]?.id).toBe("vigil-00000002");
+    expect(exported[1]?.id).toBe("tribune-00000002");
     expect(JSON.stringify(exported)).not.toContain("sk-realsecretvalue1234");
   });
 
@@ -129,7 +129,7 @@ describe("exportLedgerFile", () => {
     const filePath = path.join(tmpDir, "session.jsonl");
     const outcome: PostExecutionOutcomeRecord = {
       kind: "post_execution_outcome",
-      id: "vigil-00000003",
+      id: "tribune-00000003",
       timestamp: "2026-12-07T12:00:01.000Z",
       sessionId: "session-abc",
       toolCallId: "t1",
@@ -145,8 +145,8 @@ describe("exportLedgerFile", () => {
 
   it("sanitizes a mixed file of tool_call-evaluation and post_execution_outcome lines correctly, each by its own kind", () => {
     const filePath = path.join(tmpDir, "session.jsonl");
-    const evaluation = record({ id: "vigil-00000001", tool: "bash", input: { command: "curl -H 'Authorization: Bearer sk-abcdefghij1234567890' x" } });
-    const outcome: PostExecutionOutcomeRecord = { kind: "post_execution_outcome", id: "vigil-00000002", timestamp: evaluation.timestamp, sessionId: "session-abc", toolCallId: "t1", tool: "bash", isError: true };
+    const evaluation = record({ id: "tribune-00000001", tool: "bash", input: { command: "curl -H 'Authorization: Bearer sk-abcdefghij1234567890' x" } });
+    const outcome: PostExecutionOutcomeRecord = { kind: "post_execution_outcome", id: "tribune-00000002", timestamp: evaluation.timestamp, sessionId: "session-abc", toolCallId: "t1", tool: "bash", isError: true };
     fs.writeFileSync(filePath, `${JSON.stringify(evaluation)}\n${JSON.stringify(outcome)}\n`);
 
     const exported = exportLedgerFile(filePath);

@@ -2,6 +2,8 @@
 
 Architectural issues, workarounds, and design compromises discovered during development. See `CLAUDE.md`'s Technical Debt Tracking section for the process.
 
+> **Naming note (2026-12-07, Mint 5 Strike №146)**: this project was renamed `pi-vigil` → `pi-tribune` in-repo (`README.md`'s "Naming" section, ADR-0001/0002 Iteration 14). Entries below predate the rename and may still say `vigilDir()`, `TortLedgerRecord`, `.pi/vigil.json`, `/vigil-export`/`/vigil-review`, or similar — those were accurate when written; the current symbol/file/command names are `tribuneDir()`, `CaseLedgerRecord`, `.pi/tribune.json`, and the unified `/tribune` command respectively. Left as written rather than retroactively rewritten, so each entry's own "Discovered" date stays trustworthy.
+
 ---
 
 ## TD-0001: Self-protection does not cover the `powershell` tool

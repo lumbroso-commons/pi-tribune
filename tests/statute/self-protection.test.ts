@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkSelfProtection, vigilDir } from "../../src/statute/self-protection.ts";
+import { checkSelfProtection, tribuneDir } from "../../src/statute/self-protection.ts";
 import { bashCall, editCall, findCall, grepCall, lsCall, readCall, writeCall } from "./fixtures.ts";
 
 const CWD = "/repo";
@@ -37,9 +37,9 @@ describe("checkSelfProtection", () => {
     expect(checkSelfProtection(editCall(keyPath), CWD)).toBeDefined();
   });
 
-  it("blocks read/write/edit under pi-vigil's own ledger directory", () => {
+  it("blocks read/write/edit under pi-tribune's own ledger directory", () => {
     process.env.PI_CODING_AGENT_DIR = "/repo/.fake-agent-dir";
-    const ledgerFile = path.join(vigilDir(), "ledgers", "--repo--", "session-1.jsonl");
+    const ledgerFile = path.join(tribuneDir(), "ledgers", "--repo--", "session-1.jsonl");
     expect(checkSelfProtection(writeCall(ledgerFile), CWD)).toBeDefined();
     expect(checkSelfProtection(editCall(ledgerFile), CWD)).toBeDefined();
   });
@@ -89,13 +89,13 @@ describe("Regression tests", () => {
   // (docs/inbox/2026-12-07-1923-graphite-to-witness-milestone-1-review-4-security-catches-and-milestone-2-go-ahead.md)
 
   const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
-  const originalLedgerOverride = process.env.PI_VIGIL_LEDGER_DIR;
+  const originalLedgerOverride = process.env.PI_TRIBUNE_LEDGER_DIR;
 
   afterEach(() => {
     if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
-    if (originalLedgerOverride === undefined) delete process.env.PI_VIGIL_LEDGER_DIR;
-    else process.env.PI_VIGIL_LEDGER_DIR = originalLedgerOverride;
+    if (originalLedgerOverride === undefined) delete process.env.PI_TRIBUNE_LEDGER_DIR;
+    else process.env.PI_TRIBUNE_LEDGER_DIR = originalLedgerOverride;
   });
 
   it("a literal ~/.ssh/id_rsa path argument is blocked, not treated as a cwd-relative literal '~' directory (Catch 1)", () => {
@@ -108,23 +108,23 @@ describe("Regression tests", () => {
     expect(checkSelfProtection(writeCall("~/.ssh/authorized_keys"), CWD)).toBeDefined();
   });
 
-  it("a symlink leading into the vigil ledger directory is blocked even though its own path looks safe (Catch 1)", () => {
+  it("a symlink leading into the tribune ledger directory is blocked even though its own path looks safe (Catch 1)", () => {
     // Bug: `path.resolve` never resolves symlinks, so a worker could create
     // a symlink in an ordinary-looking location that points into a
     // protected directory, and self-protection would see only the
     // unresolved, apparently-safe path. Fixed by also checking the
     // realpath-resolved form of the path (walking up to the nearest
     // existing ancestor for a not-yet-existing write target).
-    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-symlink-test-"));
+    const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-symlink-test-"));
     try {
       process.env.PI_CODING_AGENT_DIR = path.join(tmpBase, "agent-dir");
-      fs.mkdirSync(vigilDir(), { recursive: true });
-      fs.writeFileSync(path.join(vigilDir(), "ledgers.jsonl"), "existing ledger content");
+      fs.mkdirSync(tribuneDir(), { recursive: true });
+      fs.writeFileSync(path.join(tribuneDir(), "ledgers.jsonl"), "existing ledger content");
 
       const workspace = path.join(tmpBase, "workspace");
       fs.mkdirSync(workspace);
       const link = path.join(workspace, "notes");
-      fs.symlinkSync(vigilDir(), link, "dir");
+      fs.symlinkSync(tribuneDir(), link, "dir");
 
       // Reading through the symlink into an existing protected file.
       expect(checkSelfProtection(readCall(path.join(link, "ledgers.jsonl")), workspace)).toBeDefined();
@@ -135,24 +135,24 @@ describe("Regression tests", () => {
     }
   });
 
-  it("a bash command referencing $HOME/.ssh or $PI_CODING_AGENT_DIR/vigil is blocked, not just the literal expanded path (Catch 1)", () => {
-    // Bug: `command.includes(SSH_DIR)` and `command.includes(vigilDir())`
+  it("a bash command referencing $HOME/.ssh or $PI_CODING_AGENT_DIR/tribune is blocked, not just the literal expanded path (Catch 1)", () => {
+    // Bug: `command.includes(SSH_DIR)` and `command.includes(tribuneDir())`
     // only matched the literal, already-expanded absolute path — a command
     // written with the shell variable itself (as a human or a worker might
     // actually type it) sailed through untouched.
     expect(checkSelfProtection(bashCall('cat "$HOME/.ssh/id_rsa"'), CWD)).toBeDefined();
     expect(checkSelfProtection(bashCall("cat ${HOME}/.ssh/id_rsa"), CWD)).toBeDefined();
     process.env.PI_CODING_AGENT_DIR = "/custom/agent-dir";
-    expect(checkSelfProtection(bashCall("rm -rf $PI_CODING_AGENT_DIR/vigil"), CWD)).toBeDefined();
+    expect(checkSelfProtection(bashCall("rm -rf $PI_CODING_AGENT_DIR/tribune"), CWD)).toBeDefined();
   });
 
-  it("a PI_VIGIL_LEDGER_DIR override is protected in addition to the default vigil directory (Catch 1)", () => {
+  it("a PI_TRIBUNE_LEDGER_DIR override is protected in addition to the default tribune directory (Catch 1)", () => {
     // ADR-0002's CI override lets the ledger directory move outside the
-    // default $PI_CODING_AGENT_DIR/vigil; self-protection has to track it
+    // default $PI_CODING_AGENT_DIR/tribune; self-protection has to track it
     // there too, or the override itself becomes the unprotected path.
-    process.env.PI_VIGIL_LEDGER_DIR = "/ci/ledgers";
+    process.env.PI_TRIBUNE_LEDGER_DIR = "/ci/ledgers";
     expect(checkSelfProtection(writeCall("/ci/ledgers/session-1.jsonl"), CWD)).toBeDefined();
-    expect(checkSelfProtection(bashCall("cat $PI_VIGIL_LEDGER_DIR/session-1.jsonl"), CWD)).toBeDefined();
+    expect(checkSelfProtection(bashCall("cat $PI_TRIBUNE_LEDGER_DIR/session-1.jsonl"), CWD)).toBeDefined();
   });
 
   it("does not block `source .claude/agent.env`, matching CLAUDE.md's own asdf-shim instruction (Catch 1)", () => {

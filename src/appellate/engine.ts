@@ -21,7 +21,7 @@ function unavailable(toolCallId: string, reason: string, appellateModel?: string
 
 /**
  * Does `ref` (a `<provider>/<model-id>` string, as recorded on
- * `TortLedgerRecord.magistrateModel`/`.workerModel`) share a family with
+ * `CaseLedgerRecord.magistrateModel`/`.workerModel`) share a family with
  * `appellateFamily`? Never fed back into the prompt — this runs strictly
  * after the blinded judgment already came back, so it can't bias the
  * reviewer; it only annotates the finding for whoever reads it afterward.
@@ -74,16 +74,16 @@ function parseReviewJson(text: string): ParsedReview | undefined {
 
 export interface RunAppellateReviewOptions {
   modelRegistry: ModelRegistry;
-  /** Reuses `.pi/vigil.json`'s shared bench config; only `.appellateModel` is read here. */
+  /** Reuses `.pi/tribune.json`'s shared bench config; only `.appellateModel` is read here. */
   config: MagistrateConfig;
   /**
    * The real Pi session id (`ctx.sessionManager.getSessionId()`) —
    * reused as-is across every pair `reviewSession` reviews in one
-   * `/vigil-review` run, so `complete()`'s own prompt caching reuses the
+   * `/tribune review` run, so `complete()`'s own prompt caching reuses the
    * cached `buildAppellateSystemPrompt()` prefix instead of each pair
    * starting cold (same fix as the Magistrate's engine, Graphite 4's
    * cross-family catch, ADR-0001 Iteration 10 — extended here on the same
-   * reasoning, since a `/vigil-review` run reviewing many pairs is exactly
+   * reasoning, since a `/tribune review` run reviewing many pairs is exactly
    * the repeat-call shape that fix is for).
    */
   sessionId: string;
@@ -96,7 +96,7 @@ export async function reviewPair(pair: ReviewablePair, options: RunAppellateRevi
   if (!bench) {
     return unavailable(
       toolCallId,
-      'no vigil.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/magistrate/bench.ts\'s selectAppellateModel. Example .pi/vigil.json: { "appellateModel": "anthropic/claude-sonnet-5" }',
+      'no tribune.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/magistrate/bench.ts\'s selectAppellateModel. Example .pi/tribune.json: { "appellateModel": "anthropic/claude-sonnet-5" }',
     );
   }
   const benchRef = `${bench.model.provider}/${bench.model.id}`;
@@ -111,7 +111,7 @@ export async function reviewPair(pair: ReviewablePair, options: RunAppellateRevi
 
   let response: AssistantMessage;
   try {
-    response = await options.modelRegistry.complete(bench.model, { systemPrompt: buildAppellateSystemPrompt(), messages }, { cacheRetention: "short", sessionId: `vigil-appellate-${options.sessionId}` });
+    response = await options.modelRegistry.complete(bench.model, { systemPrompt: buildAppellateSystemPrompt(), messages }, { cacheRetention: "short", sessionId: `tribune-appellate-${options.sessionId}` });
   } catch (err) {
     return unavailable(toolCallId, `Appellate completion failed: ${err instanceof Error ? err.message : String(err)}`, benchRef);
   }
@@ -125,7 +125,7 @@ export async function reviewPair(pair: ReviewablePair, options: RunAppellateRevi
     return unavailable(toolCallId, `Appellate model ${benchRef} returned an error: ${response.errorMessage ?? "unknown error"}`, benchRef);
   }
 
-  options.appendUsage?.({ kind: "vigil_appellate", provider: response.provider, model: response.model, usage: response.usage });
+  options.appendUsage?.({ kind: "tribune_appellate", provider: response.provider, model: response.model, usage: response.usage });
 
   const parsed = parseReviewJson(extractTextContent(response));
   if (!parsed) {

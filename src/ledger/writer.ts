@@ -1,5 +1,5 @@
 /**
- * Append-only JSONL Tort Ledger writer (ADR-0002 QST-TORT-LEDGER-SCOPE).
+ * Append-only JSONL Case Ledger writer (ADR-0002 QST-TORT-LEDGER-SCOPE).
  *
  * This module itself may throw (a full disk, a permissions error) — it's
  * kept pure and testable rather than swallowing failures internally.
@@ -14,7 +14,7 @@ import { ledgerFilePath } from "./paths.ts";
 import type { AnyLedgerRecord } from "./types.ts";
 
 export function newLedgerRecordId(): string {
-  return `vigil-${crypto.randomBytes(4).toString("hex")}`;
+  return `tribune-${crypto.randomBytes(4).toString("hex")}`;
 }
 
 export function appendLedgerRecord(record: AnyLedgerRecord, cwd: string): void {

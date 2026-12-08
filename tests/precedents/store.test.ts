@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { PrecedentProposal } from "../../src/appellate/types.ts";
 import { precedentsFilePath } from "../../src/precedents/paths.ts";
-import { UNRATIFIED_TIGHTENING_CAP, activePrecedents, loadPrecedents, pendingPrecedents, proposePrecedent, ratifyPrecedent } from "../../src/precedents/store.ts";
+import { UNRATIFIED_TIGHTENING_CAP, activePrecedents, loadPrecedents, pendingPrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "../../src/precedents/store.ts";
 
 const SOURCE = { sessionId: "s1", toolCallId: "t1" };
 
@@ -17,7 +17,7 @@ describe("proposePrecedent / loadPrecedents", () => {
   const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-precedents-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-precedents-test-"));
     process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
   });
 
@@ -96,6 +96,31 @@ describe("proposePrecedent / loadPrecedents", () => {
       expect(freed.active).toBe(true);
     });
 
+    it("unreviewedPrecedents surfaces an auto-applied, unratified tightening, which pendingPrecedents alone misses (Graphite 4's cross-family catch on c4ddd00, ADR-0001 Iteration 14)", () => {
+      // Bug: the ratification UI looped pendingPrecedents(cwd), which by
+      // definition excludes every already-active entry -- so once
+      // UNRATIFIED_TIGHTENING_CAP tightenings auto-applied, their cap
+      // slots stayed permanently full with no command able to review or
+      // free them, since nothing ever surfaced them to a human.
+      const cwd = path.join(tmpDir, "repo");
+      const autoApplied = proposePrecedent(cwd, proposal(), SOURCE);
+      expect(autoApplied.active).toBe(true);
+
+      expect(pendingPrecedents(cwd)).toHaveLength(0);
+      expect(unreviewedPrecedents(cwd)).toHaveLength(1);
+      expect(unreviewedPrecedents(cwd)[0]!.id).toBe(autoApplied.id);
+    });
+
+    it("unreviewedPrecedents excludes an already-ratified active tightening and a rejected proposal alike", () => {
+      const cwd = path.join(tmpDir, "repo");
+      const ratifiedTightening = proposePrecedent(cwd, proposal(), SOURCE);
+      ratifyPrecedent(cwd, ratifiedTightening.id, "approve");
+      const rejectedLoosening = proposePrecedent(cwd, proposal({ type: "loosening" }), SOURCE);
+      ratifyPrecedent(cwd, rejectedLoosening.id, "reject");
+
+      expect(unreviewedPrecedents(cwd)).toHaveLength(0);
+    });
+
     it("never auto-applies a loosening proposal even when the tightening cap has room to spare", () => {
       const cwd = path.join(tmpDir, "repo");
       const entry = proposePrecedent(cwd, proposal({ type: "loosening" }), SOURCE);
@@ -118,7 +143,7 @@ describe("ratifyPrecedent", () => {
   const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-precedents-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-precedents-test-"));
     process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
   });
 
@@ -154,6 +179,6 @@ describe("ratifyPrecedent", () => {
 
   it("returns undefined for an id that doesn't exist, without throwing", () => {
     const cwd = path.join(tmpDir, "repo");
-    expect(ratifyPrecedent(cwd, "vigil-nonexistent", "approve")).toBeUndefined();
+    expect(ratifyPrecedent(cwd, "tribune-nonexistent", "approve")).toBeUndefined();
   });
 });

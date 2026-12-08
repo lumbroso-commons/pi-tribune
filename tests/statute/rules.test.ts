@@ -42,7 +42,7 @@ describe("loadStatuteConfig", () => {
   });
 
   function makeProject(files: Record<string, unknown>): string {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-test-"));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-test-"));
     for (const [rel, content] of Object.entries(files)) {
       const full = path.join(root, rel);
       fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -75,10 +75,10 @@ describe("loadStatuteConfig", () => {
     expect(loadStatuteConfig(dir).mode).toBe("careful");
   });
 
-  it("merges rules from .pi/vigil.json, in either the nested or flat shape", () => {
+  it("merges rules from .pi/tribune.json, in either the nested or flat shape", () => {
     dir = makeProject({
       ".claude/settings.json": { permissions: { allow: ["Read(**/*)"] } },
-      ".pi/vigil.json": { deny: ["Bash(curl:*)"] },
+      ".pi/tribune.json": { deny: ["Bash(curl:*)"] },
     });
     const config = loadStatuteConfig(dir);
     expect(config.rules.allow).toHaveLength(1);
@@ -87,7 +87,7 @@ describe("loadStatuteConfig", () => {
   });
 
   it("tolerates a project with neither config file", () => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-test-"));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-test-"));
     const config = loadStatuteConfig(dir);
     expect(config.mode).toBe("careful");
     expect(config.rules).toEqual({ deny: [], ask: [], allow: [] });

@@ -92,7 +92,7 @@ describe("selectBenchModel", () => {
       // training and has flaky tool-calling, exactly wrong for a role that
       // reads the Worker's real bash commands and user turns. Fixed by
       // hard-excluding :free/$0-input models from auto-selection (explicit
-      // vigil.magistrateModel config still allows one, since the user asked
+      // tribune.magistrateModel config still allows one, since the user asked
       // for it by name).
       const free = fakeModel({ provider: "openrouter", id: "upstage/solar-mini-4-5:free", costInput: 0 });
       const paid = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5-5", costInput: 2 });
@@ -121,7 +121,7 @@ describe("selectBenchModel", () => {
     it("prefers a trusted judicial family (anthropic/google/openai/xai) over an arbitrary third-party family on a multi-vendor gateway", () => {
       // Same live-OpenRouter catch: among 300+ gateway-listed families, the
       // cheapest cross-family candidate can land on an obscure, unvetted
-      // vendor pi-vigil never meant to trust with judicial review.
+      // vendor pi-tribune never meant to trust with judicial review.
       const niche = fakeModel({ provider: "openrouter", id: "some-niche-vendor/tiny-model", costInput: 0.1 });
       const trusted = fakeModel({ provider: "openrouter", id: "openai/gpt-5-mini", costInput: 1 });
       const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });

@@ -1,13 +1,12 @@
 /**
- * pi-vigil extension entry point.
+ * pi-tribune extension entry point.
  *
  * Wires the Tier-1 Statute Engine (`src/statute/`) and the Tier-2
  * Magistrate dialectic (`src/magistrate/`) into Pi's `tool_call` event,
- * logging every evaluated call to the Tort Ledger and registering the
- * Witness Probe registry + `/vigil-export` (Milestones 2 and 3a,
- * ADR-0001/ADR-0002). A separate `tool_result` hook records what actually
- * happened after each call executes (Milestone 3b's foundation — the
- * Appellate reviewer itself isn't built yet).
+ * logging every evaluated call to the Case Ledger and registering the
+ * Witness Probe registry + the unified `/tribune` command (Milestones 2
+ * and 3a/3b, ADR-0001/ADR-0002). A separate `tool_result` hook records
+ * what actually happened after each call executes.
  *
  * Only a Tier-1 "ask" call ever reaches the Magistrate — `deny` and
  * `allow` are decided and recorded immediately. The ledger write happens
@@ -15,112 +14,183 @@
  * then a human confirm if it came to that) has resolved, so one record
  * always reflects what actually happened to the call, not just what
  * Tier 1 initially proposed.
+ *
+ * `/tribune` (Mint 5 Strike №146, ADR-0001/0002 Iteration 14) replaces
+ * the two hyphenated `/vigil-export`/`/vigil-review` commands with one
+ * command and four subcommands — `status` (default), `review
+ * [session-id]`, `ratify`, `export [session-id]`.
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ExtensionAPI, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
 import { reviewSession } from "./appellate/engine.ts";
 import { findReviewablePairs } from "./appellate/pairing.ts";
 import { isAppellateFinding } from "./appellate/types.ts";
 import { exportLedgerFile } from "./ledger/export.ts";
 import { isSafeSessionId, ledgerFilePath } from "./ledger/paths.ts";
 import { readLedgerFile } from "./ledger/reader.ts";
-import type { PostExecutionOutcomeRecord, TortLedgerRecord } from "./ledger/types.ts";
+import type { CaseLedgerRecord, PostExecutionOutcomeRecord } from "./ledger/types.ts";
 import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
 import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
-import { pendingPrecedents, proposePrecedent, ratifyPrecedent } from "./precedents/store.ts";
+import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "./precedents/store.ts";
 import { evaluatePermission } from "./statute/engine.ts";
 import { loadStatuteConfig } from "./statute/rules.ts";
 import { registerBuiltinWitnessProbes } from "./witnesses/probes.ts";
 
+const PREFIX = "[pi-tribune]";
+
+/**
+ * Loops every precedent a human hasn't reviewed yet (`unreviewedPrecedents`
+ * — both still-pending proposals and an auto-applied, unratified
+ * tightening alike; see `src/precedents/store.ts`'s own header for why
+ * `pendingPrecedents` alone would miss the latter, Graphite 4's
+ * cross-family catch on `c4ddd00`, ADR-0001 Iteration 14) through one
+ * `ctx.ui.confirm()` each, so `/tribune review` and `/tribune ratify`
+ * share the exact same ratification behavior instead of drifting apart.
+ */
+async function ratifyUnreviewedPrecedents(ctx: ExtensionCommandContext): Promise<number> {
+  let ratified = 0;
+  try {
+    for (const precedent of unreviewedPrecedents(ctx.cwd)) {
+      const approve = await ctx.ui.confirm(
+        "pi-tribune precedent ratification",
+        `(${precedent.type}) ${precedent.question}\n\n${precedent.rationale}\n\nApprove this as active guidance for the Magistrate?`,
+      );
+      ratifyPrecedent(ctx.cwd, precedent.id, approve ? "approve" : "reject");
+      ratified++;
+    }
+  } catch (err) {
+    ctx.ui.notify(`${PREFIX} Precedent ratification stopped early: ${err instanceof Error ? err.message : String(err)}`, "warning");
+  }
+  return ratified;
+}
+
+/** `/tribune` / `/tribune status`: a quick read of this project's current configuration and standing state — no side effects. */
+async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
+  const statuteConfig = loadStatuteConfig(ctx.cwd);
+  const magistrateConfig = loadMagistrateConfig(ctx.cwd);
+  const sessionId = ctx.sessionManager.getSessionId();
+  const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
+  const ledgerCount = fs.existsSync(sourcePath) ? readLedgerFile(sourcePath).length : 0;
+  const activeCount = activePrecedents(ctx.cwd).length;
+  const unreviewedCount = unreviewedPrecedents(ctx.cwd).length;
+
+  const lines = [
+    `${PREFIX} Statute mode: ${statuteConfig.mode}.`,
+    `Magistrate model: ${magistrateConfig.magistrateModel ?? "auto-select"}.`,
+    `Appellate model: ${magistrateConfig.appellateModel ?? "not configured (required for /tribune review)"}.`,
+    `Case Ledger (this session): ${ledgerCount} record(s).`,
+    `Precedents: ${activeCount} active, ${unreviewedCount} unreviewed.`,
+  ];
+  if (ctx.hasUI) ctx.ui.notify(lines.join(" "), "info");
+}
+
+/** `/tribune export [session-id]`: a sanitized copy of a session's Case Ledger. */
+async function tribuneExport(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  const sessionId = args.trim() || ctx.sessionManager.getSessionId();
+  if (!isSafeSessionId(sessionId)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
+    return;
+  }
+  const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
+  if (!fs.existsSync(sourcePath)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
+    return;
+  }
+  const sanitized = exportLedgerFile(sourcePath);
+  const outPath = path.join(ctx.cwd, `tribune-export-${sessionId}.json`);
+  fs.writeFileSync(outPath, JSON.stringify(sanitized, null, 2), { mode: 0o600 });
+  if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Exported ${sanitized.length} record(s) to ${outPath}`, "info");
+}
+
+/** `/tribune review [session-id]`: the Tier-3 Appellate pass, then precedent persistence + ratification. */
+async function tribuneReview(args: string, ctx: ExtensionCommandContext, appendUsage: ExtensionAPI["appendUsage"]): Promise<void> {
+  const sessionId = args.trim() || ctx.sessionManager.getSessionId();
+  if (!isSafeSessionId(sessionId)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
+    return;
+  }
+  const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
+  if (!fs.existsSync(sourcePath)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
+    return;
+  }
+  const pairs = findReviewablePairs(readLedgerFile(sourcePath));
+  if (pairs.length === 0) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
+    return;
+  }
+  const config = loadMagistrateConfig(ctx.cwd);
+  const outcomes = await reviewSession(pairs, { modelRegistry: ctx.modelRegistry, config, sessionId: ctx.sessionManager.getSessionId(), appendUsage });
+  const outPath = path.join(ctx.cwd, `tribune-review-${sessionId}.json`);
+  fs.writeFileSync(outPath, JSON.stringify(outcomes, null, 2), { mode: 0o600 });
+  const flagged = outcomes.filter((o) => isAppellateFinding(o) && o.misrepresentation).length;
+  const unavailableCount = outcomes.filter((o) => !isAppellateFinding(o)).length;
+
+  // Persist every proposed precedent (ADR-0002 QST-APPELLATE-CADENCE), then
+  // offer any still-unreviewed ones (new from this run, auto-applied from a
+  // past run, or left over pending) for ratification. Never let a
+  // precedents-file hiccup turn an otherwise-successful review into a
+  // failed command — the review's own report is already written above
+  // regardless.
+  let autoApplied = 0;
+  let queued = 0;
+  try {
+    for (const outcome of outcomes) {
+      if (!isAppellateFinding(outcome) || !outcome.precedentProposal) continue;
+      const entry = proposePrecedent(ctx.cwd, outcome.precedentProposal, { sessionId, toolCallId: outcome.toolCallId });
+      if (entry.active) autoApplied++;
+      else queued++;
+    }
+  } catch (err) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Could not persist proposed precedents: ${err instanceof Error ? err.message : String(err)}`, "warning");
+  }
+
+  const ratified = ctx.hasUI ? await ratifyUnreviewedPrecedents(ctx) : 0;
+
+  if (ctx.hasUI) {
+    const stillUnreviewed = unreviewedPrecedents(ctx.cwd).length;
+    const precedentNote = autoApplied + queued + ratified > 0 ? ` ${autoApplied} precedent(s) auto-applied, ${ratified} ratified this run, ${stillUnreviewed} still unreviewed.` : "";
+    ctx.ui.notify(`${PREFIX} Reviewed ${pairs.length} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}.${precedentNote}`, flagged > 0 ? "warning" : "info");
+  }
+}
+
+/** `/tribune ratify`: offers every unreviewed precedent for ratification without re-running any Appellate LLM calls. */
+async function tribuneRatify(ctx: ExtensionCommandContext): Promise<void> {
+  if (!ctx.hasUI) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No UI available to ratify precedents interactively`, "warning");
+    return;
+  }
+  const ratified = await ratifyUnreviewedPrecedents(ctx);
+  const stillUnreviewed = unreviewedPrecedents(ctx.cwd).length;
+  ctx.ui.notify(`${PREFIX} Ratified ${ratified} precedent(s) this run, ${stillUnreviewed} still unreviewed.`, "info");
+}
+
 export default function (pi: ExtensionAPI) {
   registerBuiltinWitnessProbes();
 
-  pi.registerCommand("vigil-export", {
-    description: "Export a session's Tort Ledger as sanitized JSON (secrets best-effort redacted; write/edit content never included)",
+  pi.registerCommand("tribune", {
+    description: "pi-tribune: /tribune [status] | review [session-id] | ratify | export [session-id]",
     handler: async (args, ctx) => {
-      const sessionId = args.trim() || ctx.sessionManager.getSessionId();
-      if (!isSafeSessionId(sessionId)) {
-        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
-        return;
-      }
-      const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
-      if (!fs.existsSync(sourcePath)) {
-        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
-        return;
-      }
-      const sanitized = exportLedgerFile(sourcePath);
-      const outPath = path.join(ctx.cwd, `vigil-export-${sessionId}.json`);
-      fs.writeFileSync(outPath, JSON.stringify(sanitized, null, 2), { mode: 0o600 });
-      if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] Exported ${sanitized.length} record(s) to ${outPath}`, "info");
-    },
-  });
+      const trimmed = args.trim();
+      const spaceIdx = trimmed.indexOf(" ");
+      const sub = spaceIdx === -1 ? trimmed : trimmed.slice(0, spaceIdx);
+      const rest = spaceIdx === -1 ? "" : trimmed.slice(spaceIdx + 1).trim();
 
-  pi.registerCommand("vigil-review", {
-    description: "Run the Tier-3 Appellate reviewer over a session's Tort Ledger: compares each Tier-2-reviewed call's pre-execution Magistrate judgment against what actually happened (Milestone 3b; requires vigil.appellateModel configured in .pi/vigil.json)",
-    handler: async (args, ctx) => {
-      const sessionId = args.trim() || ctx.sessionManager.getSessionId();
-      if (!isSafeSessionId(sessionId)) {
-        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
-        return;
-      }
-      const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
-      if (!fs.existsSync(sourcePath)) {
-        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
-        return;
-      }
-      const pairs = findReviewablePairs(readLedgerFile(sourcePath));
-      if (pairs.length === 0) {
-        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
-        return;
-      }
-      const config = loadMagistrateConfig(ctx.cwd);
-      const outcomes = await reviewSession(pairs, { modelRegistry: ctx.modelRegistry, config, sessionId: ctx.sessionManager.getSessionId(), appendUsage: pi.appendUsage });
-      const outPath = path.join(ctx.cwd, `vigil-review-${sessionId}.json`);
-      fs.writeFileSync(outPath, JSON.stringify(outcomes, null, 2), { mode: 0o600 });
-      const flagged = outcomes.filter((o) => isAppellateFinding(o) && o.misrepresentation).length;
-      const unavailableCount = outcomes.filter((o) => !isAppellateFinding(o)).length;
-
-      // Persist every proposed precedent (ADR-0002 QST-APPELLATE-CADENCE),
-      // then offer any still-pending ones (new from this run, or left over
-      // from a past one) for ratification. Never let a precedents-file
-      // hiccup turn an otherwise-successful review into a failed command —
-      // the review's own report is already written above regardless.
-      let autoApplied = 0;
-      let queued = 0;
-      try {
-        for (const outcome of outcomes) {
-          if (!isAppellateFinding(outcome) || !outcome.precedentProposal) continue;
-          const entry = proposePrecedent(ctx.cwd, outcome.precedentProposal, { sessionId, toolCallId: outcome.toolCallId });
-          if (entry.active) autoApplied++;
-          else queued++;
-        }
-      } catch (err) {
-        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] Could not persist proposed precedents: ${err instanceof Error ? err.message : String(err)}`, "warning");
-      }
-
-      let ratified = 0;
-      if (ctx.hasUI) {
-        try {
-          for (const precedent of pendingPrecedents(ctx.cwd)) {
-            const approve = await ctx.ui.confirm(
-              "pi-vigil precedent ratification",
-              `(${precedent.type}) ${precedent.question}\n\n${precedent.rationale}\n\nApprove this as active guidance for the Magistrate?`,
-            );
-            ratifyPrecedent(ctx.cwd, precedent.id, approve ? "approve" : "reject");
-            ratified++;
-          }
-        } catch (err) {
-          ctx.ui.notify(`[pi-vigil] Precedent ratification stopped early: ${err instanceof Error ? err.message : String(err)}`, "warning");
-        }
-      }
-
-      if (ctx.hasUI) {
-        const stillPending = pendingPrecedents(ctx.cwd).length;
-        const precedentNote = autoApplied + queued + ratified > 0 ? ` ${autoApplied} precedent(s) auto-applied, ${ratified} ratified this run, ${stillPending} still pending.` : "";
-        ctx.ui.notify(`[pi-vigil] Reviewed ${pairs.length} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}.${precedentNote}`, flagged > 0 ? "warning" : "info");
+      switch (sub) {
+        case "":
+        case "status":
+          return tribuneStatus(ctx);
+        case "review":
+          return tribuneReview(rest, ctx, pi.appendUsage);
+        case "ratify":
+          return tribuneRatify(ctx);
+        case "export":
+          return tribuneExport(rest, ctx);
+        default:
+          if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, or export`, "error");
       }
     },
   });
@@ -128,12 +198,12 @@ export default function (pi: ExtensionAPI) {
   pi.on("tool_call", async (event, ctx) => {
     const config = loadStatuteConfig(ctx.cwd);
     for (const warning of config.warnings) {
-      if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] ${warning}`, "warning");
+      if (ctx.hasUI) ctx.ui.notify(`${PREFIX} ${warning}`, "warning");
     }
 
     const result = evaluatePermission(event, config, ctx.cwd);
 
-    const record: TortLedgerRecord = {
+    const record: CaseLedgerRecord = {
       id: newLedgerRecordId(),
       timestamp: new Date().toISOString(),
       sessionId: ctx.sessionManager.getSessionId(),
@@ -156,15 +226,15 @@ export default function (pi: ExtensionAPI) {
         // the worker's actual tool call — the decision above stands
         // regardless.
         if (ctx.hasUI) {
-          ctx.ui.notify(`[pi-vigil] Failed to write Tort Ledger entry: ${err instanceof Error ? err.message : String(err)}`, "warning");
+          ctx.ui.notify(`${PREFIX} Failed to write Case Ledger entry: ${err instanceof Error ? err.message : String(err)}`, "warning");
         }
       }
       return toolResult;
     }
 
     if (result.disposition === "deny") {
-      if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] Blocked: ${result.reason}`, "error");
-      return finish({ block: true, reason: `[pi-vigil] ${result.reason}` });
+      if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Blocked: ${result.reason}`, "error");
+      return finish({ block: true, reason: `${PREFIX} ${result.reason}` });
     }
 
     if (result.disposition === "allow") {
@@ -192,8 +262,8 @@ export default function (pi: ExtensionAPI) {
       }
       if (magistrateOutcome.verdict === "inquire") {
         const reason = magistrateOutcome.inquiry ?? result.reason;
-        if (ctx.hasUI) ctx.ui.notify(`[pi-vigil] Magistrate asked for clarification: ${reason}`, "warning");
-        return finish({ block: true, reason: `[pi-vigil] ${reason}` });
+        if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Magistrate asked for clarification: ${reason}`, "warning");
+        return finish({ block: true, reason: `${PREFIX} ${reason}` });
       }
       // "escalate": fall through to the human-facing path below.
     } else {
@@ -202,20 +272,20 @@ export default function (pi: ExtensionAPI) {
     }
 
     if (!ctx.hasUI) {
-      return finish({ block: true, reason: `[pi-vigil] ${result.reason} (no UI available to confirm)` });
+      return finish({ block: true, reason: `${PREFIX} ${result.reason} (no UI available to confirm)` });
     }
-    const allowed = await ctx.ui.confirm("pi-vigil", `${result.reason}\n\nAllow this "${event.toolName}" call?`);
+    const allowed = await ctx.ui.confirm("pi-tribune", `${result.reason}\n\nAllow this "${event.toolName}" call?`);
     record.humanDecision = allowed ? "allow" : "deny";
     if (!allowed) {
-      return finish({ block: true, reason: "[pi-vigil] Blocked by user" });
+      return finish({ block: true, reason: `${PREFIX} Blocked by user` });
     }
     return finish(undefined);
   });
 
-  // Milestone 3b: records what actually happened after a call executed, as
-  // its own append-only line (never a mutation of the tool_call record
-  // above) correlated by toolCallId — the raw material a future Appellate
-  // reviewer needs to compare pre-execution claims against reality.
+  // Records what actually happened after a call executed, as its own
+  // append-only line (never a mutation of the tool_call record above)
+  // correlated by toolCallId — the raw material the Appellate reviewer
+  // needs to compare pre-execution claims against reality.
   pi.on("tool_result", async (event, ctx) => {
     try {
       const record: PostExecutionOutcomeRecord = {
@@ -231,7 +301,7 @@ export default function (pi: ExtensionAPI) {
       appendLedgerRecord(record, ctx.cwd);
     } catch (err) {
       if (ctx.hasUI) {
-        ctx.ui.notify(`[pi-vigil] Failed to write post-execution outcome: ${err instanceof Error ? err.message : String(err)}`, "warning");
+        ctx.ui.notify(`${PREFIX} Failed to write post-execution outcome: ${err instanceof Error ? err.message : String(err)}`, "warning");
       }
     }
     return undefined;

@@ -1,5 +1,5 @@
 /**
- * Pairs a Tier-2-reviewed `TortLedgerRecord` with its matching
+ * Pairs a Tier-2-reviewed `CaseLedgerRecord` with its matching
  * `PostExecutionOutcomeRecord` by `toolCallId`, from a session's raw
  * ledger lines (ADR-0002, Milestone 3b).
  *
@@ -10,15 +10,15 @@
  * either — both are correctly absent from the result, not a bug.
  */
 import { isPostExecutionOutcomeRecord } from "../ledger/types.ts";
-import type { AnyLedgerRecord, PostExecutionOutcomeRecord, TortLedgerRecord } from "../ledger/types.ts";
+import type { AnyLedgerRecord, PostExecutionOutcomeRecord, CaseLedgerRecord } from "../ledger/types.ts";
 
 export interface ReviewablePair {
-  evaluation: TortLedgerRecord;
+  evaluation: CaseLedgerRecord;
   outcome: PostExecutionOutcomeRecord;
 }
 
 export function findReviewablePairs(records: AnyLedgerRecord[]): ReviewablePair[] {
-  const evaluationsByToolCallId = new Map<string, TortLedgerRecord>();
+  const evaluationsByToolCallId = new Map<string, CaseLedgerRecord>();
   for (const record of records) {
     if (!isPostExecutionOutcomeRecord(record) && record.magistrateVerdict !== undefined) {
       evaluationsByToolCallId.set(record.toolCallId, record);

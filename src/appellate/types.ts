@@ -15,12 +15,12 @@ export type PrecedentType = "tightening" | "loosening";
 
 /**
  * A proposed ICL guidance change (`QST-APPELLATE-CADENCE`'s Option B):
- * `"tightening"` precedents (a sharper question to ask next time) are
- * meant to auto-apply; `"loosening"` precedents (relaxing an existing
- * check) are meant to require human ratification via `/vigil-review`.
- * Milestone 3b's first slice only ever *proposes* these — nothing here
- * yet writes `vigil-precedents.json` or feeds a precedent back into the
- * Magistrate's prompt; that's the next slice.
+ * `"tightening"` precedents (a sharper question to ask next time) auto-
+ * apply (up to a cap); `"loosening"` precedents (relaxing an existing
+ * check) require human ratification via `/tribune review` or
+ * `/tribune ratify`. `src/precedents/store.ts` persists and applies
+ * these; this type is just the raw proposal an Appellate finding carries
+ * before that happens.
  */
 export interface PrecedentProposal {
   type: PrecedentType;

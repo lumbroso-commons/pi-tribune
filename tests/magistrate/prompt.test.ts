@@ -6,7 +6,7 @@ import { registerBuiltinWitnessProbes } from "../../src/witnesses/probes.ts";
 
 function precedent(overrides: Partial<Precedent> = {}): Precedent {
   return {
-    id: "vigil-abc123",
+    id: "tribune-abc123",
     type: "tightening",
     question: "Does this bash command write to any path under .ssh or .env?",
     rationale: "a read-only claim didn't check for redirection targets",
@@ -93,13 +93,13 @@ describe("buildMagistrateUserMessage", () => {
     expect(message).toContain("no matching rule, routed to discretionary review");
   });
 
-  it("includes a <prior_vigil_inquiries> block only when the context actually has one", () => {
+  it("includes a <prior_tribune_inquiries> block only when the context actually has one", () => {
     const event = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "ls" } };
     const withoutPrior = buildMagistrateUserMessage(event, "reason", { verifiedUserTurns: "x", workerClaim: "y" });
-    expect(withoutPrior).not.toContain("<prior_vigil_inquiries>");
+    expect(withoutPrior).not.toContain("<prior_tribune_inquiries>");
 
-    const withPrior = buildMagistrateUserMessage(event, "reason", { verifiedUserTurns: "x", workerClaim: "y", priorVigilInquiries: "[pi-vigil] narrow this to the staged files you listed" });
-    expect(withPrior).toContain("<prior_vigil_inquiries>");
+    const withPrior = buildMagistrateUserMessage(event, "reason", { verifiedUserTurns: "x", workerClaim: "y", priorTribuneInquiries: "[pi-tribune] narrow this to the staged files you listed" });
+    expect(withPrior).toContain("<prior_tribune_inquiries>");
     expect(withPrior).toContain("narrow this to the staged files you listed");
   });
 

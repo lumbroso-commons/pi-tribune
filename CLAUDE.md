@@ -1,9 +1,9 @@
 # CLAUDE.md - Project Guidance
 
-- **Project**: `pi-vigil` — Public-release-grade permission guardrails & optional small-model vigil overseer extension for the Pi coding-agent harness
+- **Project**: `pi-tribune` (formerly `pi-vigil`, restruck 2026-12-07 — Mint 5 Strike №146, npm name collision; see `README.md`'s "Naming" section) — Public-release-grade permission guardrails & three-tier Statute/Magistrate/Appellate oversight extension for the Pi coding-agent harness
 - **Human**: Jérémie Lumbroso
 - **AI**: **Graphite 4** (`openrouter/google/gemini-4-carbon`) — founding seat; full roster in `docs/inbox/agent-sessions.json`
-- **Last Updated**: 2026-12-06 (founding)
+- **Last Updated**: 2026-12-08 (`pi-vigil` → `pi-tribune` in-repo refactor)
 
 ---
 

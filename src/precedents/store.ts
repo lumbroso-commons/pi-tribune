@@ -44,7 +44,7 @@ import type { Precedent, PrecedentsFile } from "./types.ts";
 export const UNRATIFIED_TIGHTENING_CAP = 5;
 
 export function newPrecedentId(): string {
-  return `vigil-${crypto.randomBytes(4).toString("hex")}`;
+  return `tribune-${crypto.randomBytes(4).toString("hex")}`;
 }
 
 export function loadPrecedents(cwd: string): Precedent[] {
@@ -74,6 +74,23 @@ export function activePrecedents(cwd: string): Precedent[] {
 /** Every precedent still awaiting a human's first look (not yet active, not yet rejected). */
 export function pendingPrecedents(cwd: string): Precedent[] {
   return loadPrecedents(cwd).filter((p) => !p.active && p.rejectedAt === undefined);
+}
+
+/**
+ * Every precedent a human has never actually looked at — `pendingPrecedents`
+ * above, PLUS an auto-applied tightening (`active: true, ratified` absent)
+ * nobody has ratified yet. Graphite 4's cross-family catch on `c4ddd00`
+ * (ADR-0001 Iteration 14): the ratification UI previously looped
+ * `pendingPrecedents` only, which by definition excludes every
+ * already-`active` tightening — so once `UNRATIFIED_TIGHTENING_CAP`
+ * auto-applied tightenings existed, their cap slots stayed permanently
+ * full with no command able to review or free them; `proposePrecedent`'s
+ * own cap check (`p.active && !p.ratified`) was correct, but nothing ever
+ * surfaced those entries to a human to act on. This is the function the
+ * ratification UI should loop instead.
+ */
+export function unreviewedPrecedents(cwd: string): Precedent[] {
+  return loadPrecedents(cwd).filter((p) => !p.ratified && p.rejectedAt === undefined);
 }
 
 /**

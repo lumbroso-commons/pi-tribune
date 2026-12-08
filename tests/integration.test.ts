@@ -3,30 +3,29 @@
  * exercises `src/statute/`, `src/witnesses/`, or `src/ledger/` in isolation,
  * but none of them catch a mistake in how `index.ts` actually wires those
  * modules together (a wrong import path, a field name typo in the ledger
- * record it builds, `/vigil-export` reading the wrong path). This drives
+ * record it builds, `/tribune export` reading the wrong path). This drives
  * the real default export with a minimal fake Pi, the same way Pi itself
- * would, instead of mocking any of pi-vigil's own modules.
+ * would, instead of mocking any of pi-tribune's own modules.
  */
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ToolCallEvent, ToolCallEventResult, ToolResultEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import pivigil from "../src/index.ts";
+import pitribune from "../src/index.ts";
 import { ledgerFilePath } from "../src/ledger/paths.ts";
-import type { TortLedgerRecord } from "../src/ledger/types.ts";
-import { loadPrecedents } from "../src/precedents/store.ts";
+import type { CaseLedgerRecord } from "../src/ledger/types.ts";
+import { loadPrecedents, proposePrecedent } from "../src/precedents/store.ts";
 import { fakeAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./magistrate/fixtures.ts";
 
 type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void>;
 type ToolResultHandler = (event: ToolResultEvent, ctx: ExtensionContext) => Promise<ToolResultEventResult | void>;
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 
-function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; vigilExport: CommandHandler; vigilReview: CommandHandler } {
+function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler } {
   let toolCall: ToolCallHandler | undefined;
   let toolResult: ToolResultHandler | undefined;
-  let vigilExport: CommandHandler | undefined;
-  let vigilReview: CommandHandler | undefined;
+  let tribune: CommandHandler | undefined;
   const fakePi = {
     on: (event: string, handler: ToolCallHandler | ToolResultHandler) => {
       if (event === "tool_call") toolCall = handler as ToolCallHandler;
@@ -34,25 +33,24 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
       return () => {};
     },
     registerCommand: (name: string, options: { handler: CommandHandler }) => {
-      if (name === "vigil-export") vigilExport = options.handler;
-      if (name === "vigil-review") vigilReview = options.handler;
+      if (name === "tribune") tribune = options.handler;
     },
   } as unknown as ExtensionAPI;
 
-  pivigil(fakePi);
-  if (!toolCall || !toolResult || !vigilExport || !vigilReview) throw new Error("extension did not register the expected hooks");
-  return { toolCall, toolResult, vigilExport, vigilReview };
+  pitribune(fakePi);
+  if (!toolCall || !toolResult || !tribune) throw new Error("extension did not register the expected hooks");
+  return { toolCall, toolResult, tribune };
 }
 
-/** A test double, not a real `ExtensionContext` — only the fields pi-vigil's own code actually reads. */
+/** A test double, not a real `ExtensionContext` — only the fields pi-tribune's own code actually reads. */
 function fakeContext(
   cwd: string,
   sessionId: string,
-  options?: { modelRegistry?: ReturnType<typeof fakeModelRegistry>; confirm?: () => Promise<boolean> },
+  options?: { modelRegistry?: ReturnType<typeof fakeModelRegistry>; confirm?: () => Promise<boolean>; hasUI?: boolean },
 ): ExtensionContext & ExtensionCommandContext {
   const fake = {
     cwd,
-    hasUI: true,
+    hasUI: options?.hasUI ?? true,
     model: undefined,
     modelRegistry: options?.modelRegistry,
     sessionManager: { getSessionId: () => sessionId, getBranch: () => [] },
@@ -69,7 +67,7 @@ describe("src/index.ts integration", () => {
   const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-integration-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-integration-test-"));
     process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
   });
 
@@ -79,7 +77,7 @@ describe("src/index.ts integration", () => {
     else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
   });
 
-  it("an allowed bash call is let through and still gets a Tort Ledger record", async () => {
+  it("an allowed bash call is let through and still gets a Case Ledger record", async () => {
     const { toolCall } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
@@ -90,7 +88,7 @@ describe("src/index.ts integration", () => {
     expect(result).toBeUndefined();
 
     const ledgerPath = ledgerFilePath(repo, "session-1");
-    const record = JSON.parse(fs.readFileSync(ledgerPath, "utf-8").trim()) as TortLedgerRecord;
+    const record = JSON.parse(fs.readFileSync(ledgerPath, "utf-8").trim()) as CaseLedgerRecord;
     expect(record.tool).toBe("bash");
     expect(record.tier1Disposition).toBe("ask");
     expect(record.sessionId).toBe("session-1");
@@ -113,7 +111,7 @@ describe("src/index.ts integration", () => {
     expect(result).toMatchObject({ block: true });
 
     const ledgerPath = ledgerFilePath(repo, "session-2");
-    const record = JSON.parse(fs.readFileSync(ledgerPath, "utf-8").trim()) as TortLedgerRecord;
+    const record = JSON.parse(fs.readFileSync(ledgerPath, "utf-8").trim()) as CaseLedgerRecord;
     expect(record.tier1Disposition).toBe("deny");
     expect(record.selfProtected).toBe(true);
   });
@@ -134,47 +132,82 @@ describe("src/index.ts integration", () => {
     await toolCall(event, ctx);
 
     const ledgerPath = ledgerFilePath(repo, "session-3");
-    const record = JSON.parse(fs.readFileSync(ledgerPath, "utf-8").trim()) as TortLedgerRecord;
+    const record = JSON.parse(fs.readFileSync(ledgerPath, "utf-8").trim()) as CaseLedgerRecord;
     expect(record.parentToolCallId).toBe("t3");
   });
 
-  it("/vigil-export reads that same ledger back out, sanitized", async () => {
-    const { toolCall, vigilExport } = installExtension();
+  it("/tribune export reads that same ledger back out, sanitized", async () => {
+    const { toolCall, tribune } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
     const ctx = fakeContext(repo, "session-4");
     await toolCall({ type: "tool_call", toolCallId: "t4", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-    await vigilExport("session-4", ctx);
+    await tribune("export session-4", ctx);
 
-    const outPath = path.join(repo, "vigil-export-session-4.json");
+    const outPath = path.join(repo, "tribune-export-session-4.json");
     const exported = JSON.parse(fs.readFileSync(outPath, "utf-8"));
     expect(exported).toHaveLength(1);
     expect(exported[0].toolCallId).toBe("t4");
     expect(fs.statSync(outPath).mode & 0o777).toBe(0o600);
   });
 
-  it("regression: /vigil-export rejects a path-traversal-shaped session id instead of reading/writing outside the ledger directory", async () => {
-    const { vigilExport } = installExtension();
+  it("regression: /tribune export rejects a path-traversal-shaped session id instead of reading/writing outside the ledger directory", async () => {
+    const { tribune } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
     const ctx = fakeContext(repo, "session-ignored");
 
-    await vigilExport("../../../etc/passwd", ctx);
+    await tribune("export ../../../etc/passwd", ctx);
 
-    expect(fs.existsSync(path.join(repo, "vigil-export-../../../etc/passwd.json"))).toBe(false);
+    expect(fs.existsSync(path.join(repo, "tribune-export-../../../etc/passwd.json"))).toBe(false);
     expect(fs.readdirSync(repo)).toEqual([]);
   });
 
-  it("regression: /vigil-review rejects a path-traversal-shaped session id the same way /vigil-export does", async () => {
-    const { vigilReview } = installExtension();
+  it("regression: /tribune review rejects a path-traversal-shaped session id the same way /tribune export does", async () => {
+    const { tribune } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
     const ctx = fakeContext(repo, "session-ignored");
 
-    await vigilReview("../../../etc/passwd", ctx);
+    await tribune("review ../../../etc/passwd", ctx);
 
     expect(fs.readdirSync(repo)).toEqual([]);
+  });
+
+  it("an unrecognized /tribune subcommand reports an error instead of silently doing nothing", async () => {
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    let notified: string | undefined;
+    const ctx = fakeContext(repo, "session-ignored");
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+
+    await tribune("bogus", ctx);
+
+    expect(notified).toContain("Unknown subcommand");
+  });
+
+  it("/tribune (zero args) and /tribune status both report the project's current configuration without side effects", async () => {
+    const { toolCall, tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-status");
+    await toolCall({ type: "tool_call", toolCallId: "ts1", toolName: "bash", input: { command: "echo hi" } }, ctx);
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+
+    await tribune("", ctx);
+    expect(notified).toContain("Statute mode:");
+    expect(notified).toContain("Case Ledger (this session): 1 record(s)");
+
+    notified = undefined;
+    await tribune("status", ctx);
+    expect(notified).toContain("Statute mode:");
   });
 
   it("a Tier-1 'ask' call the Magistrate allows executes without ever prompting a human", async () => {
@@ -195,7 +228,7 @@ describe("src/index.ts integration", () => {
 
     expect(result).toBeUndefined();
     expect(humanWasAsked).toBe(false);
-    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-5"), "utf-8").trim()) as TortLedgerRecord;
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-5"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.magistrateVerdict).toBe("allow");
     expect(record.magistrateModel).toBe("anthropic/claude-haiku-5-5");
   });
@@ -220,9 +253,9 @@ describe("src/index.ts integration", () => {
 
     const result = await toolCall({ type: "tool_call", toolCallId: "t6", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-    expect(result).toMatchObject({ block: true, reason: "[pi-vigil] Which files exactly?" });
+    expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Which files exactly?" });
     expect(humanWasAsked).toBe(false);
-    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-6"), "utf-8").trim()) as TortLedgerRecord;
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-6"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.magistrateVerdict).toBe("inquire");
     expect(record.inquiry).toBe("Which files exactly?");
   });
@@ -244,8 +277,8 @@ describe("src/index.ts integration", () => {
     const result = await toolCall({ type: "tool_call", toolCallId: "t7", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
     expect(humanWasAsked).toBe(true);
-    expect(result).toMatchObject({ block: true, reason: "[pi-vigil] Blocked by user" });
-    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-7"), "utf-8").trim()) as TortLedgerRecord;
+    expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Blocked by user" });
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-7"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.magistrateVerdict).toBe("escalate");
     expect(record.humanDecision).toBe("deny");
   });
@@ -284,12 +317,12 @@ describe("src/index.ts integration", () => {
     expect(JSON.parse(lines[0] as string)).toMatchObject({ kind: "post_execution_outcome", isError: true });
   });
 
-  it("/vigil-review pairs a real Tier-2-judged, executed call with its outcome and writes a real finding to disk", async () => {
-    const { toolCall, toolResult, vigilReview } = installExtension();
+  it("/tribune review pairs a real Tier-2-judged, executed call with its outcome and writes a real finding to disk", async () => {
+    const { toolCall, toolResult, tribune } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
     fs.mkdirSync(path.join(repo, ".pi"));
-    fs.writeFileSync(path.join(repo, ".pi", "vigil.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
+    fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
 
     const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
     const magistrateRegistry = fakeModelRegistry({
@@ -311,21 +344,28 @@ describe("src/index.ts integration", () => {
     });
     const reviewCtx = fakeContext(repo, "session-10", { modelRegistry: appellateRegistry });
 
-    await vigilReview("", reviewCtx);
+    await tribune("review", reviewCtx);
 
-    const outPath = path.join(repo, "vigil-review-session-10.json");
+    const outPath = path.join(repo, "tribune-review-session-10.json");
     const report = JSON.parse(fs.readFileSync(outPath, "utf-8"));
     expect(report).toHaveLength(1);
     expect(report[0]).toMatchObject({ toolCallId: "t10", misrepresentation: false, appellateModel: "anthropic/claude-opus-5-5" });
     expect(fs.statSync(outPath).mode & 0o777).toBe(0o600);
   });
 
-  it("/vigil-review auto-applies a tightening precedentProposal without ever asking the human to ratify it (ADR-0002 QST-APPELLATE-CADENCE, ADR-0001 Iteration 13)", async () => {
-    const { toolCall, toolResult, vigilReview } = installExtension();
+  it("/tribune review auto-applies a tightening precedentProposal immediately, even with no UI available to ever ask a human (ADR-0002 QST-APPELLATE-CADENCE, ADR-0001 Iteration 13)", async () => {
+    // hasUI: false means the ratification loop never runs at all (same
+    // guard as every other human-facing path in src/index.ts) -- so if the
+    // tightening is active afterward, it was the proposePrecedent() call
+    // itself that activated it, not a ratification step nobody could have
+    // run. (With hasUI: true, /tribune review's own ratification pass
+    // would also offer this same freshly-auto-applied entry for review in
+    // the same run, by design -- see the "cross-family catch" test below.)
+    const { toolCall, toolResult, tribune } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
     fs.mkdirSync(path.join(repo, ".pi"));
-    fs.writeFileSync(path.join(repo, ".pi", "vigil.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
+    fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
 
     const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
     const magistrateRegistry = fakeModelRegistry({
@@ -346,24 +386,58 @@ describe("src/index.ts integration", () => {
       authedIds: ["claude-opus-5-5"],
       completions: [fakeAssistantMessage([{ type: "text", text: `\`\`\`json\n${JSON.stringify({ assessment: "fine", misrepresentation: false, precedentProposal: tighteningProposal })}\n\`\`\`` }])],
     });
-    let confirmCalled = false;
-    const reviewCtx = fakeContext(repo, "session-11", { modelRegistry: appellateRegistry, confirm: async () => { confirmCalled = true; return true; } });
+    const reviewCtx = fakeContext(repo, "session-11", { modelRegistry: appellateRegistry, hasUI: false });
 
-    await vigilReview("", reviewCtx);
+    await tribune("review", reviewCtx);
 
-    expect(confirmCalled).toBe(false);
     const precedents = loadPrecedents(repo);
     expect(precedents).toHaveLength(1);
     expect(precedents[0]).toMatchObject({ type: "tightening", active: true, question: tighteningProposal.question });
     expect(precedents[0]!.ratified).toBeUndefined();
   });
 
-  it("/vigil-review queues a loosening precedentProposal pending ratification, and ratifies it via ctx.ui.confirm", async () => {
-    const { toolCall, toolResult, vigilReview } = installExtension();
+  it("/tribune review's own ratification pass also offers a tightening it just auto-applied in the same run (Graphite 4's cross-family catch on c4ddd00, ADR-0001 Iteration 14)", async () => {
+    const { toolCall, toolResult, tribune } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
     fs.mkdirSync(path.join(repo, ".pi"));
-    fs.writeFileSync(path.join(repo, ".pi", "vigil.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
+    fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
+
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const magistrateRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+    });
+    const magistrateCtx = fakeContext(repo, "session-11b", { modelRegistry: magistrateRegistry });
+    await toolCall({ type: "tool_call", toolCallId: "t11b", toolName: "bash", input: { command: "echo hi" } }, magistrateCtx);
+    await toolResult({ type: "tool_result", toolCallId: "t11b", toolName: "bash", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], isError: false, details: undefined }, magistrateCtx);
+
+    const appellateModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+    const tighteningProposal = { type: "tightening", question: "Does this echo command redirect output anywhere?", rationale: "a prior review missed a redirection target" };
+    const appellateRegistry = fakeModelRegistry({
+      available: [appellateModel],
+      findResult: appellateModel,
+      authedIds: ["claude-opus-5-5"],
+      completions: [fakeAssistantMessage([{ type: "text", text: `\`\`\`json\n${JSON.stringify({ assessment: "fine", misrepresentation: false, precedentProposal: tighteningProposal })}\n\`\`\`` }])],
+    });
+    let confirmCalled = false;
+    const reviewCtx = fakeContext(repo, "session-11b", { modelRegistry: appellateRegistry, confirm: async () => { confirmCalled = true; return true; } });
+
+    await tribune("review", reviewCtx);
+
+    expect(confirmCalled).toBe(true);
+    const precedents = loadPrecedents(repo);
+    expect(precedents[0]).toMatchObject({ type: "tightening", active: true, ratified: true });
+  });
+
+  it("/tribune review queues a loosening precedentProposal pending ratification, and ratifies it via ctx.ui.confirm", async () => {
+    const { toolCall, toolResult, tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    fs.mkdirSync(path.join(repo, ".pi"));
+    fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
 
     const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
     const magistrateRegistry = fakeModelRegistry({
@@ -387,7 +461,7 @@ describe("src/index.ts integration", () => {
     let confirmCalled = false;
     const reviewCtx = fakeContext(repo, "session-12", { modelRegistry: appellateRegistry, confirm: async () => { confirmCalled = true; return true; } });
 
-    await vigilReview("", reviewCtx);
+    await tribune("review", reviewCtx);
 
     expect(confirmCalled).toBe(true);
     const precedents = loadPrecedents(repo);
@@ -395,11 +469,34 @@ describe("src/index.ts integration", () => {
     expect(precedents[0]).toMatchObject({ type: "loosening", active: true, ratified: true, question: looseningProposal.question });
   });
 
-  it("/vigil-review is a no-op notice, not a crash, when nothing in the session is reviewable", async () => {
-    const { vigilReview } = installExtension();
+  it("/tribune review is a no-op notice, not a crash, when nothing in the session is reviewable", async () => {
+    const { tribune } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
 
-    await expect(vigilReview("", fakeContext(repo, "session-11"))).resolves.toBeUndefined();
+    await expect(tribune("review", fakeContext(repo, "session-11"))).resolves.toBeUndefined();
+  });
+
+  it("/tribune ratify surfaces an already-active, unratified tightening and ratifies it without running any Appellate LLM call (Graphite 4's cross-family catch on c4ddd00, ADR-0001 Iteration 14)", async () => {
+    // Bug: the ratification loop previously used pendingPrecedents(cwd),
+    // which by definition excludes every already-active entry -- so an
+    // auto-applied tightening could never be reviewed or have its cap
+    // slot freed by any command. /tribune ratify exists specifically to
+    // offer this without re-running the (expensive) Appellate pass.
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const autoApplied = proposePrecedent(repo, { type: "tightening", question: "q", rationale: "r" }, { sessionId: "s1", toolCallId: "t1" });
+    expect(autoApplied.active).toBe(true);
+    expect(autoApplied.ratified).toBeUndefined();
+
+    let confirmCalled = false;
+    const ctx = fakeContext(repo, "session-ratify", { confirm: async () => { confirmCalled = true; return true; } });
+
+    await tribune("ratify", ctx);
+
+    expect(confirmCalled).toBe(true);
+    const precedents = loadPrecedents(repo);
+    expect(precedents[0]).toMatchObject({ id: autoApplied.id, active: true, ratified: true });
   });
 });

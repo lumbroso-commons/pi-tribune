@@ -1,7 +1,7 @@
 /**
- * Reads `vigil.magistrateModel` / `vigil.appellateModel` from `.pi/vigil.json`
- * (ADR-0001 §Decision item 3: "user-overridable via `vigil.magistrateModel` /
- * `vigil.appellateModel`"). Kept separate from `src/statute/rules.ts` —
+ * Reads `tribune.magistrateModel` / `tribune.appellateModel` from `.pi/tribune.json`
+ * (ADR-0001 §Decision item 3: "user-overridable via `tribune.magistrateModel` /
+ * `tribune.appellateModel`"). Kept separate from `src/statute/rules.ts` —
  * that loader parses Tier-1 permission rules, not Tier-2/3 bench config.
  */
 import * as fs from "node:fs";
@@ -15,7 +15,7 @@ export interface MagistrateConfig {
 export function loadMagistrateConfig(cwd: string): MagistrateConfig {
   let text: string;
   try {
-    text = fs.readFileSync(path.join(cwd, ".pi", "vigil.json"), "utf8");
+    text = fs.readFileSync(path.join(cwd, ".pi", "tribune.json"), "utf8");
   } catch {
     return {};
   }

@@ -15,8 +15,8 @@
  * This is a best-effort default, not an exhaustive classifier — providers
  * not covered below fall back to using the provider id itself as the
  * family (safe: cross-family separation just becomes a no-op for that
- * provider, never a wrong pairing). `vigil.magistrateModel` /
- * `vigil.appellateModel` always win when configured and usable; this
+ * provider, never a wrong pairing). `tribune.magistrateModel` /
+ * `tribune.appellateModel` always win when configured and usable; this
  * only runs when the user hasn't picked for themselves.
  */
 import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
@@ -76,7 +76,7 @@ function idSegments(modelId: string): string[] {
  * community endpoint often logs prompts for training and has flaky
  * tool-calling — exactly the two properties a role that reads the
  * Worker's real bash commands and user turns can least afford. Explicit
- * `vigil.magistrateModel`/`vigil.appellateModel` configuration still wins
+ * `tribune.magistrateModel`/`tribune.appellateModel` configuration still wins
  * regardless (the user asked for it by name); only *auto-select* excludes
  * these.
  */
@@ -196,7 +196,7 @@ export function selectBenchModel(
  * authority to whatever's least capable, not most. Rather than guess at
  * a "most capable" heuristic from cost alone (an even cruder proxy than
  * "cheapest" already is for the Magistrate), this requires explicit
- * configuration — `vigil.appellateModel` in `.pi/vigil.json` — and
+ * configuration — `tribune.appellateModel` in `.pi/tribune.json` — and
  * returns `undefined` (unavailable) otherwise, same fail-safe shape as
  * `MagistrateUnavailable`: no Appellate review happening at all is
  * strictly safer than reviewing with a model nobody chose for the job.

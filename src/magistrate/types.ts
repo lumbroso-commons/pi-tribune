@@ -55,9 +55,9 @@ export interface MagistrateUnavailable {
    * Set whenever a bench model was actually selected before things went
    * wrong (a provider error, an unparseable response, ...) — absent only
    * when `selectBenchModel` itself found nothing eligible. Graphite 4's
-   * catch (ADR-0001 Iteration 12): without this, `TortLedgerRecord` has no
+   * catch (ADR-0001 Iteration 12): without this, `CaseLedgerRecord` has no
    * `magistrateModel` at all on a failed consultation, so debugging which
-   * model actually ran means re-deriving it from `.pi/vigil.json` and the
+   * model actually ran means re-deriving it from `.pi/tribune.json` and the
    * worker's own model instead of just reading the record.
    */
   magistrateModel?: string;

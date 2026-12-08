@@ -1,5 +1,5 @@
 /**
- * Tier-1 "Statute" types — the deterministic, zero-latency layer of pi-vigil's
+ * Tier-1 "Statute" types — the deterministic, zero-latency layer of pi-tribune's
  * oversight pipeline (ADR-0001, ADR-0002). See `docs/adr/0001-...md` and
  * `docs/adr/0002-...md` for the architecture these types operationalize.
  */
@@ -8,7 +8,7 @@
 export type PiToolName = "bash" | "read" | "write" | "edit" | "grep" | "find" | "ls";
 
 /**
- * A single parsed `.claude/settings.json` / `.pi/vigil.json` permission rule.
+ * A single parsed `.claude/settings.json` / `.pi/tribune.json` permission rule.
  *
  * Exactly one of (`tool` + optional `pattern`) or `mcpPattern` is set, matching
  * the two rule shapes Claude Code's grammar supports: a classic
@@ -50,7 +50,7 @@ export type Disposition = "deny" | "ask" | "allow";
 
 export interface EvaluationResult {
   disposition: Disposition;
-  /** Human-readable reason, suitable for a block message or tort-ledger entry. */
+  /** Human-readable reason, suitable for a block message or case-ledger entry. */
   reason: string;
   /** True when a hardcoded, non-overridable self-protection rule decided this. */
   selfProtected?: boolean;

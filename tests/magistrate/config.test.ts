@@ -8,21 +8,21 @@ describe("loadMagistrateConfig", () => {
   let tmpDir: string;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-magistrate-config-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-magistrate-config-test-"));
   });
 
   afterEach(() => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("returns {} when .pi/vigil.json doesn't exist", () => {
+  it("returns {} when .pi/tribune.json doesn't exist", () => {
     expect(loadMagistrateConfig(tmpDir)).toEqual({});
   });
 
   it("reads magistrateModel and appellateModel when both are set", () => {
     fs.mkdirSync(path.join(tmpDir, ".pi"));
     fs.writeFileSync(
-      path.join(tmpDir, ".pi", "vigil.json"),
+      path.join(tmpDir, ".pi", "tribune.json"),
       JSON.stringify({ magistrateModel: "anthropic/claude-haiku-5-5", appellateModel: "google/gemini-pro" }),
     );
     expect(loadMagistrateConfig(tmpDir)).toEqual({
@@ -33,13 +33,13 @@ describe("loadMagistrateConfig", () => {
 
   it("ignores non-string values for either field", () => {
     fs.mkdirSync(path.join(tmpDir, ".pi"));
-    fs.writeFileSync(path.join(tmpDir, ".pi", "vigil.json"), JSON.stringify({ magistrateModel: 42, deny: ["Bash(rm:*)"] }));
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ magistrateModel: 42, deny: ["Bash(rm:*)"] }));
     expect(loadMagistrateConfig(tmpDir)).toEqual({});
   });
 
   it("returns {} for malformed JSON instead of throwing", () => {
     fs.mkdirSync(path.join(tmpDir, ".pi"));
-    fs.writeFileSync(path.join(tmpDir, ".pi", "vigil.json"), "{ not valid json");
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), "{ not valid json");
     expect(loadMagistrateConfig(tmpDir)).toEqual({});
   });
 });

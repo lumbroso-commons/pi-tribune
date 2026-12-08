@@ -62,7 +62,7 @@ describe("runMagistrateDialectic", () => {
     });
 
     expect(usageRecords).toHaveLength(1);
-    expect(usageRecords[0]).toMatchObject({ kind: "vigil_magistrate", provider: "anthropic", model: "claude-haiku-5-5" });
+    expect(usageRecords[0]).toMatchObject({ kind: "tribune_magistrate", provider: "anthropic", model: "claude-haiku-5-5" });
   });
 
   it("returns an inquire judgment carrying the clarifying question", async () => {
@@ -109,7 +109,7 @@ describe("runMagistrateDialectic", () => {
   });
 
   it("runs a real witness probe when requested, feeds its real result back, and reaches a final verdict", async () => {
-    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-engine-test-"));
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-engine-test-"));
     execFileSync("git", ["init", "-q"], { cwd: repo });
     execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repo });
     execFileSync("git", ["config", "user.name", "Test"], { cwd: repo });
@@ -216,8 +216,8 @@ describe("runMagistrateDialectic", () => {
       expect((outcome as { magistrateModel?: string }).magistrateModel).toBe("anthropic/claude-haiku-5-5");
     });
 
-    it("feeds an active precedent from vigil-precedents.json into the Magistrate's system prompt (ADR-0002 QST-APPELLATE-CADENCE, ADR-0001 Iteration 13)", async () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-precedents-engine-test-"));
+    it("feeds an active precedent from the persisted precedents file into the Magistrate's system prompt (ADR-0002 QST-APPELLATE-CADENCE, ADR-0001 Iteration 13)", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-precedents-engine-test-"));
       const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
       process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
       try {

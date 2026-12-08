@@ -13,7 +13,7 @@ function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "i
   const toolCallId = overrides.toolCallId ?? "t1";
   return {
     evaluation: {
-      id: "vigil-eval",
+      id: "tribune-eval",
       timestamp: "2026-12-07T12:00:00.000Z",
       sessionId: "s1",
       toolCallId,
@@ -31,7 +31,7 @@ function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "i
     },
     outcome: {
       kind: "post_execution_outcome",
-      id: "vigil-outcome",
+      id: "tribune-outcome",
       timestamp: "2026-12-07T12:00:01.000Z",
       sessionId: "s1",
       toolCallId,
@@ -42,7 +42,7 @@ function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "i
 }
 
 describe("reviewPair", () => {
-  it("is unavailable when no vigil.appellateModel is configured — there is no safe cost-based auto-select for a frontier reviewer", async () => {
+  it("is unavailable when no tribune.appellateModel is configured — there is no safe cost-based auto-select for a frontier reviewer", async () => {
     const modelRegistry = fakeModelRegistry({ available: [fakeModel({ provider: "anthropic", id: "claude-opus-5-5" })], findResult: undefined, authedIds: [] });
     const config: MagistrateConfig = {};
 
@@ -50,7 +50,7 @@ describe("reviewPair", () => {
 
     expect(isAppellateFinding(outcome)).toBe(false);
     if (!isAppellateFinding(outcome)) {
-      expect(outcome.reason).toContain("no vigil.appellateModel configured");
+      expect(outcome.reason).toContain("no tribune.appellateModel configured");
       expect(outcome.toolCallId).toBe("t1");
     }
   });

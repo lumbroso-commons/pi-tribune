@@ -3,10 +3,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ledgerFilePath } from "../../src/ledger/paths.ts";
-import type { TortLedgerRecord } from "../../src/ledger/types.ts";
+import type { CaseLedgerRecord } from "../../src/ledger/types.ts";
 import { appendLedgerRecord, newLedgerRecordId } from "../../src/ledger/writer.ts";
 
-function sampleRecord(overrides: Partial<TortLedgerRecord> = {}): TortLedgerRecord {
+function sampleRecord(overrides: Partial<CaseLedgerRecord> = {}): CaseLedgerRecord {
   return {
     id: newLedgerRecordId(),
     timestamp: new Date().toISOString(),
@@ -25,7 +25,7 @@ describe("appendLedgerRecord", () => {
   const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-ledger-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-ledger-test-"));
     process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
   });
 
@@ -48,8 +48,8 @@ describe("appendLedgerRecord", () => {
 
   it("appends a second record on a new line, rather than overwriting the first", () => {
     const cwd = path.join(tmpDir, "repo");
-    const first = sampleRecord({ id: "vigil-00000001" });
-    const second = sampleRecord({ id: "vigil-00000002" });
+    const first = sampleRecord({ id: "tribune-00000001" });
+    const second = sampleRecord({ id: "tribune-00000002" });
     appendLedgerRecord(first, cwd);
     appendLedgerRecord(second, cwd);
 
@@ -58,8 +58,8 @@ describe("appendLedgerRecord", () => {
       .readFileSync(filePath, "utf-8")
       .trimEnd()
       .split("\n")
-      .map((line) => JSON.parse(line) as TortLedgerRecord);
-    expect(lines.map((r) => r.id)).toEqual(["vigil-00000001", "vigil-00000002"]);
+      .map((line) => JSON.parse(line) as CaseLedgerRecord);
+    expect(lines.map((r) => r.id)).toEqual(["tribune-00000001", "tribune-00000002"]);
   });
 
   it("the ledger file ends up 0o600 (owner read/write only), matching self-protection's own expectation", () => {

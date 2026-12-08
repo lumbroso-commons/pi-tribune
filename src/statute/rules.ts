@@ -1,6 +1,6 @@
 /**
  * Parsing `.claude/settings.json` `permissions.{allow,ask,deny}` and the
- * optional `.pi/vigil.json` override, into `PermissionRule`s (ADR-0001
+ * optional `.pi/tribune.json` override, into `PermissionRule`s (ADR-0001
  * §Decision item 1).
  */
 import * as fs from "node:fs";
@@ -68,19 +68,19 @@ function readJsonIfExists(file: string, warnings: string[]): Record<string, unkn
 }
 
 /**
- * Load and merge `.claude/settings.json` and `.pi/vigil.json` from `cwd`.
+ * Load and merge `.claude/settings.json` and `.pi/tribune.json` from `cwd`.
  *
- * `.pi/vigil.json` may hold its rules either under a top-level `permissions`
+ * `.pi/tribune.json` may hold its rules either under a top-level `permissions`
  * key (matching `.claude/settings.json`'s shape) or flat at the top level
  * (`{ "deny": [...], "ask": [...], "allow": [...] }`); both are accepted.
  */
 export function loadStatuteConfig(cwd: string): StatuteConfig {
   const warnings: string[] = [];
   const settings = readJsonIfExists(path.join(cwd, ".claude", "settings.json"), warnings);
-  const vigil = readJsonIfExists(path.join(cwd, ".pi", "vigil.json"), warnings);
+  const tribune = readJsonIfExists(path.join(cwd, ".pi", "tribune.json"), warnings);
 
   const rules: PermissionRuleSet = { deny: [], ask: [], allow: [] };
-  for (const source of [settings, vigil]) {
+  for (const source of [settings, tribune]) {
     if (!source) continue;
     const permissions = (typeof source.permissions === "object" && source.permissions !== null ? source.permissions : source) as Record<
       string,
@@ -91,7 +91,7 @@ export function loadStatuteConfig(cwd: string): StatuteConfig {
     parseRuleList(permissions.allow, rules.allow);
   }
 
-  const modeRaw = settings?.permissionMode ?? vigil?.permissionMode;
+  const modeRaw = settings?.permissionMode ?? tribune?.permissionMode;
   const mode: PermissionMode = modeRaw === "auto" ? "auto" : "careful";
 
   return { mode, rules, warnings };

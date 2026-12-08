@@ -97,7 +97,7 @@ export async function runMagistrateDialectic(
   // Namespaced rather than the bare Pi session id, so a future Appellate
   // sidecar call sharing the same session never collides with this one's
   // cache scope despite carrying a different system prompt.
-  const cacheSessionId = `vigil-magistrate-${options.sessionId}`;
+  const cacheSessionId = `tribune-magistrate-${options.sessionId}`;
   const messages: Message[] = [
     {
       role: "user",
@@ -127,7 +127,7 @@ export async function runMagistrateDialectic(
       return unavailable(`Magistrate model ${benchRef} returned an error: ${response.errorMessage ?? "unknown error"}`, benchRef);
     }
 
-    options.appendUsage?.({ kind: "vigil_magistrate", provider: response.provider, model: response.model, usage: response.usage });
+    options.appendUsage?.({ kind: "tribune_magistrate", provider: response.provider, model: response.model, usage: response.usage });
 
     const toolCalls = response.content.filter((block) => block.type === "toolCall");
     if (toolCalls.length === 0 || round === MAX_PROBE_ROUNDS) {
@@ -164,7 +164,7 @@ export async function runMagistrateDialectic(
 
 /**
  * The entry point `src/index.ts` actually calls for a Tier-1 "ask" call:
- * loads `.pi/vigil.json`'s bench config, reads session history, and runs
+ * loads `.pi/tribune.json`'s bench config, reads session history, and runs
  * the dialectic — wrapped so that *any* failure (a throwing config read,
  * a `getBranch()` error, anything `runMagistrateDialectic` itself didn't
  * already catch) degrades to `unavailable` rather than ever propagating

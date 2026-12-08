@@ -1,5 +1,5 @@
 /**
- * Tort Ledger path layout (ADR-0002 QST-TORT-LEDGER-SCOPE, Option C):
+ * Case Ledger path layout (ADR-0002 QST-TORT-LEDGER-SCOPE, Option C):
  * `<ledgerBaseDir>/--<cwd-slug>--/<session-id>.jsonl`.
  *
  * `cwdSlug` reproduces Pi's own session-directory encoding exactly
@@ -9,17 +9,17 @@
  * `~/.pi/agent/sessions/` already uses — not a format invented here.
  */
 import * as path from "node:path";
-import { vigilDir } from "../statute/self-protection.ts";
+import { tribuneDir } from "../statute/self-protection.ts";
 
 export function cwdSlug(cwd: string): string {
   const resolved = path.resolve(cwd);
   return `--${resolved.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
 }
 
-/** `vigilDir()/ledgers`, or `PI_VIGIL_LEDGER_DIR` when set (ADR-0002's CI override). */
+/** `tribuneDir()/ledgers`, or `PI_TRIBUNE_LEDGER_DIR` when set (ADR-0002's CI override). */
 export function ledgerBaseDir(): string {
-  const override = process.env.PI_VIGIL_LEDGER_DIR;
-  return override === undefined || override === "" ? path.join(vigilDir(), "ledgers") : path.resolve(override);
+  const override = process.env.PI_TRIBUNE_LEDGER_DIR;
+  return override === undefined || override === "" ? path.join(tribuneDir(), "ledgers") : path.resolve(override);
 }
 
 export function ledgerDirFor(cwd: string): string {
@@ -31,7 +31,7 @@ export function ledgerFilePath(cwd: string, sessionId: string): string {
 }
 
 /**
- * `/vigil-export [session-id]` / `/vigil-review [session-id]` take their
+ * `/tribune export [session-id]` / `/tribune review [session-id]` take their
  * session id from a human-typed command argument — `path.join` happily
  * resolves a `../`-laden one, letting a crafted argument read a ledger
  * (or write an export file) outside the intended directory entirely

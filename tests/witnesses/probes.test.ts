@@ -12,7 +12,7 @@ describe("built-in witness probes", () => {
   beforeEach(() => {
     clearWitnessProbes();
     registerBuiltinWitnessProbes();
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-probes-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-probes-test-"));
   });
 
   afterEach(() => {
@@ -44,7 +44,7 @@ describe("built-in witness probes", () => {
       expect(result.data).toMatchObject({ exists: true, isSymlink: true, symlinkTarget: realFile });
     });
 
-    it("resolves a relative or ~-prefixed path the same way the rest of pi-vigil does", () => {
+    it("resolves a relative or ~-prefixed path the same way the rest of pi-tribune does", () => {
       fs.writeFileSync(path.join(tmpDir, "rel.txt"), "x");
       const result = runWitnessProbe("path_stat", { path: "rel.txt" }, tmpDir);
       expect(result.ok).toBe(true);
@@ -137,7 +137,7 @@ describe("built-in witness probes", () => {
     });
 
     it("fails gracefully, not by throwing, when run outside a git repository", () => {
-      const nonRepoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-non-repo-"));
+      const nonRepoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-non-repo-"));
       try {
         const result = runWitnessProbe("git_staged_files", {}, nonRepoDir);
         expect(result.ok).toBe(false);
@@ -153,7 +153,7 @@ describe("built-in witness probes", () => {
       // whenever a probe ran outside a git repo. Fixed by piping stderr
       // instead of inheriting it; this asserts the fix didn't also throw away
       // the error detail that stderr piping is still expected to preserve.
-      const nonRepoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-vigil-non-repo-"));
+      const nonRepoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-non-repo-"));
       try {
         const result = runWitnessProbe("git_staged_files", {}, nonRepoDir);
         expect(result.ok).toBe(false);

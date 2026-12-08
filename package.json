@@ -1,7 +1,7 @@
 {
-  "name": "pi-vigil",
+  "name": "pi-tribune",
   "version": "0.1.0",
-  "description": "Deterministic .claude/settings.json-compatible permission guardrails for the Pi coding-agent harness, with an optional small-model vigil overseer. Package name is provisional while the repository is private (ADR-0001).",
+  "description": "Deterministic .claude/settings.json-compatible permission guardrails for the Pi coding-agent harness, with a three-tier Statute -> Magistrate -> Appellate oversight pipeline (intercessio, never imperium). Formerly pi-vigil, restruck as pi-tribune (Mint 5 Strike No. 146) after an npm name collision; package name is provisional while the repository is private (ADR-0001).",
   "type": "module",
   "license": "MIT",
   "keywords": [

@@ -1,10 +1,10 @@
 /**
- * `/vigil-export` sanitization (ADR-0002 QST-TORT-LEDGER-SCOPE's
- * "`/vigil-export` for sanitized repo export").
+ * `/tribune export` sanitization (ADR-0002 QST-TORT-LEDGER-SCOPE's
+ * "`/tribune export` for sanitized repo export").
  *
  * The ledger's `input` field is the whole point of a tort record (it's
  * what gets fact-checked), but it's also exactly where a real secret could
- * be sitting: a `write`/`edit` whose content pi-vigil self-protection
+ * be sitting: a `write`/`edit` whose content pi-tribune self-protection
  * rightfully denied *is* the secret, verbatim, in that denied call's
  * `input`. Exporting the ledger for a bug report, a demo, or a shared
  * precedent corpus must not leak that back out.
@@ -25,7 +25,7 @@
  *   original code exported it untouched — only `input` was ever scrubbed.
  */
 import { readLedgerFile } from "./reader.ts";
-import type { PostExecutionOutcomeRecord, TortLedgerRecord } from "./types.ts";
+import type { PostExecutionOutcomeRecord, CaseLedgerRecord } from "./types.ts";
 import { isPostExecutionOutcomeRecord } from "./types.ts";
 
 const SECRET_PATTERNS: RegExp[] = [
@@ -67,10 +67,10 @@ function sanitizeInput(tool: string, input: unknown): SanitizedInput {
   return { contentDropped: false, secretsRedacted: redacted !== json, preview };
 }
 
-export type SanitizedTortLedgerRecord = Omit<TortLedgerRecord, "input"> & { input: SanitizedInput };
-export type SanitizedLedgerRecord = SanitizedTortLedgerRecord | PostExecutionOutcomeRecord;
+export type SanitizedCaseLedgerRecord = Omit<CaseLedgerRecord, "input"> & { input: SanitizedInput };
+export type SanitizedLedgerRecord = SanitizedCaseLedgerRecord | PostExecutionOutcomeRecord;
 
-export function sanitizeRecordForExport(record: TortLedgerRecord): SanitizedTortLedgerRecord {
+export function sanitizeRecordForExport(record: CaseLedgerRecord): SanitizedCaseLedgerRecord {
   const { input, ...rest } = record;
   return {
     ...rest,

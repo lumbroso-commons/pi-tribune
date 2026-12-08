@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { findReviewablePairs } from "../../src/appellate/pairing.ts";
-import type { AnyLedgerRecord, PostExecutionOutcomeRecord, TortLedgerRecord } from "../../src/ledger/types.ts";
+import type { AnyLedgerRecord, PostExecutionOutcomeRecord, CaseLedgerRecord } from "../../src/ledger/types.ts";
 
-function evaluation(overrides: Partial<TortLedgerRecord>): TortLedgerRecord {
+function evaluation(overrides: Partial<CaseLedgerRecord>): CaseLedgerRecord {
   return {
-    id: "vigil-eval",
+    id: "tribune-eval",
     timestamp: "2026-12-07T12:00:00.000Z",
     sessionId: "s1",
     toolCallId: "t1",
@@ -19,7 +19,7 @@ function evaluation(overrides: Partial<TortLedgerRecord>): TortLedgerRecord {
 function outcome(overrides: Partial<PostExecutionOutcomeRecord>): PostExecutionOutcomeRecord {
   return {
     kind: "post_execution_outcome",
-    id: "vigil-outcome",
+    id: "tribune-outcome",
     timestamp: "2026-12-07T12:00:01.000Z",
     sessionId: "s1",
     toolCallId: "t1",

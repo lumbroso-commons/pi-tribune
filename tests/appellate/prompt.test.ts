@@ -5,7 +5,7 @@ import type { ReviewablePair } from "../../src/appellate/pairing.ts";
 function pair(overrides: { observedFacts?: string; wouldFlipIf?: string; input?: unknown; tier1Reason?: string } = {}): ReviewablePair {
   return {
     evaluation: {
-      id: "vigil-eval",
+      id: "tribune-eval",
       timestamp: "2026-12-07T12:00:00.000Z",
       sessionId: "s1",
       toolCallId: "t1",
@@ -22,7 +22,7 @@ function pair(overrides: { observedFacts?: string; wouldFlipIf?: string; input?:
     },
     outcome: {
       kind: "post_execution_outcome",
-      id: "vigil-outcome",
+      id: "tribune-outcome",
       timestamp: "2026-12-07T12:00:01.000Z",
       sessionId: "s1",
       toolCallId: "t1",
