@@ -1,28 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { familyOf, selectBenchModel } from "../../src/magistrate/bench.ts";
+import { selectBenchModel } from "../../src/magistrate/bench.ts";
 import { fakeModel, fakeModelRegistry } from "./fixtures.ts";
-
-describe("familyOf", () => {
-  it("uses the provider itself for a known single-vendor provider", () => {
-    expect(familyOf(fakeModel({ provider: "anthropic", id: "claude-haiku-5-5" }))).toBe("anthropic");
-  });
-
-  it("maps google-vertex onto the same family as google", () => {
-    expect(familyOf(fakeModel({ provider: "google-vertex", id: "gemini-4-carbon" }))).toBe("google");
-  });
-
-  it("reads a gateway-routed model's family from the model id's first segment, not the gateway provider", () => {
-    // Matches CLAUDE.md's own recorded model id for Graphite 4:
-    // "openrouter/google/gemini-4-carbon" — provider "openrouter", id
-    // "google/gemini-4-carbon".
-    expect(familyOf(fakeModel({ provider: "openrouter", id: "google/gemini-4-carbon" }))).toBe("google");
-    expect(familyOf(fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5-5" }))).toBe("anthropic");
-  });
-
-  it("falls back to the provider id itself for an unrecognized provider", () => {
-    expect(familyOf(fakeModel({ provider: "some-new-provider", id: "whatever" }))).toBe("some-new-provider");
-  });
-});
 
 describe("selectBenchModel", () => {
   it("uses the explicitly configured model when it exists and has auth", () => {

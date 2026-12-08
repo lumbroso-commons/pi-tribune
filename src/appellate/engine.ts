@@ -7,8 +7,9 @@
  */
 import type { ModelRegistry, UsageRecord } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import { familyOf, parseModelRef, selectAppellateModel } from "../magistrate/bench.ts";
 import type { MagistrateConfig } from "../magistrate/config.ts";
+import { familyOf, parseModelRef } from "../shared/model-family.ts";
+import { selectAppellateModel } from "./bench.ts";
 import { buildAppellateSystemPrompt, buildAppellateUserMessage } from "./prompt.ts";
 import type { ReviewablePair } from "./pairing.ts";
 import type { AppellateOutcome, PrecedentProposal, PrecedentType } from "./types.ts";
@@ -96,7 +97,7 @@ export async function reviewPair(pair: ReviewablePair, options: RunAppellateRevi
   if (!bench) {
     return unavailable(
       toolCallId,
-      'no tribune.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/magistrate/bench.ts\'s selectAppellateModel. Example .pi/tribune.json: { "appellateModel": "anthropic/claude-sonnet-5" }',
+      'no tribune.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/appellate/bench.ts\'s selectAppellateModel. Example .pi/tribune.json: { "appellateModel": "anthropic/claude-sonnet-5" }',
     );
   }
   const benchRef = `${bench.model.provider}/${bench.model.id}`;
