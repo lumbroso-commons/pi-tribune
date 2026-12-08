@@ -157,6 +157,27 @@ Option A. Yes, and we should design this mechanism well enough to allow to be ex
 
 ---
 
+### QST-BATCH-API-SURFACE: Given that Pi's extension-facing `ModelRegistry` exposes no batch/deferred primitive at all, should `pi-vigil` build its own raw-HTTP Batch API adapter for `/vigil-review` (`docs/TECHNICAL-DEBT.md` TD-0009)?
+- Status: answered — deferred, ruled by Jérémie (2026-12-07)
+- Why asking: §Decision item 3 and `docs/TECHNICAL-DEBT.md` TD-0009 both named "Batch API support for Tier 3" as planned work, and Graphite 4's Iteration-12 go-ahead explicitly scheduled it next. TD-0009's own "Fix" text said to verify what `ModelRegistry`/`complete()` exposes toward this *before* assuming raw provider-HTTP calls are the right shape — that verification (done 2026-12-07) found `core/model-registry.d.ts`'s `ModelRegistry` class has no `completeBatch`, `streamDeferred`, or `fetchDeferred` at all; those exist only on Pi's *internal* `ModelRuntime`/`lazyApi`, never surfaced to extensions. `getApiKeyAndHeaders(model)` **is** public, so an adapter wouldn't have to bypass Pi's credential handling outright, but building one still means writing and maintaining raw HTTP clients (submission, polling, result retrieval) against each provider's own Batch API — a new credential-adjacent surface this ADR's own architecture doesn't currently have, for a feature already rated Low priority. That's a different, larger-stakes decision than the implementation-detail interpretive calls made solo elsewhere in this ADR, so it was put to Jérémie directly rather than self-answered.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — defer, document the finding**: Leave the Batch API client unbuilt; record this verification and the live options here so a future revisit starts informed instead of re-discovering the same constraint. Lowest security surface; matches TD-0009's own Low priority; `/vigil-review` keeps working exactly as it does today, just not at batch pricing.
+- **B — build it now, opt-in only**: Implement a real adapter (Anthropic Message Batches first, as the most mature of the three named) using `getApiKeyAndHeaders()`, gated behind an explicit `.pi/vigil.json` flag that defaults off — the new surface only activates for someone who deliberately opts in, presumably because they already have the Tier-2-judged volume to justify it.
+- **C — build it now, always-on with fallback**: Same adapter, but have `reviewSession` prefer it automatically whenever the configured `appellateModel`'s provider supports it, falling back to today's one-call-per-pair loop otherwise — matches TD-0009's original "Fix" text most literally, at the cost of the new surface being live for every user by default.
+
+**Recommendation**: (by Witness 5, Claude Sonnet 5, 2026-12-07)
+
+**A — defer, document the finding.** *Rationale*: Nothing about today's behavior is broken or unsafe — `/vigil-review` is "fully correct, just not cost-optimal" per TD-0009's own words, and no real session has yet generated enough Tier-2-judged volume to make the cost/latency gap actually bite. Building **B** or **C** trades a currently-hypothetical cost saving for a concrete, immediate increase in security-relevant surface area (new HTTP clients handling API keys, outside Pi's own hardened request path, that now need their own maintenance as providers change their Batch API shapes). Graphite's go-ahead to build this next came before the `ModelRegistry` gap was known; deferring isn't overriding that go-ahead so much as completing the verification step it (and TD-0009 before it) already asked for, and finding the answer is "not yet." *Confidence*: 0.85 — the security-surface tradeoff is clear-cut at today's Low-priority/zero-volume stakes; what I'm less sure of is how it looks once a real project generates enough Tier-2-judged volume that Tier-3 cost actually matters, which is exactly why this isn't closed outright. *If wrong*: once a real session's volume makes the cost/latency gap concrete, or once Pi's own SDK grows a batch primitive extensions can use directly (removing the raw-HTTP tradeoff entirely), revisit and flip to **B** first (opt-in) before ever defaulting to **C**.
+
+**ANS:** (by Jérémie Lumbroso)
+Defer, document the finding.
+
+**NOT:** A second, independent reason surfaced right after this was ruled, from Jérémie directly: Graphite 4 is concurrently coordinating development of a separate extension, **`pi-gear`**, which is building a batch-send feature *right now*. That makes deferral doubly correct — not just "no HTTP client yet," but "don't build a parallel one at all until it's known whether `pi-gear`'s batch primitive is something `pi-vigil` could depend on or consume directly," which would avoid the raw-HTTP/credential-surface tradeoff in **B**/**C** above entirely rather than just postponing it. Witness 5 has asked Graphite 4 to loop `pi-vigil` in on `pi-gear`'s batch-send work (inbox brief + wake, 2026-12-07) — reply pending as of this writing.
+
+---
+
 ## Supporting Materials
 
 ### DOC: Phase 1 Prior-Art Survey (`pi.dev/packages`, npm, GitHub, and bundled examples — 2026-12-06)
