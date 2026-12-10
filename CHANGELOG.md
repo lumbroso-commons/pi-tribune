@@ -4,9 +4,7 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 
 ## [Unreleased]
 
-### Changed
-
-- **Restruck `pi-vigil` → `pi-tribune`** (Mint 5 Strike №146, 2026-12-07): `pi-vigil` was already taken on npm by an unrelated Pi extension. In-repo rename only so far — the unified `/tribune` command replaces `/vigil-export`/`/vigil-review`, `.pi/vigil.json` → `.pi/tribune.json`, the self-protected directory moves to `$PI_CODING_AGENT_DIR/tribune/`, and `TortLedgerRecord` is renamed `CaseLedgerRecord` in code (the Tort-Law framing stays in this document's and the ADRs' own prose, where it names the actual legal doctrine). See `README.md`'s "Naming" section.
+## [0.1.0] - 2026-12-10
 
 ### Added
 
@@ -20,6 +18,7 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 
 ### Changed
 
+- **Restruck `pi-vigil` → `pi-tribune`** (Mint 5 Strike №146, 2026-12-07): `pi-vigil` was already taken on npm by an unrelated Pi extension. In-repo rename only so far — the unified `/tribune` command replaces `/vigil-export`/`/vigil-review`, `.pi/vigil.json` → `.pi/tribune.json`, the self-protected directory moves to `$PI_CODING_AGENT_DIR/tribune/`, and `TortLedgerRecord` is renamed `CaseLedgerRecord` in code (the Tort-Law framing stays in this document's and the ADRs' own prose, where it names the actual legal doctrine). See `README.md`'s "Naming" section.
 - **Unified `tribune_appeal` to `tribune_exception`** (Mint 5 Strike, hub ledger №153): a tool whose own description must disclaim what its name implies means the name is wrong — "appeal" seeks reversal, "exception" preserves an objection on the record while the ruling stands, which is exactly this mechanism.
 
 ### Fixed
@@ -28,3 +27,6 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 - A Tier-2 Magistrate `"escalate"` verdict now shows the human its own `observedFacts`/`unverifiedClaims` in a 3-line escalation card, leading with the Magistrate's own findings when Tier 1's own reason is the generic default, instead of only ever showing that generic reason.
 - `/tribune status` now reports the Exceptions Roll alongside the Case Ledger and Precedents, so all three persistence stores are visible in one place.
 - A workspace-relative glob pattern (e.g. `Read(**/*)`) could silently match a path outside the project (`../`-escaping or absolute), defeating the point of scoping a rule to the workspace. An explicitly home- or root-anchored pattern (`~/...`, `/...`) is unaffected and now genuinely works, rather than being inert.
+
+[Unreleased]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/lumbroso-commons/pi-tribune/releases/tag/v0.1.0
