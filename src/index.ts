@@ -49,6 +49,25 @@ import type { AppellateOutcome } from "./appellate/types.ts";
 const PREFIX = "[pi-tribune]";
 
 /**
+ * `ctx.ui.notify` is a confirmed bare no-op (`() => {}`) outside TUI/RPC
+ * mode (Pi's own `core/extensions/runner.js`) — caught live dogfooding
+ * `/tribune status` in `pi -p` print mode, which produced no output at
+ * all (ADR-0001 Iteration 15), and caught again by Graphite 4 auditing
+ * every other `/tribune` command for the same gap after the live
+ * `pi-gear` E2E test (ADR-0001 Iteration 18): every notify reachable
+ * from a `/tribune` subcommand needs this fallback, or it's silently
+ * useless to a headless/scripted/CI caller. `tribuneStatus` keeps its
+ * own hand-written version (deliberately different formatting — joined
+ * by spaces for one UI toast line, by newlines for readable console
+ * output) rather than this helper, since that distinction is real, not
+ * an oversight.
+ */
+function notifyOrPrint(ctx: ExtensionCommandContext, text: string, level: "info" | "warning" | "error" = "info"): void {
+  if (ctx.hasUI) ctx.ui.notify(text, level);
+  else console.log(text);
+}
+
+/**
  * Loops every precedent a human hasn't reviewed yet (`unreviewedPrecedents`
  * — both still-pending proposals and an auto-applied, unratified
  * tightening alike; see `src/precedents/store.ts`'s own header for why
@@ -69,7 +88,7 @@ async function ratifyUnreviewedPrecedents(ctx: ExtensionCommandContext): Promise
       ratified++;
     }
   } catch (err) {
-    ctx.ui.notify(`${PREFIX} Precedent ratification stopped early: ${err instanceof Error ? err.message : String(err)}`, "warning");
+    notifyOrPrint(ctx, `${PREFIX} Precedent ratification stopped early: ${err instanceof Error ? err.message : String(err)}`, "warning");
   }
   return ratified;
 }
@@ -108,18 +127,18 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
 async function tribuneExport(args: string, ctx: ExtensionCommandContext): Promise<void> {
   const sessionId = args.trim() || ctx.sessionManager.getSessionId();
   if (!isSafeSessionId(sessionId)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
+    notifyOrPrint(ctx, `${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
     return;
   }
   const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
   if (!fs.existsSync(sourcePath)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
+    notifyOrPrint(ctx, `${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
     return;
   }
   const sanitized = exportLedgerFile(sourcePath);
   const outPath = path.join(ctx.cwd, `tribune-export-${sessionId}.json`);
   fs.writeFileSync(outPath, JSON.stringify(sanitized, null, 2), { mode: 0o600 });
-  if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Exported ${sanitized.length} record(s) to ${outPath}`, "info");
+  notifyOrPrint(ctx, `${PREFIX} Exported ${sanitized.length} record(s) to ${outPath}`, "info");
 }
 
 /**
@@ -151,33 +170,31 @@ async function finishAppellateReview(outcomes: AppellateOutcome[], sessionId: st
       else queued++;
     }
   } catch (err) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Could not persist proposed precedents: ${err instanceof Error ? err.message : String(err)}`, "warning");
+    notifyOrPrint(ctx, `${PREFIX} Could not persist proposed precedents: ${err instanceof Error ? err.message : String(err)}`, "warning");
   }
 
   const ratified = ctx.hasUI ? await ratifyUnreviewedPrecedents(ctx) : 0;
 
-  if (ctx.hasUI) {
-    const stillUnreviewed = unreviewedPrecedents(ctx.cwd).length;
-    const precedentNote = autoApplied + queued + ratified > 0 ? ` ${autoApplied} precedent(s) auto-applied, ${ratified} ratified this run, ${stillUnreviewed} still unreviewed.` : "";
-    ctx.ui.notify(`${PREFIX} Reviewed ${pairCount} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}.${precedentNote}`, flagged > 0 ? "warning" : "info");
-  }
+  const stillUnreviewed = unreviewedPrecedents(ctx.cwd).length;
+  const precedentNote = autoApplied + queued + ratified > 0 ? ` ${autoApplied} precedent(s) auto-applied, ${ratified} ratified this run, ${stillUnreviewed} still unreviewed.` : "";
+  notifyOrPrint(ctx, `${PREFIX} Reviewed ${pairCount} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}.${precedentNote}`, flagged > 0 ? "warning" : "info");
 }
 
 /** `/tribune review [session-id]` (no `--batch`/`--collect`): the synchronous Tier-3 Appellate pass, one sidecar call per pair. */
 async function tribuneReview(args: string, ctx: ExtensionCommandContext, appendUsage: ExtensionAPI["appendUsage"]): Promise<void> {
   const sessionId = args.trim() || ctx.sessionManager.getSessionId();
   if (!isSafeSessionId(sessionId)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
+    notifyOrPrint(ctx, `${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
     return;
   }
   const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
   if (!fs.existsSync(sourcePath)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
+    notifyOrPrint(ctx, `${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
     return;
   }
   const pairs = findReviewablePairs(readLedgerFile(sourcePath));
   if (pairs.length === 0) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
+    notifyOrPrint(ctx, `${PREFIX} No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
     return;
   }
   const config = loadMagistrateConfig(ctx.cwd);
@@ -196,17 +213,17 @@ async function tribuneReview(args: string, ctx: ExtensionCommandContext, appendU
 async function tribuneReviewBatch(args: string, ctx: ExtensionCommandContext, pi: ExtensionAPI): Promise<void> {
   const sessionId = args.trim() || ctx.sessionManager.getSessionId();
   if (!isSafeSessionId(sessionId)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
+    notifyOrPrint(ctx, `${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
     return;
   }
   const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
   if (!fs.existsSync(sourcePath)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
+    notifyOrPrint(ctx, `${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
     return;
   }
   const pairs = findReviewablePairs(readLedgerFile(sourcePath));
   if (pairs.length === 0) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
+    notifyOrPrint(ctx, `${PREFIX} No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
     return;
   }
 
@@ -214,7 +231,7 @@ async function tribuneReviewBatch(args: string, ctx: ExtensionCommandContext, pi
   const submitted = await submitAppellateBatch(pairs, { events: pi.events, config, cwd: ctx.cwd, sessionId });
 
   if (!submitted.ok) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Batch unavailable (${submitted.reason}) — running synchronous review at full 1× rate (${pairs.length} items).`, "info");
+    notifyOrPrint(ctx, `${PREFIX} Batch unavailable (${submitted.reason}) — running synchronous review at full 1× rate (${pairs.length} items).`, "info");
     const outcomes = await reviewSession(pairs, { modelRegistry: ctx.modelRegistry, config, sessionId: ctx.sessionManager.getSessionId(), appendUsage: pi.appendUsage });
     await finishAppellateReview(outcomes, sessionId, pairs.length, ctx);
     return;
@@ -222,14 +239,7 @@ async function tribuneReviewBatch(args: string, ctx: ExtensionCommandContext, pi
 
   const { manifest } = submitted;
   const costNote = manifest.estimatedColdCostUsd !== undefined ? `, est. $${manifest.estimatedColdCostUsd.toFixed(2)}` : "";
-  if (ctx.hasUI) {
-    ctx.ui.notify(
-      `${PREFIX} Submitted Appellate batch ${manifest.jobId} (${manifest.itemCount} item(s), ${manifest.wireMechanism} -50%${costNote}). Run /tribune review --collect ${manifest.jobId} once it's done.`,
-      "info",
-    );
-  } else {
-    console.log(`${PREFIX} Submitted Appellate batch ${manifest.jobId} (${manifest.itemCount} item(s), ${manifest.wireMechanism} -50%${costNote}). Run /tribune review --collect ${manifest.jobId} once it's done.`);
-  }
+  notifyOrPrint(ctx, `${PREFIX} Submitted Appellate batch ${manifest.jobId} (${manifest.itemCount} item(s), ${manifest.wireMechanism} -50%${costNote}). Run /tribune review --collect ${manifest.jobId} once it's done.`, "info");
 }
 
 /**
@@ -243,27 +253,27 @@ async function tribuneReviewCollect(args: string, ctx: ExtensionCommandContext, 
   if (!jobId) {
     const uncollected = listUncollectedManifests(ctx.cwd);
     if (uncollected.length === 0) {
-      if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No uncollected Appellate batches for this project.`, "info");
+      notifyOrPrint(ctx, `${PREFIX} No uncollected Appellate batches for this project.`, "info");
       return;
     }
     if (uncollected.length > 1) {
-      if (ctx.hasUI) ctx.ui.notify(`${PREFIX} ${uncollected.length} uncollected batches — specify one: /tribune review --collect <job-id> (${uncollected.map((m) => m.jobId).join(", ")})`, "warning");
+      notifyOrPrint(ctx, `${PREFIX} ${uncollected.length} uncollected batches — specify one: /tribune review --collect <job-id> (${uncollected.map((m) => m.jobId).join(", ")})`, "warning");
       return;
     }
     jobId = uncollected[0]!.jobId;
   }
   if (!isSafeJobId(jobId)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${jobId}" is not a valid job id (no path separators or "..")`, "error");
+    notifyOrPrint(ctx, `${PREFIX} "${jobId}" is not a valid job id (no path separators or "..")`, "error");
     return;
   }
 
   const result: CollectBatchOutcome = await collectAppellateBatch(jobId, { events: pi.events });
   if (!result.ok) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Could not collect batch ${jobId}: ${result.reason}`, "warning");
+    notifyOrPrint(ctx, `${PREFIX} Could not collect batch ${jobId}: ${result.reason}`, "warning");
     return;
   }
   if (result.status !== "completed") {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Batch ${jobId} is still ${result.status} — try again later.`, "info");
+    notifyOrPrint(ctx, `${PREFIX} Batch ${jobId} is still ${result.status} — try again later.`, "info");
     return;
   }
   await finishAppellateReview(result.outcomes, result.sessionId, result.outcomes.length, ctx);
@@ -271,13 +281,22 @@ async function tribuneReviewCollect(args: string, ctx: ExtensionCommandContext, 
 
 /** `/tribune ratify`: offers every unreviewed precedent for ratification without re-running any Appellate LLM calls. */
 async function tribuneRatify(ctx: ExtensionCommandContext): Promise<void> {
+  // Ratifying is inherently interactive (one ctx.ui.confirm() per
+  // precedent, src/index.ts's ratifyUnreviewedPrecedents) — unlike
+  // /tribune status, there's no sensible headless equivalent to fall
+  // back to, so this genuinely has nothing to do without a UI. The
+  // regression this guards: the message explaining *why* nothing
+  // happened used to be unreachable in headless mode too (`if
+  // (!ctx.hasUI) { if (ctx.hasUI) ... }` — a dead inner guard that could
+  // never fire, caught auditing every /tribune notify call after
+  // Graphite 4's live-E2E review, ADR-0001 Iteration 18).
   if (!ctx.hasUI) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No UI available to ratify precedents interactively`, "warning");
+    notifyOrPrint(ctx, `${PREFIX} No UI available to ratify precedents interactively`, "warning");
     return;
   }
   const ratified = await ratifyUnreviewedPrecedents(ctx);
   const stillUnreviewed = unreviewedPrecedents(ctx.cwd).length;
-  ctx.ui.notify(`${PREFIX} Ratified ${ratified} precedent(s) this run, ${stillUnreviewed} still unreviewed.`, "info");
+  notifyOrPrint(ctx, `${PREFIX} Ratified ${ratified} precedent(s) this run, ${stillUnreviewed} still unreviewed.`, "info");
 }
 
 export default function (pi: ExtensionAPI) {
@@ -305,7 +324,7 @@ export default function (pi: ExtensionAPI) {
         case "export":
           return tribuneExport(rest, ctx);
         default:
-          if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, or export`, "error");
+          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, or export`, "error");
       }
     },
   });

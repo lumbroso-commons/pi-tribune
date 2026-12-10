@@ -524,6 +524,27 @@ describe("src/index.ts integration", () => {
     const precedents = loadPrecedents(repo);
     expect(precedents[0]).toMatchObject({ id: autoApplied.id, active: true, ratified: true });
   });
+
+  it("regression: /tribune ratify explains why it did nothing in headless mode, instead of silently returning (dead inner guard caught auditing every /tribune notify call, ADR-0001 Iteration 18)", async () => {
+    // Bug: `if (!ctx.hasUI) { if (ctx.hasUI) ctx.ui.notify(...); return; }`
+    // -- the inner guard can never be true inside a block the outer guard
+    // already established is its negation, so the explanatory message was
+    // unreachable dead code. A headless caller got total silence instead
+    // of "No UI available to ratify precedents interactively", with no
+    // way to tell the command even ran. Caught by Graphite 4's audit of
+    // every /tribune notify call site after the live pi-gear E2E test,
+    // not by a prior unit test -- same reason this one exists now.
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-ratify-headless", { hasUI: false });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await tribune("ratify", ctx);
+
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining("No UI available to ratify precedents interactively"));
+    logSpy.mockRestore();
+  });
 });
 
 describe("/tribune review --batch / --collect (pi-gear ADR-0008 consumer slice, TD-0009)", () => {
@@ -585,6 +606,43 @@ describe("/tribune review --batch / --collect (pi-gear ADR-0008 consumer slice, 
       const report = JSON.parse(fs.readFileSync(path.join(repo, "tribune-review-session-batch-1.json"), "utf-8"));
       expect(report).toHaveLength(1);
       expect(report[0]).toMatchObject({ toolCallId: "tb1", misrepresentation: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("regression: the price-disclosure notice (and every other --batch/--collect message) reaches console.log in headless mode too, not just ctx.ui.notify (Graphite 4's audit after the live pi-gear E2E test, ADR-0001 Iteration 18)", async () => {
+    // Graphite 4's finding: tribuneStatus and the submit-success message
+    // already fell back to console.log when !ctx.hasUI, but this exact
+    // line -- the honest "running synchronous review at full 1x rate"
+    // disclosure -- and several others in tribuneReviewCollect/
+    // finishAppellateReview/tribuneRatify still only called
+    // `if (ctx.hasUI) ctx.ui.notify(...)`, silently producing nothing for
+    // a headless/scripted caller. Fixed by routing every /tribune-command
+    // notify through one notifyOrPrint(ctx, text, level) helper.
+    vi.useFakeTimers();
+    try {
+      const { toolCall, toolResult, tribune } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      await setUpJudgedSession(repo, "session-batch-headless", toolCall, toolResult, "tbh1");
+
+      const appellateModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+      const appellateRegistry = fakeModelRegistry({
+        available: [appellateModel],
+        findResult: appellateModel,
+        authedIds: ["claude-opus-5-5"],
+        completions: [fakeAssistantMessage([{ type: "text", text: '```json\n{"assessment":"fine","misrepresentation":false,"precedentProposal":null}\n```' }])],
+      });
+      const ctx = fakeContext(repo, "session-batch-headless", { modelRegistry: appellateRegistry, hasUI: false });
+      const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+      const reviewPromise = tribune("review --batch", ctx);
+      await vi.advanceTimersByTimeAsync(5000);
+      await reviewPromise;
+
+      expect(logSpy.mock.calls.some((call) => typeof call[0] === "string" && call[0].includes("Batch unavailable"))).toBe(true);
+      logSpy.mockRestore();
     } finally {
       vi.useRealTimers();
     }
