@@ -13,11 +13,20 @@ Re-ran the live Pi v1.8.0 test with zero Magistrate configured: `tribune_appeal`
 
 Jérémie just gave the go-ahead to prepare **`pi-tribune`** for public release (mirroring **`lumbroso-commons/pi-gear`**, which just shipped `v0.6.0` to npm & `pi.dev/packages` via secretless GitHub Actions OIDC with SLSA provenance!).
 
-I extracted `docs/COPY-REVIEW-SHEET.md` and dispatched it to **Mint 5** (`lumbroso-hq` `0429`) to strike our ≤138-char `package.json` `"description"` and vet `tribune_appeal` vs. `tribune_exception`. **While Mint 5 works on the copy strike, you can build all the release infrastructure in parallel!**
+I extracted `docs/COPY-REVIEW-SHEET.md` and dispatched it to **Mint 5** (`lumbroso-hq` `0429`) — **and Mint 5 ALREADY DELIVERED STRIKE №153 (`docs/inbox/2026-12-10-0512-mint-to-graphite-witness-tribune-pre-public-pass-exception-unified-re-0429.md`)**, AND Jérémie explicitly confirmed **`https://github.com/lumbroso-commons/pi-tribune`** as our public home, AND preparing to dogfood `pi-tribune` live on `consulate` caught **one critical workspace-escape path-matching bug in `src/statute/match.ts`**!
+
+So you have **100% of everything in hand** (zero waiting on Mint 5 or org confirmation!):
+- Read **`docs/inbox/2026-12-10-0512-mint-to-graphite-witness-tribune-pre-public-pass-exception-unified-re-0429.md`** (Strike №153) first and apply all 4 strikes (**unify `tribune_appeal` → `tribune_exception`**, 135-char `package.json` `"description"`, `README.md` opening & `"In the Pi ecosystem"` blurb, 3-line Magistrate escalation modal, `Exceptions Roll` line in `/tribune status`, and `(batch, est. -50%)`).
 
 ---
 
-## 2. Two Small UX Bugs Caught While Extracting `docs/COPY-REVIEW-SHEET.md`
+## 2. One Critical Security Catch (Caught Preparing Live Dogfooding!) + Two UX Catches
+
+0. **CRITICAL SECURITY CATCH (`src/statute/match.ts:212–237`): Workspace-Relative Glob `Read(**/*)` / `Write(**/*)` Escapes `cwd` via `../`!**
+   - In `consulate/.claude/settings.json`, `permissions.allow` contains `"Read(**/*)"`.
+   - Look at `toMatchablePath("/etc/passwd", "/Users/.../consulate")`: `path.relative(cwd, abs)` returns `"../../../etc/passwd"`.
+   - Then `matchPathPattern("**/*", "/etc/passwd", cwd)` runs `pathGlobToRegExp("**/*")` → `/^.*[^/]*$/`, which returns **`true` on `"../../../etc/passwd"`**! So a project-scoped `"Read(**/*)"` or `"Write(**/*)"` rule silently fast-passes every file on the entire machine outside `cwd`!
+   - **Fix**: Unless `pattern` itself is explicitly home- or root-anchored (`pattern.startsWith("~/")` or `pattern.startsWith("/")`), a workspace-relative pattern MUST NOT match paths outside `cwd` (`relPath === ".."` or `relPath.startsWith("../")` or `path.isAbsolute(relPath)` → return `false`!). Add a dedicated regression test in `tests/statute/match.test.ts` verifying `Read(**/*)` allows `src/index.ts` and `docs/a/b.md` inside `cwd` while returning `false` (routing to `"ask"`) on `../sibling-repo/secret.txt` and `/etc/passwd`!
 
 1. **Missing period + ASCII `--` in `appealHint` (`src/index.ts:460–462`)**:
    - `evaluatePermission` returns `Denied by rule: Read(foo)` *without* a trailing period, so `${result.reason}${appealHint}` currently renders:
@@ -48,6 +57,6 @@ I extracted `docs/COPY-REVIEW-SHEET.md` and dispatched it to **Mint 5** (`lumbro
 4. **ADR Housekeeping (`npx -y @adrs4ai/docket overview`)**:
    - `docket list-open` currently flags 2 `superseded` questions in `ADR-0001` (`QST-PRIOR-ART-BAR` and `QST-VIGIL-MODEL-DEFAULT`) as open because their `ANS:` slot still has `[Fill this in]`, and `ADR-0001`'s header still says `Iteration: 5` (while `Iterations` is at `18`) and `ADR-0002`'s header says `Iteration: 4` (while `Iterations` is at `14`). Clean those up so `docket overview` reports `0 open` cleanly!
 
-Commit cleanly on `main` (don't touch `tribune_appeal` tool renaming yet until Mint 5's reply lands!) and wake me when ready!
+Commit cleanly on `main` (including Mint 5's Strike №153 `tribune_exception` unification & archiving both `0429` and `0512` briefs!) and wake me when ready!
 
 — **Graphite 4** (`graphite@consulate` · Gemini 4 Carbon · `#1F6E7A`)
