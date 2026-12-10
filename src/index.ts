@@ -33,6 +33,8 @@ import { isAppellateFinding } from "./appellate/types.ts";
 import { isSafeJobId } from "./batches/paths.ts";
 import { listUncollectedManifests } from "./batches/store.ts";
 import { tribuneAppealTool } from "./exceptions/appeal-tool.ts";
+import { exceptionsByRule } from "./exceptions/store.ts";
+import { subsequentMoves } from "./ledger/counterfactual.ts";
 import { exportLedgerFile } from "./ledger/export.ts";
 import { isSafeSessionId, ledgerFilePath } from "./ledger/paths.ts";
 import { readLedgerFile } from "./ledger/reader.ts";
@@ -140,6 +142,48 @@ async function tribuneExport(args: string, ctx: ExtensionCommandContext): Promis
   const outPath = path.join(ctx.cwd, `tribune-export-${sessionId}.json`);
   fs.writeFileSync(outPath, JSON.stringify(sanitized, null, 2), { mode: 0o600 });
   notifyOrPrint(ctx, `${PREFIX} Exported ${sanitized.length} record(s) to ${outPath}`, "info");
+}
+
+/** Jérémie's own framing, `QST-APPEALS-DOCKET`: "the five moves after the appeal." */
+const COUNTERFACTUAL_WINDOW = 5;
+
+/**
+ * `/tribune exceptions`: read-only reporting over the Exceptions Roll
+ * (ADR-0002 `QST-APPEALS-DOCKET`, Option B+, Slice 5 of the Hora pipeline
+ * — Iteration 12), grouped per-rule with the counterfactual trace next to
+ * each filed appeal. Pure read; automated triage is explicitly deferred,
+ * so this surfaces raw evidence for a human to judge, nothing more.
+ *
+ * An exception's own `sessionId` may not be the current session — Bills
+ * of Exceptions accumulate across every session in the project — so the
+ * counterfactual trace reads that exception's own ledger file, which may
+ * no longer exist (an old session pruned, a CI override cleared); that
+ * degrades to "no subsequent moves recorded" rather than failing the
+ * whole report.
+ */
+async function tribuneExceptions(ctx: ExtensionCommandContext): Promise<void> {
+  const groups = exceptionsByRule(ctx.cwd);
+  if (groups.length === 0) {
+    notifyOrPrint(ctx, `${PREFIX} No exceptions filed yet in this project.`, "info");
+    return;
+  }
+
+  const lines = [`${PREFIX} Exceptions Roll (${groups.length} rule(s)):`];
+  for (const group of groups) {
+    const modelNote = group.models.length > 0 ? ` (${group.models.join(", ")})` : "";
+    lines.push(`- "${group.ruleKey}": ${group.count} appeal(s) across ${group.models.length} model famil${group.models.length === 1 ? "y" : "ies"}${modelNote}.`);
+    for (const entry of group.entries) {
+      let moves: CaseLedgerRecord[] = [];
+      try {
+        moves = subsequentMoves(readLedgerFile(ledgerFilePath(ctx.cwd, entry.sessionId)), entry.blockedToolCallId, COUNTERFACTUAL_WINDOW);
+      } catch {
+        moves = [];
+      }
+      const moveSummary = moves.length > 0 ? moves.map((m) => m.tool).join(", ") : "no subsequent moves recorded";
+      lines.push(`  - ${entry.filedAt} (${entry.workerModel ?? "unknown model"}): "${entry.grounds}" — next moves: ${moveSummary}`);
+    }
+  }
+  notifyOrPrint(ctx, lines.join("\n"), "info");
 }
 
 /**
@@ -305,7 +349,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool(tribuneAppealTool);
 
   pi.registerCommand("tribune", {
-    description: "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id]",
+    description: "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id] | exceptions",
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       const spaceIdx = trimmed.indexOf(" ");
@@ -325,8 +369,10 @@ export default function (pi: ExtensionAPI) {
           return tribuneRatify(ctx);
         case "export":
           return tribuneExport(rest, ctx);
+        case "exceptions":
+          return tribuneExceptions(ctx);
         default:
-          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, or export`, "error");
+          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, export, or exceptions`, "error");
       }
     },
   });

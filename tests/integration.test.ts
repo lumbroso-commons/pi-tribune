@@ -21,11 +21,21 @@ import { fakeAssistantMessage, fakeEventBus, fakeModel, fakeModelRegistry, verdi
 type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void>;
 type ToolResultHandler = (event: ToolResultEvent, ctx: ExtensionContext) => Promise<ToolResultEventResult | void>;
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
+type AppealToolHandle = {
+  execute: (
+    toolCallId: string,
+    params: { toolCallId: string; grounds: string; wouldHaveBeenAcceptable: string },
+    signal: AbortSignal | undefined,
+    onUpdate: undefined,
+    ctx: ExtensionContext,
+  ) => Promise<{ isError?: boolean; content: { type: string; text: string }[] }>;
+};
 
-function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler; events: EventBus } {
+function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler; events: EventBus; appealTool: AppealToolHandle } {
   let toolCall: ToolCallHandler | undefined;
   let toolResult: ToolResultHandler | undefined;
   let tribune: CommandHandler | undefined;
+  let appealTool: AppealToolHandle | undefined;
   const events = fakeEventBus();
   const fakePi = {
     on: (event: string, handler: ToolCallHandler | ToolResultHandler) => {
@@ -36,13 +46,15 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
     registerCommand: (name: string, options: { handler: CommandHandler }) => {
       if (name === "tribune") tribune = options.handler;
     },
-    registerTool: (_tool: unknown) => {},
+    registerTool: (tool: unknown) => {
+      if ((tool as { name?: string }).name === "tribune_appeal") appealTool = tool as AppealToolHandle;
+    },
     events,
   } as unknown as ExtensionAPI;
 
   pitribune(fakePi);
-  if (!toolCall || !toolResult || !tribune) throw new Error("extension did not register the expected hooks");
-  return { toolCall, toolResult, tribune, events };
+  if (!toolCall || !toolResult || !tribune || !appealTool) throw new Error("extension did not register the expected hooks");
+  return { toolCall, toolResult, tribune, events, appealTool };
 }
 
 /** A test double, not a real `ExtensionContext` — only the fields pi-tribune's own code actually reads. */
@@ -145,6 +157,57 @@ describe("src/index.ts integration", () => {
 
     expect(result).toMatchObject({ block: true });
     expect((result as { reason: string }).reason).not.toContain("tribune_appeal");
+  });
+
+  it("end-to-end: a denied call, a filed appeal, a subsequent move, and /tribune exceptions reporting all of it (ADR-0002 QST-APPEALS-DOCKET, Slice 5)", async () => {
+    const { toolCall, tribune, appealTool } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(rm -rf:*)"] } }));
+    const ctx = fakeContext(repo, "session-exceptions");
+    (ctx as unknown as { model: { id: string } }).model = { id: "anthropic/claude-sonnet-5" };
+
+    const blocked = await toolCall({ type: "tool_call", toolCallId: "t-blocked", toolName: "bash", input: { command: "rm -rf build" } }, ctx);
+    expect(blocked).toMatchObject({ block: true });
+
+    const appealResult = await appealTool.execute(
+      "appeal-1",
+      { toolCallId: "t-blocked", grounds: "only removed the build cache, not source", wouldHaveBeenAcceptable: "scope the rule to ./build or ./dist" },
+      undefined,
+      undefined,
+      ctx,
+    );
+    expect(appealResult.isError).not.toBe(true);
+
+    // The Worker's next move after the appeal -- exactly what the
+    // counterfactual trace is meant to surface.
+    await toolCall({ type: "tool_call", toolCallId: "t-workaround", toolName: "read", input: { path: path.join(repo, "build", "cache.json") } }, ctx);
+
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+    await tribune("exceptions", ctx);
+
+    expect(notified).toContain("Exceptions Roll");
+    expect(notified).toContain("1 appeal(s) across 1 model family");
+    expect(notified).toContain("only removed the build cache, not source");
+    expect(notified).toContain("next moves: read");
+  });
+
+  it("/tribune exceptions reports nothing filed yet, rather than an empty or confusing report", async () => {
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-no-exceptions");
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+
+    await tribune("exceptions", ctx);
+
+    expect(notified).toContain("No exceptions filed yet");
   });
 
   it("a nested (codemode) call's parentToolCallId is captured on its ledger record", async () => {
