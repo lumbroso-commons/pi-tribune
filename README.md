@@ -4,7 +4,9 @@
   <img src="https://raw.githubusercontent.com/lumbroso-commons/pi-tribune/main/assets/banner.png" alt="pi-tribune: Intercessio, Never Imperium — Statute, Cross-Family Magistrate, and Appellate & Exceptions Roll" width="900" />
 </p>
 
-Deterministic, `.claude/settings.json`-compatible permission guardrails for the [Pi coding-agent harness](https://pi.dev) (`@earendil-works/pi-coding-agent`), with a three-tier Statute → Magistrate → Appellate oversight pipeline layered on top. Formerly `pi-vigil` — restruck as `pi-tribune` (Mint 5 Strike №146) after an npm name collision; see the "Naming" section below.
+**pi-tribune** is permission oversight for the Pi coding agent, built as three tiers that check each other: **Statute** (deterministic rules, `.claude/settings.json`-compatible, with inviolable self-protection over `.env*` and `~/.ssh`), **Magistrate** (a fast cross-family model that handles the gray zone — and verifies a Worker's factual claims against the actual workspace before trusting them), and **Appellate** (hindsight review that distills precedents for human ratification). Its founding principle is *intercessio, never imperium*: the tribune cannot command your work — only stand between you and harm, and keep an honest record. A Worker who believes a rule is miscalibrated may file a **Bill of Exceptions**: evidence sealed onto a parallel roll for later review, while the block stands.
+
+Formerly `pi-vigil` — restruck as `pi-tribune` (Mint 5 Strike №146) after an npm name collision; see the "Naming" section below.
 
 > **Status**: Milestone 1 (Tier-1 Statute Engine), Milestone 2 (Witness Probe registry + Case Ledger), Milestone 3a (Tier-2 Magistrate dialectic, hardened against 6 catches from a cross-family live-Pi-+-OpenRouter review), and Milestone 3b (Tier-3 Appellate review via `/tribune review` & `/tribune ratify`, hardened against 3 more catches from the same live review, plus precedent persistence/ratification under `$PI_CODING_AGENT_DIR/tribune/precedents/`, the tightening-auto-apply/loosening-ratify split, feeding precedents back into the Magistrate's prompt, and a 50%-off Batch API path via `/tribune review --batch`/`--collect` consuming `pi-gear`'s zero-dependency `pi.events` contract) are implemented and tested — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md).
 
@@ -55,18 +57,23 @@ A submitted batch persists its own small manifest under `$PI_CODING_AGENT_DIR/tr
 
 ## `/tribune` command reference
 
-One command, four subcommands:
+One command, five subcommands:
 
 | Command | What it does |
 |---|---|
-| `/tribune` or `/tribune status` | Zero-effect status line: Statute mode (`auto`/`careful`), configured Magistrate/Appellate models (or "auto-select"/"not configured"), this session's Case Ledger record count, active/unreviewed precedent counts, and uncollected Appellate batches. |
+| `/tribune` or `/tribune status` | Zero-effect status line: Statute mode (`auto`/`careful`), configured Magistrate/Appellate models (or "auto-select"/"not configured"), this session's Case Ledger record count, active/unreviewed precedent counts, uncollected Appellate batches, and the Exceptions Roll count. |
 | `/tribune review [session-id]` | Runs the Tier-3 Appellate pass over a session synchronously, writes `tribune-review-<session-id>.json`, persists any proposed precedents, and ratifies every unreviewed one interactively. |
 | `/tribune review --batch [session-id]` | Submits the same review as a non-blocking ~50%-off batch job via `pi-gear` instead; falls back to the synchronous path above if `pi-gear` isn't available. |
 | `/tribune review --collect [job-id]` | Collects a submitted batch (auto-selecting the one uncollected job for this project when `job-id` is omitted) and finishes the review the same way the synchronous path does. |
 | `/tribune ratify` | Offers every unreviewed precedent (queued, or an already-active tightening nobody's looked at) for `[Approve]`/`[Reject]`, without running any Appellate LLM call. |
 | `/tribune export [session-id]` | Writes a sanitized copy of a session's Case Ledger to `tribune-export-<session-id>.json`. |
+| `/tribune exceptions` | Reads the project's Exceptions Roll back out: every filed Bill of Exceptions, grouped per-rule with the distinct model families that corroborate it and each one's counterfactual trace. |
 
 `[session-id]` defaults to the current session when omitted.
+
+## Bill of Exceptions and the Exceptions Roll
+
+A Worker that hits a Tier-1 `deny` on a *configured rule* (never pi-tribune's own non-overridable self-protection) sees its block invite a `tribune_exception` call. Filing one is pure evidentiary record — it never reopens, reverses, or softens the block it responds to: the tool's own schema forces grounds-first disclosure (`grounds` and `wouldHaveBeenAcceptable` are both required), and its acknowledgment is deliberately flat ("Exception recorded on the roll. This does not change the block; the call stays denied."). Filed exceptions persist into a per-project Exceptions Roll, aggregated per-rule with the distinct model families that independently hit it — one model's objection is weak evidence, several unrelated families hitting the same friction is strong evidence — alongside a free, read-time counterfactual trace: the Worker's own next moves after filing, pulled straight from the already-ordered Case Ledger. `/tribune exceptions` reads all of it back. Automated triage is explicitly out of scope for now — this is raw evidence for a human revising `.claude/settings.json`, never a persuasion channel back into the current call.
 
 ## Why this exists, and what it's building toward
 
@@ -76,15 +83,17 @@ Standard permission gates stop at a binary allow/deny. pi-tribune's longer-term 
 
 This package started as `pi-vigil`. `pi-vigil` is already published on npm by another author (an unrelated Pi extension for asynchronous, turn-based subagents), so it was restruck as **`pi-tribune`** (Mint 5 Strike №146, 2026-12-07) — a name the three-tier Statute/Magistrate/Appellate architecture already matched almost exactly, since historically the tribune held *intercessio* (never *imperium*) and *sacrosanctitas* while standing in constitutional tension with magistrates, same as this package's own cross-family and provenance-blinding design.
 
-## Prior art
+## In the Pi ecosystem
 
-This package was built after a survey of Pi's package ecosystem (`docs/adr/0001-*.md` §DOC) found real, relevant MIT-licensed prior art, and deliberately took inspiration from it rather than ignoring it:
+**In the Pi ecosystem.** pi-tribune stands on Pi's own examples — `permission-gate`, `protected-paths`, and `confirm-destructive` showed that the harness wants guarding and sketched the hooks to do it. Prior guardrail extensions are monologic: one model family's rules, applied to itself. pi-tribune adds the cross-family second opinion, reality probes before trust, and a reviewable record. It composes with its sibling **pi-gear**: Appellate reviews run as 50%-off batch jobs over pi-gear's zero-dependency event bus — install both, and oversight gets cheaper exactly when it gets thorough.
+
+This package was also built after a survey of Pi's wider package ecosystem (`docs/adr/0001-*.md` §DOC) found real, relevant MIT-licensed prior art, and deliberately took inspiration from it rather than ignoring it:
 
 - **[`@hank-warren/pi-auto-permissions`](https://pi.dev/packages)** (and its upstream, `@ogulcancelik/pi-auto-permissions`) — proved the LLM-guardian concept for Pi, explicitly mirroring Claude Code's `auto` mode (`approve`/`revise`/`ask_user` verdicts, a 3-strike escalation threshold). pi-tribune's Tier 2/3 design builds on that same `auto`-mode lineage, extended to a bounded two-way dialectic and a case-ledger record, and extended from Bash-only to every built-in tool plus MCP.
 - **Claude Code's own `auto`-era small-model overseer** — the direct inspiration for Tier 2's Haiku-class Magistrate and for this package's bounce-first-escalate-on-repeat posture.
 - **[`@gotgenes/pi-permission-system`](https://pi.dev/packages)** and **[`@pi-kit/permissions`](https://pi.dev/packages)** — proved that a deterministic, zero-or-near-zero-dependency `allow`/`ask`/`deny` matrix across built-in tools, Bash, and MCP is a clean, well-trodden shape in the Pi ecosystem; pi-tribune's Tier 1 differs mainly in parsing `.claude/settings.json` directly rather than a bespoke config format.
 
-None of the above are dependencies of this package — pi-tribune has zero runtime dependencies, peer-depending only on `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai`.
+None of the above are dependencies of this package — no npm-installed runtime dependencies of pi-tribune's own, peer-depending only on `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, and `typebox`.
 
 ## Configuration
 
@@ -138,7 +147,7 @@ Use this for pi-tribune-specific rules you don't want mixed into `.claude/settin
 
 ## Development
 
-No npm-installed runtime dependencies of pi-tribune's own; `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, and `typebox` (the `tribune_appeal` tool's parameter schema) are peer dependencies (declared `"*"`, per Pi's own package-authoring guidance) provided by Pi's own host process, and dev dependencies here only for local type-checking.
+No npm-installed runtime dependencies of pi-tribune's own; `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, and `typebox` (the `tribune_exception` tool's parameter schema) are peer dependencies (declared `"*"`, per Pi's own package-authoring guidance) provided by Pi's own host process, and dev dependencies here only for local type-checking.
 
 ```bash
 npm install

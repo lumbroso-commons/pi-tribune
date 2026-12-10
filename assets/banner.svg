@@ -79,7 +79,7 @@
 
     <rect x="66" y="446" width="294" height="82" rx="7" fill="#1E2346" stroke="#3A4170" stroke-width="1"/>
     <text x="82" y="471" font-size="14" font-weight="700" fill="#D3D9F2">Bill of Exceptions</text>
-    <text x="82" y="492" font-size="13" fill="#9AA3D6">tribune_appeal &#183; grounds-first</text>
+    <text x="82" y="492" font-size="13" fill="#9AA3D6">tribune_exception &#183; grounds-first</text>
     <text x="82" y="512" font-size="12" fill="#7983B8">pure evidence &#8212; never persuasion</text>
   </g>
 
