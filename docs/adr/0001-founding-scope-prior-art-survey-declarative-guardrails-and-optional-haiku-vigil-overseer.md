@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 5
+- **Iteration**: 18
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -63,7 +63,7 @@ Jérémie's verbatim ruling in `consulate` `ADR-0002#QST-PI-PERMISSION-GATE`:
 ## Questions
 
 ### QST-PRIOR-ART-BAR: Given the live `pi.dev/packages` survey (§DOC), which build/compose/fork path should `pi-vigil` take?
-- Status: superseded — by ADR-0002 (the three-tier Statute → Magistrate Dialectic → Appellate ICL paradigm moves beyond all existing monologic packages; unified zero-dep build follows directly)
+- Status: answered
 - Why asking: The Perplexity MCP survey found real MIT prior art on both halves of the problem — `@pi-kit/permissions` / `@gotgenes/pi-permission-system` (multi-tool rules, custom config) and `@hank-warren/pi-auto-permissions` (Claude-`auto`-style LLM guardian, **Bash-only**, custom config) — while **none** natively parse `.claude/settings.json` `permissions.{allow,ask,deny}` across `Read`/`Edit`/`Write`/`Bash`/`mcp__*`.
 - Need: pick a letter (or override — any shape answers)
 
@@ -76,13 +76,13 @@ Options:
 
 **A — unified-zero-dep-pi-vigil.** *Rationale*: Security interceptors execute on every single tool call (`read`, `edit`, `write`, `bash`, `mcp__*`), so zero third-party npm dependencies (unlike `@zhushanwen/pi-permission`'s `web-tree-sitter` WASM chain or `@hank-warren/pi-auto-permissions`'s external selector package and 35-file Bash-specific surface) is a major public-trust and auditability advantage. Moreover, Pi's built-in `ctx.modelRegistry.complete()` (`examples/extensions/summarize.ts:183`) and `tool_call` API (`examples/extensions/permission-gate.ts`) mean a unified, multi-tool Tier-1 + Tier-2 package is ~350–450 lines of clean, well-tested TypeScript — smaller and easier to audit than an adapter bolted onto a 35-file fork (**C**), while avoiding the split-brain UX of two competing `tool_call` gates (**B**). *Confidence*: 0.88 — because both the prior-art landscape (`§DOC`) and Pi's `ctx.modelRegistry.complete()` API (`§COD`) are now source-verified. *If wrong*: if hands-on testing of `@hank-warren/pi-auto-permissions` shows its 35-file prompt/evidence-cache engine has irreplaceable prompt-tuning nuance we'd otherwise re-derive, flip to **C — fork-extend-pi-auto-permissions** (MIT license permits clean lineage attribution).
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Witness 5)
+Superseded — see Status line above. ADR-0002's three-tier Statute → Magistrate Dialectic → Appellate ICL paradigm moves beyond every monologic prior-art package this question was comparing against; the unified zero-dependency build this question recommended (Option A) was carried forward directly rather than revisited.
 
 ---
 
 ### QST-VIGIL-MODEL-DEFAULT: How should the Tier 2 "Vigil" overseer select and bill its classifier model?
-- Status: superseded — by QST-JUDICIAL-BENCH (ADR-0002 split the single overseer slot into two distinct judicial roles: real-time Magistrate + batch Appellate reviewer)
+- Status: answered
 - Why asking: Inspection of Pi's `examples/extensions/summarize.ts:160-191` confirmed that `ctx.modelRegistry.find(provider, id)`, `ctx.modelRegistry.hasConfiguredAuth(model)`, and `ctx.modelRegistry.complete(...)` are built directly into Pi's extension API! Meanwhile, Pi users may have OpenRouter (`openrouter`), direct Anthropic (`anthropic`), or another provider configured in `~/.pi/agent/auth.json`.
 - Need: pick a letter (or override — any shape answers)
 
@@ -95,8 +95,8 @@ Options:
 
 **A — auto-haiku-via-pi-model-registry (with user `vigil.model` override in config).** *Rationale*: Matches Jérémie's explicit design intent (*"an option to have a little Haiku 5.5 overseer"*) and yields a **cross-family cognitive diversity bonus** when running Gemini 4 Carbon or Codex as the primary agent: a Claude Haiku 5.5 vigil doesn't share the primary model's exact blind spots! Resolving `anthropic` → `openrouter` via `ctx.modelRegistry.hasConfiguredAuth()` requires **zero extra API keys** on machines already using OpenRouter or Anthropic in Pi, and `pi.appendUsage({ kind: "vigil_overseer" })` keeps cost accounting transparent inside `$PI_SESSION_FILE` without polluting conversation context. *Confidence*: 0.90 — verified directly against `summarize.ts:160-191` and `docs/session-format.md:107`. *If wrong*: if a public user installs `pi-vigil` with only OpenAI or local Ollama configured (neither Anthropic nor OpenRouter authed), **A**'s fallback chain should gracefully warn once at `session_start` and either fall back to **B** or prompt the user to set `vigil.model`.
 
-**ANS:** (by )
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Witness 5)
+Superseded — see Status line above. ADR-0002 split the single "Vigil overseer" slot this question addressed into two distinct judicial roles (real-time Magistrate, batch Appellate reviewer); QST-JUDICIAL-BENCH in ADR-0002 carries forward this question's own auto-select-via-model-registry design intent for both.
 
 ---
 
