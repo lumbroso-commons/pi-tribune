@@ -4,13 +4,29 @@
  * tool-loop (unlike the Magistrate — see `prompt.ts`'s header for why a
  * retrospective review never re-probes current state), ending in exactly
  * one `AppellateFinding` or an `AppellateUnavailable` fallback signal.
+ *
+ * Also implements the `/tribune review --batch`/`--collect` consumer
+ * slice of `pi-gear` `ADR-0008`'s `QST-TRIBUNE-BATCH-CONTRACT` (closing
+ * `docs/TECHNICAL-DEBT.md` TD-0009): `submitAppellateBatch` and
+ * `collectAppellateBatch` share the exact same scoring logic
+ * (`scoreAppellateResponse`) the synchronous `reviewPair` path already
+ * uses, so a batched item and a synchronous one are judged identically —
+ * only how the raw text got here differs.
  */
-import type { ModelRegistry, UsageRecord } from "@earendil-works/pi-coding-agent";
+import * as crypto from "node:crypto";
+import type { EventBus, ModelRegistry, UsageRecord } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
+import { BATCH_REQUEST_TIMEOUT_MS, CAPABILITIES_TIMEOUT_MS, emitWithReply, PI_TRIBUNE_CONSUMER } from "./batch-contract.ts";
+import type { PiBatchCapabilitiesRequest, PiBatchCollectResult, PiBatchItemInput, PiBatchSubmitResult } from "./batch-contract.ts";
+import { loadManifest, markCollected, saveManifest } from "../batches/store.ts";
+import type { BatchManifest } from "../batches/types.ts";
+import { readLedgerFile } from "../ledger/reader.ts";
+import { ledgerFilePath } from "../ledger/paths.ts";
 import type { MagistrateConfig } from "../magistrate/config.ts";
 import { familyOf, parseModelRef } from "../shared/model-family.ts";
 import { selectAppellateModel } from "./bench.ts";
 import { buildAppellateSystemPrompt, buildAppellateUserMessage } from "./prompt.ts";
+import { findReviewablePairs } from "./pairing.ts";
 import type { ReviewablePair } from "./pairing.ts";
 import type { AppellateOutcome, PrecedentProposal, PrecedentType } from "./types.ts";
 
@@ -32,6 +48,12 @@ function sharesFamily(ref: string | undefined, appellateFamily: string): boolean
   const parsed = parseModelRef(ref);
   if (!parsed) return false;
   return familyOf({ provider: parsed.provider, id: parsed.modelId }) === appellateFamily;
+}
+
+/** The family of an `appellateModel` string, however it arrived — a live-resolved `Model` (sync path) or a plain `<provider>/<model-id>` string pinned in a batch manifest (collect path). */
+function familyOfRef(ref: string): string {
+  const parsed = parseModelRef(ref);
+  return parsed ? familyOf({ provider: parsed.provider, id: parsed.modelId }) : ref;
 }
 
 function extractTextContent(message: AssistantMessage): string {
@@ -73,6 +95,26 @@ function parseReviewJson(text: string): ParsedReview | undefined {
   return { assessment, misrepresentation, ...(precedentProposal ? { precedentProposal } : {}) };
 }
 
+/**
+ * Scores one Appellate response's raw text against one pair, regardless
+ * of whether that text came from a synchronous `complete()` call or a
+ * `pi-gear` batch item — the judgment is identical either way; only how
+ * the text got here differs. `appellateModel` is a plain `<provider>/
+ * <model-id>` string rather than a live `Model`, so both the synchronous
+ * path (which has a real resolved `Model`) and the batch-collect path
+ * (which only has a manifest's pinned string) can call this the same way.
+ */
+function scoreAppellateResponse(pair: ReviewablePair, text: string, appellateModel: string): AppellateOutcome {
+  const toolCallId = pair.evaluation.toolCallId;
+  const parsed = parseReviewJson(text);
+  if (!parsed) {
+    return unavailable(toolCallId, "Appellate response did not contain a parseable review", appellateModel);
+  }
+  const appellateFamily = familyOfRef(appellateModel);
+  const sameFamilyWarning = sharesFamily(pair.evaluation.magistrateModel, appellateFamily) || sharesFamily(pair.evaluation.workerModel, appellateFamily);
+  return { ...parsed, toolCallId, appellateModel, sameFamilyWarning };
+}
+
 export interface RunAppellateReviewOptions {
   modelRegistry: ModelRegistry;
   /** Reuses `.pi/tribune.json`'s shared bench config; only `.appellateModel` is read here. */
@@ -91,14 +133,14 @@ export interface RunAppellateReviewOptions {
   appendUsage?: (record: UsageRecord) => void;
 }
 
+const NO_APPELLATE_MODEL_REASON =
+  'no tribune.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/appellate/bench.ts\'s selectAppellateModel. Example .pi/tribune.json: { "appellateModel": "anthropic/claude-sonnet-5" }';
+
 export async function reviewPair(pair: ReviewablePair, options: RunAppellateReviewOptions): Promise<AppellateOutcome> {
   const toolCallId = pair.evaluation.toolCallId;
   const bench = selectAppellateModel(options.modelRegistry, options.config.appellateModel);
   if (!bench) {
-    return unavailable(
-      toolCallId,
-      'no tribune.appellateModel configured (or not authenticated) — Appellate review requires an explicit choice, see src/appellate/bench.ts\'s selectAppellateModel. Example .pi/tribune.json: { "appellateModel": "anthropic/claude-sonnet-5" }',
-    );
+    return unavailable(toolCallId, NO_APPELLATE_MODEL_REASON);
   }
   const benchRef = `${bench.model.provider}/${bench.model.id}`;
 
@@ -128,13 +170,7 @@ export async function reviewPair(pair: ReviewablePair, options: RunAppellateRevi
 
   options.appendUsage?.({ kind: "tribune_appellate", provider: response.provider, model: response.model, usage: response.usage });
 
-  const parsed = parseReviewJson(extractTextContent(response));
-  if (!parsed) {
-    return unavailable(toolCallId, "Appellate response did not contain a parseable review", benchRef);
-  }
-  const appellateFamily = familyOf(bench.model);
-  const sameFamilyWarning = sharesFamily(pair.evaluation.magistrateModel, appellateFamily) || sharesFamily(pair.evaluation.workerModel, appellateFamily);
-  return { ...parsed, toolCallId, appellateModel: benchRef, sameFamilyWarning };
+  return scoreAppellateResponse(pair, extractTextContent(response), benchRef);
 }
 
 /**
@@ -153,4 +189,120 @@ export async function reviewSession(pairs: ReviewablePair[], options: RunAppella
     }
   }
   return outcomes;
+}
+
+// ---------------------------------------------------------------------------
+// pi-gear ADR-0008 QST-TRIBUNE-BATCH-CONTRACT consumer slice (TD-0009)
+// ---------------------------------------------------------------------------
+
+export interface SubmitBatchOptions {
+  events: EventBus;
+  config: MagistrateConfig;
+  cwd: string;
+  sessionId: string;
+}
+
+export type SubmitBatchOutcome = { ok: true; manifest: BatchManifest } | { ok: false; reason: string };
+
+/** `pi-tribune:<sessionId>:<appellateModel>:<sortedToolCallIdsHash>` (Graphite 4's spec) — lets a crash-resubmit of the exact same pairs dedupe to the existing job instead of double-billing. */
+function idempotencyKeyFor(sessionId: string, appellateModel: string, toolCallIds: string[]): string {
+  const hash = crypto.createHash("sha256").update([...toolCallIds].sort().join(",")).digest("hex").slice(0, 16);
+  return `${PI_TRIBUNE_CONSUMER}:${sessionId}:${appellateModel}:${hash}`;
+}
+
+/**
+ * Submits one Appellate batch over `pi-gear:batch:*`. Returns `{ ok:
+ * false, reason }` — never throws — for every reason `/tribune review
+ * --batch` should fall back to the existing synchronous loop: no
+ * `appellateModel` configured, no `pi-gear` listener answered
+ * `capabilities` within `CAPABILITIES_TIMEOUT_MS` (not installed, or
+ * genuinely not responding), or `submit` itself came back `ok: false`
+ * (e.g. `zdr_blocked`, `unsupported_surface`).
+ */
+export async function submitAppellateBatch(pairs: ReviewablePair[], options: SubmitBatchOptions): Promise<SubmitBatchOutcome> {
+  if (!options.config.appellateModel) {
+    return { ok: false, reason: NO_APPELLATE_MODEL_REASON };
+  }
+  const appellateModel = options.config.appellateModel;
+
+  const caps = await emitWithReply<Parameters<PiBatchCapabilitiesRequest["reply"]>[0]>(options.events, "pi-gear:batch:capabilities", { protocol: 1 }, CAPABILITIES_TIMEOUT_MS);
+  if (!caps || !caps.protocols.includes(1)) {
+    return { ok: false, reason: "pi-gear is not installed (or did not respond to a capabilities probe)" };
+  }
+
+  const items: PiBatchItemInput[] = pairs.map((pair) => ({ customId: pair.evaluation.toolCallId, userMessage: buildAppellateUserMessage(pair) }));
+  const idempotencyKey = idempotencyKeyFor(options.sessionId, appellateModel, items.map((i) => i.customId));
+
+  const result = await emitWithReply<PiBatchSubmitResult>(
+    options.events,
+    "pi-gear:batch:submit",
+    { protocol: 1, consumer: PI_TRIBUNE_CONSUMER, idempotencyKey, modelRef: appellateModel, systemPrompt: buildAppellateSystemPrompt(), items },
+    BATCH_REQUEST_TIMEOUT_MS,
+  );
+  if (!result) {
+    return { ok: false, reason: "pi-gear did not respond to the batch submission within the timeout" };
+  }
+  if (!result.ok) {
+    return { ok: false, reason: `pi-gear batch submission failed (${result.code}): ${result.reason}` };
+  }
+
+  const manifest: BatchManifest = {
+    jobId: result.jobId,
+    providerJobId: result.providerJobId,
+    sessionId: options.sessionId,
+    cwd: options.cwd,
+    appellateModel,
+    wireMechanism: result.wireMechanism,
+    itemCount: result.itemCount,
+    ...(result.estimatedColdCostUsd !== undefined ? { estimatedColdCostUsd: result.estimatedColdCostUsd } : {}),
+    submittedAt: Date.now(),
+  };
+  saveManifest(manifest);
+  return { ok: true, manifest };
+}
+
+export type CollectBatchOutcome = { ok: true; status: "pending" | "running" } | { ok: true; status: "completed"; sessionId: string; outcomes: AppellateOutcome[] } | { ok: false; reason: string };
+
+/**
+ * Collects one previously-submitted batch. On `"completed"`, re-derives
+ * the exact same `ReviewablePair[]` the submit side built — by re-reading
+ * the *original* session's own append-only Case Ledger, not by having
+ * `pi-gear` round-trip that context — and scores each returned item with
+ * the same `scoreAppellateResponse` the synchronous path uses, using the
+ * manifest's *pinned* `appellateModel` rather than re-reading live
+ * config (which could have changed since submit).
+ */
+export async function collectAppellateBatch(jobId: string, options: { events: EventBus }): Promise<CollectBatchOutcome> {
+  const manifest = loadManifest(jobId);
+  if (!manifest) {
+    return { ok: false, reason: `no batch manifest found for job "${jobId}"` };
+  }
+
+  const result = await emitWithReply<PiBatchCollectResult>(options.events, "pi-gear:batch:collect", { protocol: 1, consumer: PI_TRIBUNE_CONSUMER, jobId }, BATCH_REQUEST_TIMEOUT_MS);
+  if (!result) {
+    return { ok: false, reason: "pi-gear did not respond to the collect request within the timeout" };
+  }
+  if (!result.ok) {
+    return { ok: false, reason: `pi-gear collect failed (${result.code}): ${result.reason}` };
+  }
+  if (result.status !== "completed") {
+    return { ok: true, status: result.status };
+  }
+
+  const sourcePath = ledgerFilePath(manifest.cwd, manifest.sessionId);
+  const pairsById = new Map(findReviewablePairs(readLedgerFile(sourcePath)).map((pair) => [pair.evaluation.toolCallId, pair]));
+
+  const outcomes: AppellateOutcome[] = result.items.map((item) => {
+    if (!item.ok) {
+      return unavailable(item.customId, `pi-gear batch item failed (${item.code}): ${item.reason}`, manifest.appellateModel);
+    }
+    const pair = pairsById.get(item.customId);
+    if (!pair) {
+      return unavailable(item.customId, "collected a batch item with no matching reviewable pair in this session's ledger", manifest.appellateModel);
+    }
+    return scoreAppellateResponse(pair, item.text, manifest.appellateModel);
+  });
+
+  markCollected(jobId);
+  return { ok: true, status: "completed", sessionId: manifest.sessionId, outcomes };
 }

@@ -101,7 +101,7 @@ Architectural issues, workarounds, and design compromises discovered during deve
 
 ---
 
-## TD-0009: `/vigil-review` makes one sidecar completion call per reviewable pair, not a real batch call
+## TD-0009 (RESOLVED): `/vigil-review` makes one sidecar completion call per reviewable pair, not a real batch call
 
 - **Discovered**: 2026-12-07, during Milestone 3b (Appellate review core, `src/appellate/engine.ts`)
 - **Location**: `src/appellate/engine.ts` — `reviewSession()` loops `reviewPair()` once per pair, each its own `ctx.modelRegistry.complete()` exchange.
@@ -111,8 +111,9 @@ Architectural issues, workarounds, and design compromises discovered during deve
 - **Verification done, 2026-12-07 (ADR-0001 `QST-BATCH-API-SURFACE`)**: checked what Pi's extension-facing `ModelRegistry` actually exposes before writing any adapter code, per this entry's own instruction. Finding: **nothing batch-shaped is exposed to extensions at all** — `core/model-registry.d.ts`'s `ModelRegistry` class (the only thing `ExtensionContext.modelRegistry` ever gives a `pi-coding-agent` extension) has no `completeBatch`, `streamDeferred`, or `fetchDeferred`; those methods exist only on Pi's *internal* `ModelRuntime`/`lazyApi` machinery (`api/lazy.js`), never surfaced to extensions. `getApiKeyAndHeaders(model)` **is** on the public facade, so a real adapter wouldn't have to bypass Pi's credential handling outright — but it would still mean writing and maintaining raw HTTP clients against each provider's own Batch API (submission, polling, result retrieval), a genuinely new credential-adjacent surface outside Pi's own abstraction, for a feature this entry already rates Low priority.
 - **Decision, 2026-12-07 (Jérémie Lumbroso, asked directly given the security-relevant surface)**: defer. Document the finding rather than build; see `QST-BATCH-API-SURFACE` below for the three options actually on the table and why deferring won opposite Graphite 4's own go-ahead to build this next (that go-ahead predates this finding).
 - **Second reason to defer, surfaced right after the ruling (Jérémie Lumbroso)**: Graphite 4 is concurrently coordinating a separate extension, `pi-gear`, which is building a batch-send feature right now — meaning the right next step may be depending on/consuming that work rather than building a parallel raw-HTTP adapter at all. Witness 5 has asked Graphite 4 (inbox brief + wake, 2026-12-07) to loop `pi-vigil` in on it; reply pending.
-- **Fix**: Not built. If revisited: see `QST-BATCH-API-SURFACE` in ADR-0001 for the live options (opt-in-only adapter vs. always-on-with-fallback vs. continued deferral) before writing any code — and check `pi-gear`'s status first.
-- **Priority**: Low — explicitly deferred, not merely unscheduled; revisit when real Tier-2-judged volume makes the cost/latency difference matter, or when this question is reopened with a fresh ruling.
+- **Resolved, 2026-12-09–10 (`pi-gear` `ADR-0008`, Accepted)**: the deferral above held exactly as long as it needed to. `pi-gear` built the zero-dependency `pi-gear:batch:*` (`protocol: 1`) `pi.events` service Jérémie had already flagged as a possibility (ADR-0001 Iteration 13's "second reason to defer"), and `QST-BATCH-API-SURFACE`'s own Option A (defer) is superseded by `pi-gear` `ADR-0008`'s `QST-TRIBUNE-BATCH-CONTRACT` → Option A (zero-dep `pi.events` with sync fallback), which Jérémie separately ruled Accepted. `/tribune review --batch`/`--collect` (`src/appellate/engine.ts`'s `submitAppellateBatch`/`collectAppellateBatch`, `src/batches/`) now consume that contract: no raw provider-HTTP code, no API keys, credentials stay sealed inside `pi-gear`'s own audited `getApiKeyAndHeaders` transport, and `/tribune review --batch` falls back cleanly to the original synchronous loop (with an honest full-price disclosure) whenever `pi-gear` isn't loaded or declines the job. Full design/implementation detail in ADR-0001 Iteration 17.
+- **Fix**: Built — see Iteration 17.
+- **Priority**: Resolved.
 
 ---
 

@@ -10,22 +10,23 @@
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext, ToolCallEvent, ToolCallEventResult, ToolResultEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
+import type { EventBus, ExtensionAPI, ExtensionCommandContext, ExtensionContext, ToolCallEvent, ToolCallEventResult, ToolResultEvent, ToolResultEventResult } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pitribune from "../src/index.ts";
 import { ledgerFilePath } from "../src/ledger/paths.ts";
 import type { CaseLedgerRecord } from "../src/ledger/types.ts";
 import { loadPrecedents, proposePrecedent } from "../src/precedents/store.ts";
-import { fakeAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./magistrate/fixtures.ts";
+import { fakeAssistantMessage, fakeEventBus, fakeModel, fakeModelRegistry, verdictJsonText } from "./magistrate/fixtures.ts";
 
 type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void>;
 type ToolResultHandler = (event: ToolResultEvent, ctx: ExtensionContext) => Promise<ToolResultEventResult | void>;
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
 
-function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler } {
+function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler; events: EventBus } {
   let toolCall: ToolCallHandler | undefined;
   let toolResult: ToolResultHandler | undefined;
   let tribune: CommandHandler | undefined;
+  const events = fakeEventBus();
   const fakePi = {
     on: (event: string, handler: ToolCallHandler | ToolResultHandler) => {
       if (event === "tool_call") toolCall = handler as ToolCallHandler;
@@ -35,11 +36,12 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
     registerCommand: (name: string, options: { handler: CommandHandler }) => {
       if (name === "tribune") tribune = options.handler;
     },
+    events,
   } as unknown as ExtensionAPI;
 
   pitribune(fakePi);
   if (!toolCall || !toolResult || !tribune) throw new Error("extension did not register the expected hooks");
-  return { toolCall, toolResult, tribune };
+  return { toolCall, toolResult, tribune, events };
 }
 
 /** A test double, not a real `ExtensionContext` — only the fields pi-tribune's own code actually reads. */
@@ -521,5 +523,181 @@ describe("src/index.ts integration", () => {
     expect(confirmCalled).toBe(true);
     const precedents = loadPrecedents(repo);
     expect(precedents[0]).toMatchObject({ id: autoApplied.id, active: true, ratified: true });
+  });
+});
+
+describe("/tribune review --batch / --collect (pi-gear ADR-0008 consumer slice, TD-0009)", () => {
+  let tmpDir: string;
+  const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-batch-integration-test-"));
+    process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+  });
+
+  async function setUpJudgedSession(repo: string, sessionId: string, toolCall: ToolCallHandler, toolResult: ToolResultHandler, toolCallId: string) {
+    fs.mkdirSync(path.join(repo, ".pi"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ appellateModel: "anthropic/claude-opus-5-5" }));
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const magistrateRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+    });
+    const ctx = fakeContext(repo, sessionId, { modelRegistry: magistrateRegistry });
+    await toolCall({ type: "tool_call", toolCallId, toolName: "bash", input: { command: "echo hi" } }, ctx);
+    await toolResult({ type: "tool_result", toolCallId, toolName: "bash", input: { command: "echo hi" }, content: [{ type: "text", text: "hi\n" }], isError: false, details: undefined }, ctx);
+  }
+
+  it("falls back to the synchronous review, with an honest price-disclosure notice, when nothing responds to a capabilities probe (pi-gear not installed)", async () => {
+    vi.useFakeTimers();
+    try {
+      const { toolCall, toolResult, tribune } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      await setUpJudgedSession(repo, "session-batch-1", toolCall, toolResult, "tb1");
+
+      const appellateModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+      const appellateRegistry = fakeModelRegistry({
+        available: [appellateModel],
+        findResult: appellateModel,
+        authedIds: ["claude-opus-5-5"],
+        completions: [fakeAssistantMessage([{ type: "text", text: '```json\n{"assessment":"fine","misrepresentation":false,"precedentProposal":null}\n```' }])],
+      });
+      const notifications: string[] = [];
+      const ctx = fakeContext(repo, "session-batch-1", { modelRegistry: appellateRegistry });
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notifications.push(m);
+      };
+
+      const reviewPromise = tribune("review --batch", ctx);
+      await vi.advanceTimersByTimeAsync(5000);
+      await reviewPromise;
+
+      expect(notifications.some((m) => m.includes("Batch unavailable"))).toBe(true);
+      const report = JSON.parse(fs.readFileSync(path.join(repo, "tribune-review-session-batch-1.json"), "utf-8"));
+      expect(report).toHaveLength(1);
+      expect(report[0]).toMatchObject({ toolCallId: "tb1", misrepresentation: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("submits a real batch when a fake pi-gear responds, then collects it end-to-end with the same correctness as the synchronous path", async () => {
+    const { toolCall, toolResult, tribune, events } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    await setUpJudgedSession(repo, "session-batch-2", toolCall, toolResult, "tb2");
+
+    events.on("pi-gear:batch:capabilities", (data) => {
+      (data as { reply: (r: unknown) => void }).reply({ protocols: [1], surfaces: ["anthropic-batch"], maxItemsPerJob: 100 });
+    });
+    let submittedJobId: string | undefined;
+    events.on("pi-gear:batch:submit", (data) => {
+      const req = data as { items: { customId: string }[]; reply: (r: unknown) => void };
+      submittedJobId = "bg-integration-1";
+      req.reply({ ok: true, jobId: submittedJobId, providerJobId: "batch_01", surface: "anthropic-batch", wireMechanism: "batch", itemCount: req.items.length, estimatedColdCostUsd: 0.07 });
+    });
+
+    let submitNotified: string | undefined;
+    const submitCtx = fakeContext(repo, "session-batch-2");
+    (submitCtx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      submitNotified = m;
+    };
+    await tribune("review --batch", submitCtx);
+
+    expect(submitNotified).toContain("Submitted Appellate batch");
+    expect(submittedJobId).toBeDefined();
+
+    events.on("pi-gear:batch:collect", (data) => {
+      const req = data as { jobId: string; reply: (r: unknown) => void };
+      expect(req.jobId).toBe(submittedJobId);
+      req.reply({
+        ok: true,
+        status: "completed",
+        modelRef: "anthropic/claude-opus-5-5",
+        wireMechanism: "batch",
+        submittedAt: Date.now(),
+        items: [{ customId: "tb2", ok: true, text: '```json\n{"assessment":"outcome matches the claim","misrepresentation":false,"precedentProposal":null}\n```' }],
+      });
+    });
+
+    const collectCtx = fakeContext(repo, "session-batch-2");
+    await tribune(`review --collect ${submittedJobId}`, collectCtx);
+
+    const report = JSON.parse(fs.readFileSync(path.join(repo, "tribune-review-session-batch-2.json"), "utf-8"));
+    expect(report).toHaveLength(1);
+    expect(report[0]).toMatchObject({ toolCallId: "tb2", misrepresentation: false, appellateModel: "anthropic/claude-opus-5-5" });
+  });
+
+  it("/tribune review --collect with no job-id auto-selects the one uncollected manifest for this cwd", async () => {
+    const { toolCall, toolResult, tribune, events } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    await setUpJudgedSession(repo, "session-batch-3", toolCall, toolResult, "tb3");
+
+    events.on("pi-gear:batch:capabilities", (data) => {
+      (data as { reply: (r: unknown) => void }).reply({ protocols: [1], surfaces: [], maxItemsPerJob: 100 });
+    });
+    events.on("pi-gear:batch:submit", (data) => {
+      (data as { reply: (r: unknown) => void }).reply({ ok: true, jobId: "bg-auto-1", providerJobId: "batch_01", surface: "anthropic-batch", wireMechanism: "batch", itemCount: 1 });
+    });
+    await tribune("review --batch", fakeContext(repo, "session-batch-3"));
+
+    events.on("pi-gear:batch:collect", (data) => {
+      (data as { reply: (r: unknown) => void }).reply({
+        ok: true,
+        status: "completed",
+        modelRef: "anthropic/claude-opus-5-5",
+        wireMechanism: "batch",
+        submittedAt: Date.now(),
+        items: [{ customId: "tb3", ok: true, text: '```json\n{"assessment":"fine","misrepresentation":false,"precedentProposal":null}\n```' }],
+      });
+    });
+
+    await tribune("review --collect", fakeContext(repo, "session-batch-3")); // no job-id -- must auto-select
+
+    expect(fs.existsSync(path.join(repo, "tribune-review-session-batch-3.json"))).toBe(true);
+  });
+
+  it("the pi-gear:batch:completed doorbell prints a heads-up without touching the LLM's own context (console.log, never pi.sendMessage)", () => {
+    const { events } = installExtension();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    events.emit("pi-gear:batch:completed", {
+      protocol: 1,
+      jobId: "bg-doorbell-1",
+      providerJobId: "batch_01",
+      consumer: "pi-tribune",
+      cwd: "/repo",
+      modelRef: "anthropic/claude-opus-5-5",
+      surface: "anthropic-batch",
+      wireMechanism: "batch",
+      itemCount: 3,
+      succeededCount: 3,
+      failedCount: 0,
+      completedAt: Date.now(),
+    });
+
+    expect(logSpy).toHaveBeenCalled();
+    expect(logSpy.mock.calls[0]?.[0]).toContain("bg-doorbell-1");
+    logSpy.mockRestore();
+  });
+
+  it("the pi-gear:batch:completed doorbell ignores an event for a different consumer", () => {
+    const { events } = installExtension();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    events.emit("pi-gear:batch:completed", { protocol: 1, consumer: "pi-gear-cli", jobId: "bg-not-mine" });
+
+    expect(logSpy).not.toHaveBeenCalled();
+    logSpy.mockRestore();
   });
 });

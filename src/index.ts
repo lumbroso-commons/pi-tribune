@@ -18,14 +18,20 @@
  * `/tribune` (Mint 5 Strike №146, ADR-0001/0002 Iteration 14) replaces
  * the two hyphenated `/vigil-export`/`/vigil-review` commands with one
  * command and four subcommands — `status` (default), `review
- * [session-id]`, `ratify`, `export [session-id]`.
+ * [session-id] [--batch | --collect [job-id]]`, `ratify`, `export
+ * [session-id]`. `--batch`/`--collect` close `docs/TECHNICAL-DEBT.md`
+ * TD-0009 over `pi-gear` ADR-0008's zero-dependency `pi.events` batch
+ * contract (ADR-0001 Iteration 17).
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ExtensionAPI, ExtensionCommandContext, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
-import { reviewSession } from "./appellate/engine.ts";
+import { collectAppellateBatch, reviewSession, submitAppellateBatch } from "./appellate/engine.ts";
+import type { CollectBatchOutcome } from "./appellate/engine.ts";
 import { findReviewablePairs } from "./appellate/pairing.ts";
 import { isAppellateFinding } from "./appellate/types.ts";
+import { isSafeJobId } from "./batches/paths.ts";
+import { listUncollectedManifests } from "./batches/store.ts";
 import { exportLedgerFile } from "./ledger/export.ts";
 import { isSafeSessionId, ledgerFilePath } from "./ledger/paths.ts";
 import { readLedgerFile } from "./ledger/reader.ts";
@@ -38,6 +44,7 @@ import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPreceden
 import { evaluatePermission } from "./statute/engine.ts";
 import { loadStatuteConfig } from "./statute/rules.ts";
 import { registerBuiltinWitnessProbes } from "./witnesses/probes.ts";
+import type { AppellateOutcome } from "./appellate/types.ts";
 
 const PREFIX = "[pi-tribune]";
 
@@ -76,6 +83,7 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
   const ledgerCount = fs.existsSync(sourcePath) ? readLedgerFile(sourcePath).length : 0;
   const activeCount = activePrecedents(ctx.cwd).length;
   const unreviewedCount = unreviewedPrecedents(ctx.cwd).length;
+  const uncollectedBatches = listUncollectedManifests(ctx.cwd);
 
   const lines = [
     `${PREFIX} Statute mode: ${statuteConfig.mode}.`,
@@ -83,6 +91,7 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
     `Appellate model: ${magistrateConfig.appellateModel ?? "not configured (required for /tribune review)"}.`,
     `Case Ledger (this session): ${ledgerCount} record(s).`,
     `Precedents: ${activeCount} active, ${unreviewedCount} unreviewed.`,
+    `Appellate batches: ${uncollectedBatches.length} uncollected${uncollectedBatches.length > 0 ? ` (${uncollectedBatches.map((m) => m.jobId).join(", ")}) — run /tribune review --collect` : ""}.`,
   ];
   // ctx.ui.notify is a confirmed no-op outside TUI/RPC mode (Pi's own
   // core/extensions/runner.js: `notify: () => {}` when hasUI is false) —
@@ -113,25 +122,14 @@ async function tribuneExport(args: string, ctx: ExtensionCommandContext): Promis
   if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Exported ${sanitized.length} record(s) to ${outPath}`, "info");
 }
 
-/** `/tribune review [session-id]`: the Tier-3 Appellate pass, then precedent persistence + ratification. */
-async function tribuneReview(args: string, ctx: ExtensionCommandContext, appendUsage: ExtensionAPI["appendUsage"]): Promise<void> {
-  const sessionId = args.trim() || ctx.sessionManager.getSessionId();
-  if (!isSafeSessionId(sessionId)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
-    return;
-  }
-  const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
-  if (!fs.existsSync(sourcePath)) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
-    return;
-  }
-  const pairs = findReviewablePairs(readLedgerFile(sourcePath));
-  if (pairs.length === 0) {
-    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
-    return;
-  }
-  const config = loadMagistrateConfig(ctx.cwd);
-  const outcomes = await reviewSession(pairs, { modelRegistry: ctx.modelRegistry, config, sessionId: ctx.sessionManager.getSessionId(), appendUsage });
+/**
+ * Shared tail for every path that ends with a scored `AppellateOutcome[]`
+ * — the synchronous `/tribune review`, and a completed `--collect` —
+ * write the report, persist proposed precedents, ratify, and notify.
+ * Keeping this in one place is why both paths behave identically once
+ * scoring is done; only how the raw text got scored differs upstream.
+ */
+async function finishAppellateReview(outcomes: AppellateOutcome[], sessionId: string, pairCount: number, ctx: ExtensionCommandContext): Promise<void> {
   const outPath = path.join(ctx.cwd, `tribune-review-${sessionId}.json`);
   fs.writeFileSync(outPath, JSON.stringify(outcomes, null, 2), { mode: 0o600 });
   const flagged = outcomes.filter((o) => isAppellateFinding(o) && o.misrepresentation).length;
@@ -161,8 +159,114 @@ async function tribuneReview(args: string, ctx: ExtensionCommandContext, appendU
   if (ctx.hasUI) {
     const stillUnreviewed = unreviewedPrecedents(ctx.cwd).length;
     const precedentNote = autoApplied + queued + ratified > 0 ? ` ${autoApplied} precedent(s) auto-applied, ${ratified} ratified this run, ${stillUnreviewed} still unreviewed.` : "";
-    ctx.ui.notify(`${PREFIX} Reviewed ${pairs.length} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}.${precedentNote}`, flagged > 0 ? "warning" : "info");
+    ctx.ui.notify(`${PREFIX} Reviewed ${pairCount} call(s): ${flagged} flagged misrepresentation, ${unavailableCount} unavailable. Full report at ${outPath}.${precedentNote}`, flagged > 0 ? "warning" : "info");
   }
+}
+
+/** `/tribune review [session-id]` (no `--batch`/`--collect`): the synchronous Tier-3 Appellate pass, one sidecar call per pair. */
+async function tribuneReview(args: string, ctx: ExtensionCommandContext, appendUsage: ExtensionAPI["appendUsage"]): Promise<void> {
+  const sessionId = args.trim() || ctx.sessionManager.getSessionId();
+  if (!isSafeSessionId(sessionId)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
+    return;
+  }
+  const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
+  if (!fs.existsSync(sourcePath)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
+    return;
+  }
+  const pairs = findReviewablePairs(readLedgerFile(sourcePath));
+  if (pairs.length === 0) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
+    return;
+  }
+  const config = loadMagistrateConfig(ctx.cwd);
+  const outcomes = await reviewSession(pairs, { modelRegistry: ctx.modelRegistry, config, sessionId: ctx.sessionManager.getSessionId(), appendUsage });
+  await finishAppellateReview(outcomes, sessionId, pairs.length, ctx);
+}
+
+/**
+ * `/tribune review --batch [session-id]`: submits an Appellate batch over
+ * `pi-gear:batch:*` (`pi-gear` ADR-0008 `QST-TRIBUNE-BATCH-CONTRACT`).
+ * Falls back to the exact same synchronous path `tribuneReview` uses,
+ * with an honest full-price disclosure, whenever `pi-gear` isn't loaded
+ * or declines the job (ZDR, unsupported surface, ...) — `/tribune
+ * review --batch` always finishes a review one way or the other.
+ */
+async function tribuneReviewBatch(args: string, ctx: ExtensionCommandContext, pi: ExtensionAPI): Promise<void> {
+  const sessionId = args.trim() || ctx.sessionManager.getSessionId();
+  if (!isSafeSessionId(sessionId)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
+    return;
+  }
+  const sourcePath = ledgerFilePath(ctx.cwd, sessionId);
+  if (!fs.existsSync(sourcePath)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No ledger found for session "${sessionId}" at ${sourcePath}`, "warning");
+    return;
+  }
+  const pairs = findReviewablePairs(readLedgerFile(sourcePath));
+  if (pairs.length === 0) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No Tier-2-reviewed, executed calls to review in session "${sessionId}"`, "info");
+    return;
+  }
+
+  const config = loadMagistrateConfig(ctx.cwd);
+  const submitted = await submitAppellateBatch(pairs, { events: pi.events, config, cwd: ctx.cwd, sessionId });
+
+  if (!submitted.ok) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Batch unavailable (${submitted.reason}) — running synchronous review at full 1× rate (${pairs.length} items).`, "info");
+    const outcomes = await reviewSession(pairs, { modelRegistry: ctx.modelRegistry, config, sessionId: ctx.sessionManager.getSessionId(), appendUsage: pi.appendUsage });
+    await finishAppellateReview(outcomes, sessionId, pairs.length, ctx);
+    return;
+  }
+
+  const { manifest } = submitted;
+  const costNote = manifest.estimatedColdCostUsd !== undefined ? `, est. $${manifest.estimatedColdCostUsd.toFixed(2)}` : "";
+  if (ctx.hasUI) {
+    ctx.ui.notify(
+      `${PREFIX} Submitted Appellate batch ${manifest.jobId} (${manifest.itemCount} item(s), ${manifest.wireMechanism} -50%${costNote}). Run /tribune review --collect ${manifest.jobId} once it's done.`,
+      "info",
+    );
+  } else {
+    console.log(`${PREFIX} Submitted Appellate batch ${manifest.jobId} (${manifest.itemCount} item(s), ${manifest.wireMechanism} -50%${costNote}). Run /tribune review --collect ${manifest.jobId} once it's done.`);
+  }
+}
+
+/**
+ * `/tribune review --collect [job-id]`: collects a previously-submitted
+ * batch. With no `job-id`, auto-selects when exactly one uncollected
+ * manifest exists for `ctx.cwd` (Graphite 4's spec) — otherwise reports
+ * every uncollected job so the human can pick.
+ */
+async function tribuneReviewCollect(args: string, ctx: ExtensionCommandContext, pi: ExtensionAPI): Promise<void> {
+  let jobId = args.trim();
+  if (!jobId) {
+    const uncollected = listUncollectedManifests(ctx.cwd);
+    if (uncollected.length === 0) {
+      if (ctx.hasUI) ctx.ui.notify(`${PREFIX} No uncollected Appellate batches for this project.`, "info");
+      return;
+    }
+    if (uncollected.length > 1) {
+      if (ctx.hasUI) ctx.ui.notify(`${PREFIX} ${uncollected.length} uncollected batches — specify one: /tribune review --collect <job-id> (${uncollected.map((m) => m.jobId).join(", ")})`, "warning");
+      return;
+    }
+    jobId = uncollected[0]!.jobId;
+  }
+  if (!isSafeJobId(jobId)) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} "${jobId}" is not a valid job id (no path separators or "..")`, "error");
+    return;
+  }
+
+  const result: CollectBatchOutcome = await collectAppellateBatch(jobId, { events: pi.events });
+  if (!result.ok) {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Could not collect batch ${jobId}: ${result.reason}`, "warning");
+    return;
+  }
+  if (result.status !== "completed") {
+    if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Batch ${jobId} is still ${result.status} — try again later.`, "info");
+    return;
+  }
+  await finishAppellateReview(result.outcomes, result.sessionId, result.outcomes.length, ctx);
 }
 
 /** `/tribune ratify`: offers every unreviewed precedent for ratification without re-running any Appellate LLM calls. */
@@ -180,7 +284,7 @@ export default function (pi: ExtensionAPI) {
   registerBuiltinWitnessProbes();
 
   pi.registerCommand("tribune", {
-    description: "pi-tribune: /tribune [status] | review [session-id] | ratify | export [session-id]",
+    description: "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id]",
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       const spaceIdx = trimmed.indexOf(" ");
@@ -191,8 +295,11 @@ export default function (pi: ExtensionAPI) {
         case "":
         case "status":
           return tribuneStatus(ctx);
-        case "review":
+        case "review": {
+          if (rest === "--batch" || rest.startsWith("--batch ")) return tribuneReviewBatch(rest.slice("--batch".length).trim(), ctx, pi);
+          if (rest === "--collect" || rest.startsWith("--collect ")) return tribuneReviewCollect(rest.slice("--collect".length).trim(), ctx, pi);
           return tribuneReview(rest, ctx, pi.appendUsage);
+        }
         case "ratify":
           return tribuneRatify(ctx);
         case "export":
@@ -201,6 +308,24 @@ export default function (pi: ExtensionAPI) {
           if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, or export`, "error");
       }
     },
+  });
+
+  // Reactive doorbell for pi-gear's own "pi-gear:batch:completed" broadcast
+  // (ADR-0008 COD invariant 2: "the ticket survives; the callback never
+  // does" — this is a best-effort, in-process-only heads-up, never the
+  // source of truth; /tribune review --collect's own real pi-gear:
+  // batch:collect request is what actually determines completion).
+  // Deliberately NOT pi.sendMessage(): that injects a role:"user" message
+  // straight into the LLM's own context (confirmed against
+  // core/messages.ts's convertToLlm) — exactly the mid-turn-injection risk
+  // pi-gear's own ADR avoided for its own delivery ("never auto-injects
+  // stale replies mid-turn"). A bare pi.events.on handler has no ctx to
+  // check hasUI/mode on either, so this prints directly rather than
+  // guessing at a UI channel that might not be safe to touch.
+  pi.events.on("pi-gear:batch:completed", (data) => {
+    const event = data as { protocol?: unknown; consumer?: unknown; jobId?: unknown; succeededCount?: unknown; itemCount?: unknown; wireMechanism?: unknown };
+    if (event.protocol !== 1 || event.consumer !== "pi-tribune") return;
+    console.log(`${PREFIX} Appellate batch ${event.jobId} completed (${event.succeededCount}/${event.itemCount} items, ${event.wireMechanism}) — run /tribune review --collect ${event.jobId}`);
   });
 
   pi.on("tool_call", async (event, ctx) => {

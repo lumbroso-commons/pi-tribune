@@ -4,7 +4,7 @@
  * `tests/integration.test.ts`'s `fakeContext` — the SDK's real types have
  * many fields no test here reads).
  */
-import type { ModelRegistry } from "@earendil-works/pi-coding-agent";
+import type { EventBus, ModelRegistry } from "@earendil-works/pi-coding-agent";
 import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import { vi } from "vitest";
 
@@ -67,6 +67,28 @@ export function fakeAssistantMessage(content: AssistantMessage["content"], overr
  */
 export function fakeErrorAssistantMessage(errorMessage: string): AssistantMessage {
   return fakeAssistantMessage([], { stopReason: "error", errorMessage } as Partial<AssistantMessage>);
+}
+
+/**
+ * A real, minimal, in-memory `EventBus` — verified against Pi's own
+ * `core/event-bus.d.ts` (`emit(channel, data): void`, `on(channel,
+ * handler): () => void`, plain in-process fire-and-forget pub/sub) — so
+ * a test can register a fake `pi-gear` responder on a channel and have
+ * `pi-tribune`'s own `emitWithReply` calls actually reach it, the same
+ * way two real loaded extensions would talk to each other.
+ */
+export function fakeEventBus(): EventBus {
+  const handlers = new Map<string, Set<(data: unknown) => void>>();
+  return {
+    on(channel: string, handler: (data: unknown) => void) {
+      if (!handlers.has(channel)) handlers.set(channel, new Set());
+      handlers.get(channel)?.add(handler);
+      return () => handlers.get(channel)?.delete(handler);
+    },
+    emit(channel: string, data: unknown) {
+      for (const handler of handlers.get(channel) ?? []) handler(data);
+    },
+  };
 }
 
 export function verdictJsonText(verdict: {

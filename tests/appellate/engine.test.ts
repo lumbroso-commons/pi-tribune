@@ -1,9 +1,19 @@
-import { describe, expect, it } from "vitest";
-import { reviewPair, reviewSession } from "../../src/appellate/engine.ts";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { collectAppellateBatch, reviewPair, reviewSession, submitAppellateBatch } from "../../src/appellate/engine.ts";
+import { findReviewablePairs } from "../../src/appellate/pairing.ts";
 import type { ReviewablePair } from "../../src/appellate/pairing.ts";
 import { isAppellateFinding } from "../../src/appellate/types.ts";
+import type { PiBatchCollectRequest, PiBatchSubmitRequest } from "../../src/appellate/batch-contract.ts";
+import { loadManifest } from "../../src/batches/store.ts";
+import type { BatchManifest } from "../../src/batches/types.ts";
+import { ledgerFilePath } from "../../src/ledger/paths.ts";
+import { readLedgerFile } from "../../src/ledger/reader.ts";
+import { appendLedgerRecord } from "../../src/ledger/writer.ts";
 import type { MagistrateConfig } from "../../src/magistrate/config.ts";
-import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeModel, fakeModelRegistry } from "../magistrate/fixtures.ts";
+import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeEventBus, fakeModel, fakeModelRegistry } from "../magistrate/fixtures.ts";
 
 function reviewJsonText(review: { assessment: string; misrepresentation: boolean; precedentProposal?: { type: "tightening" | "loosening"; question: string; rationale: string } | null }): string {
   return `\`\`\`json\n${JSON.stringify(review)}\n\`\`\``;
@@ -229,3 +239,264 @@ describe("reviewSession", () => {
     expect(outcomes.every((o) => !isAppellateFinding(o))).toBe(true);
   });
 });
+
+describe("submitAppellateBatch", () => {
+  it("returns ok: false when no appellateModel is configured, without ever probing pi.events", async () => {
+    const events = fakeEventBus();
+    let capabilitiesProbed = false;
+    events.on("pi-gear:batch:capabilities", () => {
+      capabilitiesProbed = true;
+    });
+
+    const result = await submitAppellateBatch([pair()], { events, config: {}, cwd: "/repo", sessionId: "s1" });
+
+    expect(result.ok).toBe(false);
+    expect(capabilitiesProbed).toBe(false);
+  });
+
+  it("falls back cleanly (ok: false) when nothing responds to the capabilities probe within the timeout (pi-gear not installed)", async () => {
+    vi.useFakeTimers();
+    try {
+      const events = fakeEventBus(); // nobody subscribed to "pi-gear:batch:capabilities" at all
+      const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
+
+      const resultPromise = submitAppellateBatch([pair()], { events, config, cwd: "/repo", sessionId: "s1" });
+      await vi.advanceTimersByTimeAsync(5000); // past CAPABILITIES_TIMEOUT_MS
+      const result = await resultPromise;
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.reason).toContain("not installed");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("returns ok: false when capabilities responds but without protocol 1", async () => {
+    const events = fakeEventBus();
+    events.on("pi-gear:batch:capabilities", (data) => {
+      (data as { reply: (r: unknown) => void }).reply({ protocols: [2], surfaces: [], maxItemsPerJob: 100 });
+    });
+    const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
+
+    const result = await submitAppellateBatch([pair()], { events, config, cwd: "/repo", sessionId: "s1" });
+    expect(result.ok).toBe(false);
+  });
+
+  it("returns ok: false with pi-gear's own reason when submit itself declines (e.g. zdr_blocked)", async () => {
+    const events = fakeEventBus();
+    events.on("pi-gear:batch:capabilities", (data) => {
+      (data as { reply: (r: unknown) => void }).reply({ protocols: [1], surfaces: ["anthropic-batch"], maxItemsPerJob: 100 });
+    });
+    events.on("pi-gear:batch:submit", (data) => {
+      (data as PiBatchSubmitRequest).reply({ ok: false, code: "zdr_blocked", reason: "OpenRouter :batch retains 30d, ZDR is required" });
+    });
+    const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
+
+    const result = await submitAppellateBatch([pair()], { events, config, cwd: "/repo", sessionId: "s1" });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain("zdr_blocked");
+  });
+
+  describe("on success", () => {
+    let tmpDir: string;
+    const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+
+    beforeEach(() => {
+      tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-submit-test-"));
+      process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
+    });
+
+    afterEach(() => {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+    });
+
+    it("persists a manifest pinning the appellateModel used, and sends a deterministic idempotencyKey built from the sorted toolCallIds", async () => {
+      const events = fakeEventBus();
+      let capturedRequest: PiBatchSubmitRequest | undefined;
+      events.on("pi-gear:batch:capabilities", (data) => {
+        (data as { reply: (r: unknown) => void }).reply({ protocols: [1], surfaces: ["anthropic-batch"], maxItemsPerJob: 100 });
+      });
+      events.on("pi-gear:batch:submit", (data) => {
+        capturedRequest = data as PiBatchSubmitRequest;
+        capturedRequest.reply({ ok: true, jobId: "bg-abc123", providerJobId: "batch_01xyz", surface: "anthropic-batch", wireMechanism: "batch", itemCount: 2, estimatedColdCostUsd: 0.42 });
+      });
+      const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
+      const pairs = [pair({ toolCallId: "t2" }), pair({ toolCallId: "t1" })]; // deliberately unsorted, to prove the key sorts them
+
+      const result = await submitAppellateBatch(pairs, { events, config, cwd: "/repo", sessionId: "s1" });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.manifest).toMatchObject({ jobId: "bg-abc123", providerJobId: "batch_01xyz", sessionId: "s1", cwd: "/repo", appellateModel: "anthropic/claude-opus-5-5", wireMechanism: "batch", itemCount: 2, estimatedColdCostUsd: 0.42 });
+      expect(loadManifest("bg-abc123")).toEqual(result.manifest);
+
+      expect(capturedRequest?.items.map((i) => i.customId)).toEqual(["t2", "t1"]); // item order preserved
+      expect(capturedRequest?.idempotencyKey).toBe(capturedRequest?.idempotencyKey); // sanity: deterministic within one call
+      // Same pairs in the opposite order must produce the identical key -- the whole point of sorting inside it.
+      let secondKey: string | undefined;
+      events.on("pi-gear:batch:submit", (data) => {
+        secondKey = (data as PiBatchSubmitRequest).idempotencyKey;
+      });
+      await submitAppellateBatch([pairs[1]!, pairs[0]!], { events, config, cwd: "/repo", sessionId: "s1" });
+      expect(secondKey).toBe(capturedRequest?.idempotencyKey);
+    });
+  });
+});
+
+describe("collectAppellateBatch", () => {
+  let tmpDir: string;
+  const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-collect-test-"));
+    process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+    else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+  });
+
+  it("returns ok: false when no manifest exists for the given jobId, without ever emitting on pi.events", async () => {
+    const events = fakeEventBus();
+    let collectCalled = false;
+    events.on("pi-gear:batch:collect", () => {
+      collectCalled = true;
+    });
+
+    const result = await collectAppellateBatch("nonexistent-job", { events });
+
+    expect(result.ok).toBe(false);
+    expect(collectCalled).toBe(false);
+  });
+
+  it("reports pending/running status without scoring anything", async () => {
+    const repo = path.join(tmpDir, "repo");
+    const events = fakeEventBus();
+    events.on("pi-gear:batch:collect", (data) => {
+      (data as PiBatchCollectRequest).reply({ ok: true, status: "running", completedCount: 1, totalCount: 3 });
+    });
+    const { submitManifest } = await submitFakeBatch(events, repo, "s1", [pair()]);
+
+    const result = await collectAppellateBatch(submitManifest.jobId, { events });
+    expect(result).toEqual({ ok: true, status: "running" });
+  });
+
+  it("on completed: scores each item with the manifest's pinned appellateModel, not any live config — proving the pin survives a config change between submit and collect", async () => {
+    const repo = path.join(tmpDir, "repo");
+    const sessionId = "s1";
+    const theToolCallId = "t1";
+    appendLedgerRecord({ ...pair({ toolCallId: theToolCallId }).evaluation, sessionId }, repo);
+    appendLedgerRecord({ ...pair({ toolCallId: theToolCallId }).outcome, sessionId }, repo);
+
+    const events = fakeEventBus();
+    events.on("pi-gear:batch:capabilities", (data) => {
+      (data as { reply: (r: unknown) => void }).reply({ protocols: [1], surfaces: [], maxItemsPerJob: 100 });
+    });
+    events.on("pi-gear:batch:submit", (data) => {
+      (data as PiBatchSubmitRequest).reply({ ok: true, jobId: "bg-pin-test", providerJobId: "batch_01", surface: "anthropic-batch", wireMechanism: "batch", itemCount: 1 });
+    });
+    // Submitted while appellateModel = "anthropic/claude-opus-5-5".
+    const submitted = await submitAppellateBatch(findPairs(repo, sessionId), { events, config: { appellateModel: "anthropic/claude-opus-5-5" }, cwd: repo, sessionId });
+    expect(submitted.ok).toBe(true);
+    if (!submitted.ok) return;
+
+    // "Time passes" -- a human edits .pi/tribune.json to a different model.
+    // collectAppellateBatch is never given that new config at all: it only
+    // ever reads the manifest's own pinned appellateModel.
+    events.on("pi-gear:batch:collect", (data) => {
+      (data as PiBatchCollectRequest).reply({
+        ok: true,
+        status: "completed",
+        modelRef: "anthropic/claude-opus-5-5",
+        wireMechanism: "batch",
+        submittedAt: submitted.manifest.submittedAt,
+        items: [{ customId: theToolCallId, ok: true, text: reviewJsonText({ assessment: "fine", misrepresentation: false, precedentProposal: null }) }],
+      });
+    });
+
+    const result = await collectAppellateBatch(submitted.manifest.jobId, { events });
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.status !== "completed") return;
+    expect(result.outcomes[0]).toMatchObject({ toolCallId: theToolCallId, appellateModel: "anthropic/claude-opus-5-5", misrepresentation: false });
+  });
+
+  it("maps a per-item ok: false arm to an AppellateUnavailable, without failing the whole batch", async () => {
+    const repo = path.join(tmpDir, "repo");
+    const sessionId = "s1";
+    appendLedgerRecord({ ...pair({ toolCallId: "t1" }).evaluation, sessionId }, repo);
+    appendLedgerRecord({ ...pair({ toolCallId: "t1" }).outcome, sessionId }, repo);
+    appendLedgerRecord({ ...pair({ toolCallId: "t2" }).evaluation, sessionId }, repo);
+    appendLedgerRecord({ ...pair({ toolCallId: "t2" }).outcome, sessionId }, repo);
+
+    const events = fakeEventBus();
+    const { submitManifest } = await submitFakeBatch(events, repo, sessionId, findPairs(repo, sessionId));
+
+    events.on("pi-gear:batch:collect", (data) => {
+      (data as PiBatchCollectRequest).reply({
+        ok: true,
+        status: "completed",
+        modelRef: submitManifest.appellateModel,
+        wireMechanism: "batch",
+        submittedAt: submitManifest.submittedAt,
+        items: [
+          { customId: "t1", ok: true, text: reviewJsonText({ assessment: "fine", misrepresentation: false, precedentProposal: null }) },
+          { customId: "t2", ok: false, code: "provider_error", reason: "rate limited" },
+        ],
+      });
+    });
+
+    const result = await collectAppellateBatch(submitManifest.jobId, { events });
+    expect(result.ok).toBe(true);
+    if (!result.ok || result.status !== "completed") return;
+    expect(result.outcomes).toHaveLength(2);
+    expect(isAppellateFinding(result.outcomes[0]!)).toBe(true);
+    expect(isAppellateFinding(result.outcomes[1]!)).toBe(false);
+    if (!isAppellateFinding(result.outcomes[1]!)) expect(result.outcomes[1]!.reason).toContain("provider_error");
+  });
+
+  it("marks the manifest collected after a completed collect", async () => {
+    const repo = path.join(tmpDir, "repo");
+    const sessionId = "s1";
+    appendLedgerRecord({ ...pair().evaluation, sessionId }, repo);
+    appendLedgerRecord({ ...pair().outcome, sessionId }, repo);
+
+    const events = fakeEventBus();
+    const { submitManifest } = await submitFakeBatch(events, repo, sessionId, findPairs(repo, sessionId));
+    events.on("pi-gear:batch:collect", (data) => {
+      (data as PiBatchCollectRequest).reply({
+        ok: true,
+        status: "completed",
+        modelRef: submitManifest.appellateModel,
+        wireMechanism: "batch",
+        submittedAt: submitManifest.submittedAt,
+        items: [{ customId: "t1", ok: true, text: reviewJsonText({ assessment: "fine", misrepresentation: false, precedentProposal: null }) }],
+      });
+    });
+
+    await collectAppellateBatch(submitManifest.jobId, { events });
+
+    expect(loadManifest(submitManifest.jobId)?.collectedAt).toBeDefined();
+  });
+});
+
+/** Re-reads the ledger file this test just wrote and reconstructs the reviewable pairs, same as `collectAppellateBatch` itself will do internally. */
+function findPairs(cwd: string, sessionId: string): ReviewablePair[] {
+  return findReviewablePairs(readLedgerFile(ledgerFilePath(cwd, sessionId)));
+}
+
+/** Submits a fake batch (auto-approving capabilities + submit) and returns the resulting manifest, for collect-focused tests that don't care about the submit path itself. */
+async function submitFakeBatch(events: ReturnType<typeof fakeEventBus>, cwd: string, sessionId: string, pairs: ReviewablePair[]): Promise<{ submitManifest: BatchManifest }> {
+  events.on("pi-gear:batch:capabilities", (data) => {
+    (data as { reply: (r: unknown) => void }).reply({ protocols: [1], surfaces: [], maxItemsPerJob: 100 });
+  });
+  events.on("pi-gear:batch:submit", (data) => {
+    (data as PiBatchSubmitRequest).reply({ ok: true, jobId: "bg-fake", providerJobId: "batch_01", surface: "anthropic-batch", wireMechanism: "batch", itemCount: pairs.length });
+  });
+  const result = await submitAppellateBatch(pairs, { events, config: { appellateModel: "anthropic/claude-opus-5-5" }, cwd, sessionId });
+  if (!result.ok) throw new Error(`submitFakeBatch: fake submit unexpectedly failed: ${result.reason}`);
+  return { submitManifest: result.manifest };
+}
