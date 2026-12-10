@@ -32,6 +32,7 @@ import { findReviewablePairs } from "./appellate/pairing.ts";
 import { isAppellateFinding } from "./appellate/types.ts";
 import { isSafeJobId } from "./batches/paths.ts";
 import { listUncollectedManifests } from "./batches/store.ts";
+import { tribuneAppealTool } from "./exceptions/appeal-tool.ts";
 import { exportLedgerFile } from "./ledger/export.ts";
 import { isSafeSessionId, ledgerFilePath } from "./ledger/paths.ts";
 import { readLedgerFile } from "./ledger/reader.ts";
@@ -301,6 +302,7 @@ async function tribuneRatify(ctx: ExtensionCommandContext): Promise<void> {
 
 export default function (pi: ExtensionAPI) {
   registerBuiltinWitnessProbes();
+  pi.registerTool(tribuneAppealTool);
 
   pi.registerCommand("tribune", {
     description: "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id]",
@@ -386,7 +388,16 @@ export default function (pi: ExtensionAPI) {
 
     if (result.disposition === "deny") {
       if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Blocked: ${result.reason}`, "error");
-      return finish({ block: true, reason: `${PREFIX} ${result.reason}` });
+      // Appealable only for a configured rule, never pi-tribune's own
+      // non-overridable self-protection (ADR-0002 QST-APPEALS-DOCKET,
+      // Option B+, Slice 4) -- the same isAppealable predicate
+      // src/exceptions/appeal-tool.ts itself enforces at filing time, kept
+      // in sync by hand since `result` isn't yet a CaseLedgerRecord here.
+      const appealHint =
+        result.selfProtected !== true && result.matchedRule !== undefined
+          ? ` If you believe this rule is miscalibrated, you may file a non-binding appeal via the tribune_appeal tool (toolCallId: "${event.toolCallId}") -- this does not change the block.`
+          : "";
+      return finish({ block: true, reason: `${PREFIX} ${result.reason}${appealHint}` });
     }
 
     if (result.disposition === "allow") {

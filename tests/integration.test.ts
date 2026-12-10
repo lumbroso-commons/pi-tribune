@@ -36,6 +36,7 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
     registerCommand: (name: string, options: { handler: CommandHandler }) => {
       if (name === "tribune") tribune = options.handler;
     },
+    registerTool: (_tool: unknown) => {},
     events,
   } as unknown as ExtensionAPI;
 
@@ -116,6 +117,34 @@ describe("src/index.ts integration", () => {
     const record = JSON.parse(fs.readFileSync(ledgerPath, "utf-8").trim()) as CaseLedgerRecord;
     expect(record.tier1Disposition).toBe("deny");
     expect(record.selfProtected).toBe(true);
+  });
+
+  it("a configured deny rule's block advertises the tribune_appeal tool (ADR-0002 QST-APPEALS-DOCKET, Slice 4)", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
+    fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(rm -rf:*)"] } }));
+    const ctx = fakeContext(repo, "session-deny");
+    const event = { type: "tool_call" as const, toolCallId: "t-deny", toolName: "bash" as const, input: { command: "rm -rf build" } };
+
+    const result = await toolCall(event, ctx);
+
+    expect(result).toMatchObject({ block: true });
+    expect((result as { reason: string }).reason).toContain("tribune_appeal");
+    expect((result as { reason: string }).reason).toContain('"t-deny"');
+  });
+
+  it("a self-protected block does NOT advertise tribune_appeal -- self-protection is non-overridable, not a rule this mechanism can revise", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-selfprotect");
+    const event = { type: "tool_call" as const, toolCallId: "t-env", toolName: "write" as const, input: { path: path.join(repo, ".env"), content: "SECRET=1" } };
+
+    const result = await toolCall(event, ctx);
+
+    expect(result).toMatchObject({ block: true });
+    expect((result as { reason: string }).reason).not.toContain("tribune_appeal");
   });
 
   it("a nested (codemode) call's parentToolCallId is captured on its ledger record", async () => {
