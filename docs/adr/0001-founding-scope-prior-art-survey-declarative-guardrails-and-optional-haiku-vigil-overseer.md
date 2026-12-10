@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 18
+- **Iteration**: 19
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -400,6 +400,13 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
 - **Real bug found and fixed, not just a missing fallback**: `tribuneRatify` read `if (!ctx.hasUI) { if (ctx.hasUI) ctx.ui.notify(...); return; }` — the inner guard can never be true inside a block the outer guard already established is its negation, so the message explaining *why* ratification did nothing was unreachable dead code regardless of this iteration's broader fix. A headless caller got total silence with no way to tell the command even ran. Found auditing every notify call site for the broader fix, not flagged by Graphite's own live E2E test or any prior unit test.
 - 2 new regression tests (248/248 total): the `tribuneRatify` dead-code fix (asserting the explanation now actually reaches `console.log`), and the `--batch` sync-fallback price-disclosure line reaching `console.log` in headless mode too (Graphite's own named example). `tsc --noEmit` clean; live `pi -p "/tribune ratify"` re-verified — before this fix it produced nothing at all, after it correctly prints the explanation.
 - Outcome: Remains `Accepted`. No open items on this ADR.
+
+### Iteration 19 (2026-12-10)
+- Trigger: Graphite 4, preparing to dogfood `pi-tribune` live on `consulate` ahead of public release, caught a critical Tier-1 Statute Engine bug in `src/statute/match.ts`.
+- Contributors: Graphite 4 (live-dogfooding catch), Witness 5 (fix).
+- Changes: **a workspace-relative glob pattern could escape `cwd` entirely.** `consulate/.claude/settings.json` contains `permissions.allow: ["Read(**/*)"]` — meaning "anything in this project" to any reasonable reader. `pathGlobToRegExp("**/*")` compiles to `/^.*[^/]*$/`, and `.` in a JS regex matches `/` the same as any other character, so that regex matches literally any string; `matchPathPattern`'s own `relPath` (`path.relative(cwd, abs)`) produces a leading `../` for a path outside `cwd`, which the regex happily accepted too. A project-scoped allow rule this natural-looking silently fast-passed every file on the entire machine, `/etc/passwd` included. Fixed in `matchPathPattern`'s multi-segment (`relPath`-matched) branch only — a bare single-segment pattern (`id_rsa*`, `.ssh*`) is unaffected, since it's *supposed* to catch its file anywhere in the tree, outside `cwd` included: a resolved path that isn't actually inside `cwd` (`relPath` is `".."`, starts with `"../"`, or is absolute) now returns `false` outright, unless the pattern itself is explicitly anchored to home or root (`~/...`, `/...`) — the author's deliberate intent to reach outside `cwd`, not a glob accident. Made that exception genuinely functional rather than inert dead code: an anchored pattern now matches against the resolved absolute path (its own leading `~` expanded the same way an input path's already was) instead of the `cwd`-relative one, so `Read(~/.ssh/**)` or `Read(/etc/**)` actually work when written on purpose — previously, no pattern-side anchoring was ever plumbed through at all.
+- NOT: this is a Tier-1 matching-engine fix; no `.claude/settings.json` grammar, rule precedence, or Tier-2/3 behavior changed.
+- Outcome: Remains `Accepted`. 291/291 tests green (4 new), `tsc --noEmit` clean.
 
 ---
 

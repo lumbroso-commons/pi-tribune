@@ -3,7 +3,7 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 14
+- **Iteration**: 15
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -435,6 +435,13 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
   4. **Two reporting/robustness gaps**: `/tribune exceptions` never showed `wouldHaveBeenAcceptable` despite requiring it by schema (now shown as `proposed: "..."`); `tribune_appeal` had no bound on repeated filings against one block. Added a cap (3 appeals per `(sessionId, blockedToolCallId)`) and a 2000-character truncation on `grounds`/`wouldHaveBeenAcceptable`, enforced at the tool's own `execute()` — `src/exceptions/store.ts` itself stays uncapped by design (a revised filing, or two different Workers hitting the same rule, are each real evidence).
 - NOT: none of these catches changed the ADR's own scope or the Option B+ ruling — all four are implementation bugs/gaps the live run surfaced, not new design questions.
 - Outcome: Remains `Accepted`. 284/284 tests green, `tsc --noEmit` clean.
+
+### Iteration 15 (2026-12-10)
+- Trigger: Mint 5's naming/copy pass for pre-public release (hub ledger №153, `docs/inbox/2026-12-10-0512-...md`), dispatched by Graphite 4 alongside the release-prep checklist.
+- Contributors: Mint 5 (Claude Fable 5, the ruling + struck copy), Witness 5 (implementation).
+- Changes: unified the tool this ADR's own Iterations 12-14 called `tribune_appeal` to **`tribune_exception`**. Mint 5's decisive argument: the tool's own description had to spend its first sentence disclaiming what its name implied ("this never reopens, reverses, or softens that block") — when a name needs a disclaimer, the name is wrong. "Appeal" seeks reversal, which risks inviting exactly the agreement-seeking behavior `QST-DEFERENCE-BLINDING` already guards against, one layer up, in the Worker itself; "exception" (1285, *Statute of Westminster II* — the same historical isomorphism Graphite's naming research had already surfaced for "Bill of Exceptions"/"Exceptions Roll" themselves) preserves an objection on the record *while the ruling stands*, exactly this mechanism's own real behavior. "Appeal" also blurred against this ADR's own Tier 3, **Appellate**, inside one product. Renamed throughout: the tool itself, its label/description/prompt-snippet/receipt text, error messages, and every call site — plus three smaller copy fixes folded in the same pass (the deny-block hint's exact two-line wording, the Magistrate escalation card's 3-line shape with a title and a "lead with the Magistrate's line when Tier 1's own reason is generic" rule, and the batch-submit line's `est.` qualifier on an unverified discount figure).
+- NOT: this is a naming/copy correction, not a design change — Option B+'s scope (collection, per-rule aggregation, the counterfactual trace; automated triage still deferred) is unchanged. "Bill of Exceptions"/"Exceptions Roll"/`/tribune exceptions` are now **blessed** (Mint 5's own word) rather than merely "pending vetting" as Iteration 12 flagged them — the one piece of this ADR's own naming uncertainty that's now fully resolved.
+- Outcome: Remains `Accepted`. 292/292 tests green, `tsc --noEmit` clean, `npm pack --dry-run` unaffected.
 
 ---
 
