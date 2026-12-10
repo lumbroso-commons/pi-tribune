@@ -20,16 +20,28 @@ import { isPostExecutionOutcomeRecord, type AnyLedgerRecord, type CaseLedgerReco
  * outcome line reports what happened to a call already counted, not a new
  * move, so it's skipped rather than consuming a slot in the window.
  *
+ * `excludeTools` additionally skips calls to the named tools — this
+ * module stays generic (no knowledge of any specific tool belongs here),
+ * but a caller filing its own appeals through a dedicated tool (as
+ * `src/exceptions/appeal-tool.ts`'s `tribune_appeal` does) needs to keep
+ * that tool's own call out of the Worker's counterfactual moves, or the
+ * act of filing the appeal would count as "move #1" of its own trace —
+ * caught live against real Pi v1.8.0 (Graphite 4, 2026-12-10): exempting
+ * the tool from the ledger entirely (see `src/index.ts`'s `tool_call`
+ * handler) stops new pollution, and this filter defends an already-
+ * polluted ledger written before that exemption shipped.
+ *
  * Returns `[]` when `blockedToolCallId` isn't found in `records` at all.
  */
-export function subsequentMoves(records: readonly AnyLedgerRecord[], blockedToolCallId: string, n: number): CaseLedgerRecord[] {
+export function subsequentMoves(records: readonly AnyLedgerRecord[], blockedToolCallId: string, n: number, options?: { excludeTools?: readonly string[] }): CaseLedgerRecord[] {
+  const excludeTools = new Set(options?.excludeTools ?? []);
   const blockedIndex = records.findIndex((r) => !isPostExecutionOutcomeRecord(r) && r.toolCallId === blockedToolCallId);
   if (blockedIndex === -1) return [];
 
   const moves: CaseLedgerRecord[] = [];
   for (let i = blockedIndex + 1; i < records.length && moves.length < n; i++) {
     const record = records[i];
-    if (record !== undefined && !isPostExecutionOutcomeRecord(record)) moves.push(record);
+    if (record !== undefined && !isPostExecutionOutcomeRecord(record) && !excludeTools.has(record.tool)) moves.push(record);
   }
   return moves;
 }

@@ -32,6 +32,20 @@ import { isPostExecutionOutcomeRecord } from "../ledger/types.ts";
 import type { AnyLedgerRecord, CaseLedgerRecord } from "../ledger/types.ts";
 import { fileException } from "./store.ts";
 
+/**
+ * `tribune_appeal`'s own tool name, shared with `src/index.ts`'s
+ * `tool_call`/`tool_result` handlers (which exempt it entirely — Graphite
+ * 4's live Pi v1.8.0 catch, 2026-12-10: Pi fires `tool_call` for every
+ * registered tool, including extension-registered ones, so without this
+ * exemption `tribune_appeal` itself got routed through ordinary Tier-1/
+ * Tier-2 evaluation as an unruled "ask" — a real Magistrate call, or an
+ * interactive confirm dialog, every time a Worker filed the very appeal
+ * pi-tribune's own block message had just invited it to file) and with
+ * `src/ledger/counterfactual.ts` (belt-and-suspenders filter against an
+ * already-polluted ledger from before this fix shipped).
+ */
+export const TRIBUNE_APPEAL_TOOL_NAME = "tribune_appeal";
+
 const AppealParams = Type.Object({
   toolCallId: Type.String({ description: "The toolCallId of the Tier-1 block this appeals." }),
   grounds: Type.String({ description: "What is wrong with this block, concretely — not a bare objection." }),
@@ -51,7 +65,7 @@ export function isAppealable(record: CaseLedgerRecord): record is CaseLedgerReco
 }
 
 export const tribuneAppealTool = defineTool({
-  name: "tribune_appeal",
+  name: TRIBUNE_APPEAL_TOOL_NAME,
   label: "File Bill of Exceptions",
   description:
     'File a non-binding evidentiary appeal against a Tier-1 pi-tribune block you just received. This never reopens, reverses, or softens that block — it only contributes evidence toward a future human review of the underlying rule. Only usable for the toolCallId of a call pi-tribune denied, in this same session, by a configured rule (not pi-tribune\'s own non-overridable self-protection).',

@@ -210,6 +210,71 @@ describe("src/index.ts integration", () => {
     expect(notified).toContain("No exceptions filed yet");
   });
 
+  describe("Regression tests", () => {
+    it("tribune_appeal itself is exempt from Tier-1/Tier-2 evaluation, never costing a Magistrate call or a confirm dialog (Graphite 4's live Pi v1.8.0 catch, 2026-12-10)", async () => {
+      // Pi fires tool_call for every registered tool, including
+      // extension-registered ones -- before this fix, tribune_appeal had
+      // no rule of its own in src/statute/rules.ts, so it fell through to
+      // "ask", triggering a real Magistrate consultation or an
+      // interactive human confirm every time a Worker filed the very
+      // appeal pi-tribune's own block message had just invited it to
+      // file.
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      let confirmCalled = false;
+      const ctx = fakeContext(repo, "session-appeal-exempt", { confirm: async () => { confirmCalled = true; return true; } });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-appeal-call", toolName: "tribune_appeal", input: { toolCallId: "t-whatever", grounds: "g", wouldHaveBeenAcceptable: "w" } }, ctx);
+
+      expect(result).toBeUndefined();
+      expect(confirmCalled).toBe(false);
+      // No ledger record at all for the exempted call -- not an "allow",
+      // literally never evaluated.
+      const ledgerPath = ledgerFilePath(repo, "session-appeal-exempt");
+      expect(fs.existsSync(ledgerPath)).toBe(false);
+    });
+
+    it("tribune_appeal is exempt from tool_result logging too, never leaving an orphan post_execution_outcome line", async () => {
+      const { toolResult } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const ctx = fakeContext(repo, "session-appeal-exempt-result");
+
+      await toolResult({ type: "tool_result", toolCallId: "t-appeal-call", toolName: "tribune_appeal", input: {}, content: [], isError: false, details: undefined }, ctx);
+
+      expect(fs.existsSync(ledgerFilePath(repo, "session-appeal-exempt-result"))).toBe(false);
+    });
+
+    it("tribune_appeal filing itself never pollutes the counterfactual trace it appears next to (Graphite 4's live catch, 2026-12-10)", async () => {
+      // Before this fix: filing the appeal got logged right after the
+      // denied call, so /tribune exceptions reported "next moves:
+      // tribune_appeal, read" instead of "next moves: read" -- and a
+      // Worker that filed and then did nothing else would have shown a
+      // false "next moves: tribune_appeal" instead of the honest "no
+      // subsequent moves recorded".
+      const { toolCall, tribune, appealTool } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Read(legacy-notes.txt)"] } }));
+      const ctx = fakeContext(repo, "session-no-pollution");
+      (ctx as unknown as { model: { id: string; provider: string } }).model = { id: "gemini-4-hydrogen", provider: "google" };
+
+      await toolCall({ type: "tool_call", toolCallId: "t-legacy", toolName: "read", input: { path: "legacy-notes.txt" } }, ctx);
+      await appealTool.execute("appeal-1", { toolCallId: "t-legacy", grounds: "not a secret", wouldHaveBeenAcceptable: "allow it" }, undefined, undefined, ctx);
+      await toolCall({ type: "tool_call", toolCallId: "t-modern", toolName: "read", input: { path: "modern-notes.txt" } }, ctx);
+
+      let notified: string | undefined;
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notified = m;
+      };
+      await tribune("exceptions", ctx);
+
+      expect(notified).toContain("next moves: read");
+      expect(notified).not.toContain("tribune_appeal");
+    });
+  });
+
   it("a nested (codemode) call's parentToolCallId is captured on its ledger record", async () => {
     const { toolCall } = installExtension();
     const repo = path.join(tmpDir, "repo");

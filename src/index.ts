@@ -32,7 +32,7 @@ import { findReviewablePairs } from "./appellate/pairing.ts";
 import { isAppellateFinding } from "./appellate/types.ts";
 import { isSafeJobId } from "./batches/paths.ts";
 import { listUncollectedManifests } from "./batches/store.ts";
-import { tribuneAppealTool } from "./exceptions/appeal-tool.ts";
+import { TRIBUNE_APPEAL_TOOL_NAME, tribuneAppealTool } from "./exceptions/appeal-tool.ts";
 import { exceptionsByRule } from "./exceptions/store.ts";
 import { subsequentMoves } from "./ledger/counterfactual.ts";
 import { exportLedgerFile } from "./ledger/export.ts";
@@ -175,7 +175,7 @@ async function tribuneExceptions(ctx: ExtensionCommandContext): Promise<void> {
     for (const entry of group.entries) {
       let moves: CaseLedgerRecord[] = [];
       try {
-        moves = subsequentMoves(readLedgerFile(ledgerFilePath(ctx.cwd, entry.sessionId)), entry.blockedToolCallId, COUNTERFACTUAL_WINDOW);
+        moves = subsequentMoves(readLedgerFile(ledgerFilePath(ctx.cwd, entry.sessionId)), entry.blockedToolCallId, COUNTERFACTUAL_WINDOW, { excludeTools: [TRIBUNE_APPEAL_TOOL_NAME] });
       } catch {
         moves = [];
       }
@@ -396,6 +396,16 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("tool_call", async (event, ctx) => {
+    // tribune_appeal is pi-tribune's own non-mutating, self-protected
+    // evidentiary filing primitive -- its own execute() already validates
+    // its toolCallId against the session's Case Ledger. Routing it through
+    // ordinary Tier-1/Tier-2 evaluation has no user-configurable rule to
+    // apply and, worse, costs a real Magistrate call (or pops an
+    // interactive confirm dialog) every time a Worker files the very
+    // appeal pi-tribune's own block message just invited it to file
+    // (Graphite 4's live Pi v1.8.0 catch, 2026-12-10).
+    if (event.toolName === TRIBUNE_APPEAL_TOOL_NAME) return undefined;
+
     const config = loadStatuteConfig(ctx.cwd);
     for (const warning of config.warnings) {
       if (ctx.hasUI) ctx.ui.notify(`${PREFIX} ${warning}`, "warning");
@@ -496,6 +506,12 @@ export default function (pi: ExtensionAPI) {
   // correlated by toolCallId — the raw material the Appellate reviewer
   // needs to compare pre-execution claims against reality.
   pi.on("tool_result", async (event, ctx) => {
+    // Same exemption as tool_call above, and for the same reason: no
+    // corresponding tool_call record was ever written for tribune_appeal,
+    // so a post_execution_outcome line here would be an orphan that
+    // correlates to nothing.
+    if (event.toolName === TRIBUNE_APPEAL_TOOL_NAME) return undefined;
+
     try {
       const record: PostExecutionOutcomeRecord = {
         kind: "post_execution_outcome",
