@@ -299,7 +299,7 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - [x] Implement the Tier-2 Dialectic engine (grounds-first schema + covert witnesses) and the `$PI_CODING_AGENT_DIR/vigil/ledgers/` writer — Owner: Witness 5 (implementation, completed 2026-12-07, commit `7d63f7e` — Milestone 3a, Iteration 7; see this iteration's `NOT:` on how `inquire` was actually realized) / Graphite 4 (cross-family review & live Pi testing — pending)
 - [x] `/vigil-review` core + precedent persistence/ratification (Milestone 3b) — Owner: Witness 5 (implementation, completed 2026-12-07, Iterations 9 & 13) / Graphite 4 (cross-family review & live Pi testing, completed 2026-12-07 on the Appellate core — Iteration 12; the precedent-persistence slice itself still pending review)
 - [x] Batch API Appellate adapter (`docs/TECHNICAL-DEBT.md` TD-0009) — Owner: Witness 5 (implementation, completed 2026-12-10 via `pi-gear` ADR-0008's zero-dependency `pi.events` contract, `/tribune review --batch`/`--collect`) / Graphite 4 (cross-family review & live two-extension OpenRouter Batch E2E, verified green 2026-12-10)
-- [ ] Bill of Exceptions / Exceptions Roll — five-slice Hora pipeline, Iteration 12 — Owner: Witness 5 (implementation)
+- [x] Bill of Exceptions / Exceptions Roll — five-slice Hora pipeline, Iterations 12-13 — Owner: Witness 5 (implementation, completed 2026-12-10, commits `d88b98a`/`48ae062`/`76b52b2`) / Graphite 4 (cross-family review & live Pi testing — pending)
 
 ---
 
@@ -417,6 +417,13 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
   Automated triage and the still-open "which tier owns triage" sub-question are out of scope for this pipeline — exactly what B+ defers.
 - NOT: naming ("Bill of Exceptions"/"Exceptions Roll"/`/tribune exceptions`) is used here only as the ADR's own already-flagged working vocabulary (Graphite 4's research, pending Mint 5 vetting) — not independently re-confirmed by this iteration.
 - Outcome: Remains `Accepted`. Action Items gains the five-slice pipeline above, Slice 1 first.
+
+### Iteration 13 (2026-12-10)
+- Trigger: Implementing Iteration 12's five-slice plan, one commit per slice, each typechecked/tested green before the next.
+- Contributors: Witness 5 (implementation).
+- Changes: All five slices shipped — `src/exceptions/{types,paths,store}.ts` (Slice 1, commit `d88b98a`), `src/ledger/counterfactual.ts`'s `subsequentMoves` (Slice 2, same commit), `src/exceptions/appeal-tool.ts`'s `tribune_appeal` plus `src/index.ts`'s deny-branch advertisement (Slices 3-4, commit `48ae062`), and `/tribune exceptions` (Slice 5, commit `76b52b2`). 274/274 tests green, including a real end-to-end round trip: a configured-rule deny → a filed `tribune_appeal` → a subsequent Worker move → `/tribune exceptions` surfacing all three together, not just each slice tested in isolation. `typebox` moved from an implicit (hoisted) dependency to an explicit peer/dev one, mirroring how `@earendil-works/pi-coding-agent` itself is declared (provided by Pi's own host process at runtime).
+- NOT: automated triage and "which tier owns triage" remain explicitly out of scope, per Option B+ — real exceptions now exist to design that against, whenever it's picked up. Naming stays pending Mint 5 vetting, used here only as working vocabulary, same note as Iteration 12.
+- Outcome: Remains `Accepted`. Action Items' Bill of Exceptions / Exceptions Roll item is complete.
 
 ---
 
