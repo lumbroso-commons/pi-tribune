@@ -61,7 +61,7 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
 function fakeContext(
   cwd: string,
   sessionId: string,
-  options?: { modelRegistry?: ReturnType<typeof fakeModelRegistry>; confirm?: () => Promise<boolean>; hasUI?: boolean },
+  options?: { modelRegistry?: ReturnType<typeof fakeModelRegistry>; confirm?: (title: string, message: string) => Promise<boolean>; hasUI?: boolean },
 ): ExtensionContext & ExtensionCommandContext {
   const fake = {
     cwd,
@@ -454,16 +454,96 @@ describe("src/index.ts integration", () => {
       authedIds: [],
       completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "high blast radius", unverifiedClaims: "everything", wouldFlipIf: "nothing resolves it", verdict: "escalate" }) }])],
     });
-    let humanWasAsked = false;
-    const ctx = fakeContext(repo, "session-7", { modelRegistry, confirm: async () => { humanWasAsked = true; return false; } });
+    let confirmMessage = "";
+    const ctx = fakeContext(repo, "session-7", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return false; } });
 
     const result = await toolCall({ type: "tool_call", toolCallId: "t7", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-    expect(humanWasAsked).toBe(true);
+    expect(confirmMessage).not.toBe("");
     expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Blocked by user" });
     const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-7"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.magistrateVerdict).toBe("escalate");
     expect(record.humanDecision).toBe("deny");
+  });
+
+  describe("Regression tests", () => {
+    it("a Magistrate 'escalate' shows the human the Magistrate's own observedFacts/unverifiedClaims, not just Tier 1's generic reason (Graphite 4's catch, 2026-12-10)", async () => {
+      // Before this fix: the confirm prompt was just
+      // `${result.reason}\n\nAllow this "bash" call?`, discarding exactly
+      // the findings that explain *why* the Magistrate escalated instead
+      // of narrowing to allow/inquire itself.
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({
+        available: [bench],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "the command deletes a directory tree", unverifiedClaims: "whether it is actually a build artifact", wouldFlipIf: "a scoped path", verdict: "escalate" }) }])],
+      });
+      let confirmMessage = "";
+      const ctx = fakeContext(repo, "session-escalate-detail", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-escalate", toolName: "bash", input: { command: "echo hi" } }, ctx);
+
+      expect(confirmMessage).toContain("Observed: the command deletes a directory tree");
+      expect(confirmMessage).toContain("Unverified: whether it is actually a build artifact");
+    });
+
+    it("a headless escalate (no UI) also includes the Magistrate's findings in the block reason", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({
+        available: [bench],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "headless observed facts", unverifiedClaims: "headless unverified claims", wouldFlipIf: "nothing", verdict: "escalate" }) }])],
+      });
+      const ctx = fakeContext(repo, "session-escalate-headless", { modelRegistry, hasUI: false });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-escalate-headless", toolName: "bash", input: { command: "echo hi" } }, ctx);
+
+      expect((result as { reason: string }).reason).toContain("Observed: headless observed facts");
+      expect((result as { reason: string }).reason).toContain("Unverified: headless unverified claims");
+    });
+
+    it("the appealHint supplies a sentence boundary when result.reason has no trailing period, and uses an em-dash (Graphite 4's catch, 2026-12-10)", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(rm -rf:*)"] } }));
+      const ctx = fakeContext(repo, "session-appeal-punctuation");
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-punct", toolName: "bash", input: { command: "rm -rf build" } }, ctx);
+
+      const reason = (result as { reason: string }).reason;
+      expect(reason).not.toMatch(/[^.] If you believe/); // no run-on: a non-period character must never sit directly before " If you believe"
+      expect(reason).toContain(". If you believe");
+      expect(reason).toContain("— this does not change the block.");
+      expect(reason).not.toContain("--");
+    });
+
+    it("/tribune status reports the Exceptions Roll alongside the Case Ledger and Precedents (Graphite 4's catch, 2026-12-10)", async () => {
+      const { toolCall, tribune, appealTool } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(rm -rf:*)"] } }));
+      const ctx = fakeContext(repo, "session-status-exceptions");
+
+      await toolCall({ type: "tool_call", toolCallId: "t-status-blocked", toolName: "bash", input: { command: "rm -rf build" } }, ctx);
+      await appealTool.execute("appeal", { toolCallId: "t-status-blocked", grounds: "g", wouldHaveBeenAcceptable: "w" }, undefined, undefined, ctx);
+
+      let notified: string | undefined;
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notified = m;
+      };
+      await tribune("status", ctx);
+
+      expect(notified).toContain("Exceptions Roll: 1 filed across 1 rule(s).");
+    });
   });
 
   it("a real tool_result appends a correlated post_execution_outcome line alongside the tool_call record", async () => {

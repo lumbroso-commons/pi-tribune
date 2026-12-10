@@ -107,6 +107,8 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
   const activeCount = activePrecedents(ctx.cwd).length;
   const unreviewedCount = unreviewedPrecedents(ctx.cwd).length;
   const uncollectedBatches = listUncollectedManifests(ctx.cwd);
+  const exceptionGroups = exceptionsByRule(ctx.cwd);
+  const exceptionCount = exceptionGroups.reduce((sum, g) => sum + g.count, 0);
 
   const lines = [
     `${PREFIX} Statute mode: ${statuteConfig.mode}.`,
@@ -115,6 +117,9 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
     `Case Ledger (this session): ${ledgerCount} record(s).`,
     `Precedents: ${activeCount} active, ${unreviewedCount} unreviewed.`,
     `Appellate batches: ${uncollectedBatches.length} uncollected${uncollectedBatches.length > 0 ? ` (${uncollectedBatches.map((m) => m.jobId).join(", ")}) — run /tribune review --collect` : ""}.`,
+    // All three persistence stores (Case Ledger, Precedents, Exceptions
+    // Roll) now appear in one place (Graphite 4's catch, 2026-12-10).
+    `Exceptions Roll: ${exceptionCount} filed across ${exceptionGroups.length} rule(s).`,
   ];
   // ctx.ui.notify is a confirmed no-op outside TUI/RPC mode (Pi's own
   // core/extensions/runner.js: `notify: () => {}` when hasUI is false) —
@@ -455,9 +460,13 @@ export default function (pi: ExtensionAPI) {
       // Option B+, Slice 4) -- the same isAppealable predicate
       // src/exceptions/appeal-tool.ts itself enforces at filing time, kept
       // in sync by hand since `result` isn't yet a CaseLedgerRecord here.
+      // `result.reason` ("Denied by rule: ...") has no trailing period of
+      // its own, so the hint below needs to supply a clean sentence
+      // boundary rather than running straight into "If you believe..."
+      // with no punctuation at all (Graphite 4's catch, 2026-12-10).
       const appealHint =
         result.selfProtected !== true && result.matchedRule !== undefined
-          ? ` If you believe this rule is miscalibrated, you may file a non-binding appeal via the tribune_appeal tool (toolCallId: "${event.toolCallId}") -- this does not change the block.`
+          ? `${result.reason.endsWith(".") ? "" : "."} If you believe this rule is miscalibrated, you may file a non-binding appeal via the tribune_appeal tool (toolCallId: "${event.toolCallId}") — this does not change the block.`
           : "";
       return finish({ block: true, reason: `${PREFIX} ${result.reason}${appealHint}` });
     }
@@ -473,6 +482,14 @@ export default function (pi: ExtensionAPI) {
     // can never turn a Tier-1 "deny" into anything else, because it's
     // never consulted on one.
     const magistrateOutcome = await consultMagistrate(event, result.reason, ctx, pi.appendUsage);
+    // Carries the Magistrate's own findings into the human-facing
+    // escalation prompt below, when there are any -- without this, a
+    // human escalated to only ever saw Tier 1's generic reason (e.g. "No
+    // matching rule; defaulting to confirmation."), never the Magistrate's
+    // actual observedFacts/unverifiedClaims that explain why it escalated
+    // (Graphite 4's catch, 2026-12-10 — ADR-0002's contrastive escalation
+    // card calls for exactly this).
+    let escalationDetail = "";
     if (isMagistrateJudgment(magistrateOutcome)) {
       record.magistrateModel = magistrateOutcome.magistrateModel;
       record.magistrateVerdict = magistrateOutcome.verdict;
@@ -490,16 +507,18 @@ export default function (pi: ExtensionAPI) {
         if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Magistrate asked for clarification: ${reason}`, "warning");
         return finish({ block: true, reason: `${PREFIX} ${reason}` });
       }
-      // "escalate": fall through to the human-facing path below.
+      // "escalate": fall through to the human-facing path below, now with
+      // escalationDetail set.
+      escalationDetail = `\n\nObserved: ${magistrateOutcome.observedFacts}\nUnverified: ${magistrateOutcome.unverifiedClaims}`;
     } else {
       record.magistrateUnavailable = magistrateOutcome.reason;
       if (magistrateOutcome.magistrateModel) record.magistrateModel = magistrateOutcome.magistrateModel;
     }
 
     if (!ctx.hasUI) {
-      return finish({ block: true, reason: `${PREFIX} ${result.reason} (no UI available to confirm)` });
+      return finish({ block: true, reason: `${PREFIX} ${result.reason}${escalationDetail} (no UI available to confirm)` });
     }
-    const allowed = await ctx.ui.confirm("pi-tribune", `${result.reason}\n\nAllow this "${event.toolName}" call?`);
+    const allowed = await ctx.ui.confirm("pi-tribune", `${result.reason}${escalationDetail}\n\nAllow this "${event.toolName}" call?`);
     record.humanDecision = allowed ? "allow" : "deny";
     if (!allowed) {
       return finish({ block: true, reason: `${PREFIX} Blocked by user` });
