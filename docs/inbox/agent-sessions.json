@@ -13,7 +13,7 @@
   },
   "_hive_identifier": "pi-tribune",
   "_hive_display_name": "Pi Tribune",
-  "_hive_repository": "https://github.com/jlumbroso/pi-tribune",
+  "_hive_repository": "https://github.com/lumbroso-commons/pi-tribune",
   "_federation": {
     "connected": [
       "~/Programming/consulate",
