@@ -205,17 +205,17 @@ export function pathInputOf(event: ToolCallEvent): string | undefined {
 
 /**
  * Resolve a (possibly relative, possibly `~`-prefixed) tool input path into
- * a matchable `{ relPath, basename }` pair. Expands `~` first, matching
- * what Pi's own built-in tools actually do with the path before touching
- * the filesystem — resolving a literal `~/.ssh/id_rsa` against `cwd`
- * instead (as `<cwd>/~/.ssh/id_rsa`) would silently miss it.
+ * a matchable `{ relPath, basename, abs }` triple. Expands `~` first,
+ * matching what Pi's own built-in tools actually do with the path before
+ * touching the filesystem — resolving a literal `~/.ssh/id_rsa` against
+ * `cwd` instead (as `<cwd>/~/.ssh/id_rsa`) would silently miss it.
  */
-export function toMatchablePath(inputPath: string, cwd: string): { relPath: string; basename: string } {
+export function toMatchablePath(inputPath: string, cwd: string): { relPath: string; basename: string; abs: string } {
   const expanded = expandTilde(inputPath);
   const abs = path.isAbsolute(expanded) ? expanded : path.resolve(cwd, expanded);
   const relPath = path.relative(cwd, abs).split(path.sep).join("/");
   const basename = path.basename(abs);
-  return { relPath, basename };
+  return { relPath, basename, abs };
 }
 
 /**
@@ -225,11 +225,39 @@ export function toMatchablePath(inputPath: string, cwd: string): { relPath: stri
  * (after stripping a leading `./`); a bare pattern with no `/` (e.g.
  * `.env*`, `package-lock.json`) is matched against the basename alone, so it
  * catches the file anywhere in the tree — the safer reading for a guardrail.
+ *
+ * **Security**: a workspace-relative *multi-segment* pattern (the
+ * overwhelming common case — `**\/*`, `src/**`) must never match a path
+ * that actually resolves outside `cwd`. Caught live dogfooding this
+ * project's own rules (Graphite 4, 2026-12-10): `path.relative(cwd, abs)`
+ * produces a leading `../` for a path outside `cwd`, and `**\/*`'s own
+ * compiled regex (`pathGlobToRegExp`'s `.*[^/]*`) matches that string too
+ * — `.` in a JS regex matches `/` the same as any other character — so a
+ * project-scoped `"Read(**\/*)"` allow rule silently fast-passed every
+ * file on the entire machine, `/etc/passwd` included. A pattern explicitly
+ * anchored to home or root (`~/...`, `/...`) is a deliberate exception:
+ * the author wrote it *because* they want to reach outside `cwd`, not by
+ * glob-pattern accident. Such a pattern is matched against the resolved
+ * *absolute* path instead of the `cwd`-relative one (its own leading `~`
+ * expanded the same way an input path's is), so `Read(~/.ssh/**)` or
+ * `Read(/etc/**)` still genuinely work, rather than silently never
+ * matching anything (an under-match a user explicitly asked for would be
+ * its own, different correctness bug). This whole guard is scoped to the
+ * multi-segment (`relPath`-matched) branch only — a bare single-segment
+ * pattern (`id_rsa*`, `.ssh*`) is *supposed* to catch its file anywhere in
+ * the tree, outside `cwd` included (see above), and must keep doing so.
  */
 export function matchPathPattern(pattern: string, inputPath: string, cwd: string): boolean {
   const normalized = pattern.startsWith("./") ? pattern.slice(2) : pattern;
-  const { relPath, basename } = toMatchablePath(inputPath, cwd);
+  const { relPath, basename, abs } = toMatchablePath(inputPath, cwd);
+
   if (normalized.includes("/")) {
+    if (pattern.startsWith("~/") || pattern.startsWith("/")) {
+      return pathGlobToRegExp(expandTilde(normalized)).test(abs);
+    }
+    if (relPath === ".." || relPath.startsWith("../") || path.isAbsolute(relPath)) {
+      return false;
+    }
     return pathGlobToRegExp(normalized).test(relPath);
   }
   return pathGlobToRegExp(normalized).test(basename);

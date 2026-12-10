@@ -90,6 +90,32 @@ describe("matchPathPattern", () => {
     // the file anywhere in the tree) would silently miss it.
     expect(matchPathPattern("id_rsa*", "~/.ssh/id_rsa", cwd)).toBe(true);
   });
+
+  describe("Regression tests", () => {
+    it("a workspace-relative Read(**/*) stays scoped to cwd, never matching a path that escapes it via ../ (Graphite 4's catch, 2026-12-10)", () => {
+      // Real-world trigger: a project's own .claude/settings.json contains
+      // `permissions.allow: ["Read(**/*)"]`, meaning "let the worker read
+      // anything in this project" -- not "read anything on this machine".
+      // Before this fix, pathGlobToRegExp("**/*") compiled to /^.*[^/]*$/,
+      // which matches ANY string (JS regex "." matches "/" too), so a
+      // relPath of "../../../etc/passwd" matched it just the same as
+      // "src/index.ts" did.
+      expect(matchPathPattern("**/*", "src/index.ts", cwd)).toBe(true);
+      expect(matchPathPattern("**/*", "docs/a/b.md", cwd)).toBe(true);
+      expect(matchPathPattern("**/*", "/repo/../sibling-repo/secret.txt", cwd)).toBe(false);
+      expect(matchPathPattern("**/*", "/etc/passwd", cwd)).toBe(false);
+    });
+
+    it("a multi-segment pattern explicitly anchored to home or root is still allowed to match outside cwd -- that's the author's deliberate intent, not a glob accident", () => {
+      expect(matchPathPattern("~/.ssh/**", "~/.ssh/id_rsa", cwd)).toBe(true);
+      expect(matchPathPattern("/etc/**", "/etc/passwd", cwd)).toBe(true);
+    });
+
+    it("the cwd-escape guard does not affect a bare single-segment pattern, which is still meant to catch its file anywhere in the tree, outside cwd included", () => {
+      expect(matchPathPattern("id_rsa*", "~/.ssh/id_rsa", cwd)).toBe(true);
+      expect(matchPathPattern(".env*", "/some/other/project/.env", cwd)).toBe(true);
+    });
+  });
 });
 
 describe("expandTilde", () => {
