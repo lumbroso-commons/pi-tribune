@@ -140,4 +140,50 @@ describe("tribune_appeal tool", () => {
 
     expect(result.isError).toBe(true);
   });
+
+  describe("Regression tests", () => {
+    it("caps repeated appeals against the same blocked call, so a looping Worker can't spam the Exceptions Roll (Graphite 4's review, 2026-12-10)", async () => {
+      const cwd = path.join(tmpDir, "repo");
+      const sessionId = "s1";
+      appendLedgerRecord(deniedRecord(), cwd);
+
+      for (let i = 0; i < 3; i++) {
+        const ok = await tribuneAppealTool.execute("appeal", { toolCallId: "t-blocked", grounds: `attempt ${i}`, wouldHaveBeenAcceptable: "w" }, undefined, undefined, fakeToolContext(cwd, sessionId));
+        expect(ok.isError).not.toBe(true);
+      }
+      expect(loadExceptions(cwd)).toHaveLength(3);
+
+      const overCap = await tribuneAppealTool.execute("appeal", { toolCallId: "t-blocked", grounds: "one too many", wouldHaveBeenAcceptable: "w" }, undefined, undefined, fakeToolContext(cwd, sessionId));
+
+      expect(overCap.isError).toBe(true);
+      expect(loadExceptions(cwd)).toHaveLength(3);
+    });
+
+    it("the cap is per (session, blockedToolCallId) -- a different session or a different block still files normally", async () => {
+      const cwd = path.join(tmpDir, "repo");
+      appendLedgerRecord(deniedRecord({ toolCallId: "t-a" }), cwd);
+      appendLedgerRecord(deniedRecord({ toolCallId: "t-b" }), cwd);
+      for (let i = 0; i < 3; i++) {
+        await tribuneAppealTool.execute("appeal", { toolCallId: "t-a", grounds: `attempt ${i}`, wouldHaveBeenAcceptable: "w" }, undefined, undefined, fakeToolContext(cwd, "s1"));
+      }
+
+      const otherBlock = await tribuneAppealTool.execute("appeal", { toolCallId: "t-b", grounds: "different block", wouldHaveBeenAcceptable: "w" }, undefined, undefined, fakeToolContext(cwd, "s1"));
+
+      expect(otherBlock.isError).not.toBe(true);
+      expect(loadExceptions(cwd)).toHaveLength(4);
+    });
+
+    it("truncates an overlong grounds or wouldHaveBeenAcceptable rather than persisting an unbounded string", async () => {
+      const cwd = path.join(tmpDir, "repo");
+      appendLedgerRecord(deniedRecord(), cwd);
+      const huge = "x".repeat(5000);
+
+      await tribuneAppealTool.execute("appeal", { toolCallId: "t-blocked", grounds: huge, wouldHaveBeenAcceptable: huge }, undefined, undefined, fakeToolContext(cwd, "s1"));
+
+      const [filed] = loadExceptions(cwd);
+      expect(filed!.grounds.length).toBeLessThan(5000);
+      expect(filed!.grounds.endsWith("[truncated]")).toBe(true);
+      expect(filed!.wouldHaveBeenAcceptable.endsWith("[truncated]")).toBe(true);
+    });
+  });
 });

@@ -30,7 +30,23 @@ import { ledgerFilePath } from "../ledger/paths.ts";
 import { readLedgerFile } from "../ledger/reader.ts";
 import { isPostExecutionOutcomeRecord } from "../ledger/types.ts";
 import type { AnyLedgerRecord, CaseLedgerRecord } from "../ledger/types.ts";
-import { fileException } from "./store.ts";
+import { fileException, loadExceptions } from "./store.ts";
+
+/**
+ * Bounds on a single filing, so a looping or misbehaving Worker can't
+ * spam the Exceptions Roll from one denied call (Graphite 4's review,
+ * 2026-12-10). `fileException`/`loadExceptions` themselves stay
+ * uncapped — Slice 1's own design deliberately allows multiple distinct
+ * appeals per block (a revised filing, or two different Workers hitting
+ * the same rule) as real evidence; the cap belongs here, at the
+ * Worker-facing surface, not in the dumb persistence layer underneath it.
+ */
+const MAX_APPEALS_PER_BLOCK = 3;
+const MAX_FIELD_LENGTH = 2000;
+
+function truncate(text: string, maxLength: number): string {
+  return text.length > maxLength ? `${text.slice(0, maxLength)}… [truncated]` : text;
+}
 
 /**
  * `tribune_appeal`'s own tool name, shared with `src/index.ts`'s
@@ -95,6 +111,15 @@ export const tribuneAppealTool = defineTool({
       };
     }
 
+    const alreadyFiled = loadExceptions(ctx.cwd).filter((e) => e.sessionId === sessionId && e.blockedToolCallId === params.toolCallId).length;
+    if (alreadyFiled >= MAX_APPEALS_PER_BLOCK) {
+      return {
+        content: [{ type: "text" as const, text: `Already filed ${alreadyFiled} appeal(s) against toolCallId "${params.toolCallId}" in this session — not filing another.` }],
+        details: undefined,
+        isError: true,
+      };
+    }
+
     fileException(ctx.cwd, {
       filedAt: new Date().toISOString(),
       sessionId,
@@ -104,8 +129,8 @@ export const tribuneAppealTool = defineTool({
       tier1Reason: denied.tier1Reason,
       ...(denied.workerModel !== undefined ? { workerModel: denied.workerModel } : {}),
       ...(denied.workerFamily !== undefined ? { workerFamily: denied.workerFamily } : {}),
-      grounds: params.grounds,
-      wouldHaveBeenAcceptable: params.wouldHaveBeenAcceptable,
+      grounds: truncate(params.grounds, MAX_FIELD_LENGTH),
+      wouldHaveBeenAcceptable: truncate(params.wouldHaveBeenAcceptable, MAX_FIELD_LENGTH),
     });
 
     return {
