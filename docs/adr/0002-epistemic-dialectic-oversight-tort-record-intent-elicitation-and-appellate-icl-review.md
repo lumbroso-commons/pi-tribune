@@ -425,6 +425,17 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - NOT: automated triage and "which tier owns triage" remain explicitly out of scope, per Option B+ — real exceptions now exist to design that against, whenever it's picked up. Naming stays pending Mint 5 vetting, used here only as working vocabulary, same note as Iteration 12.
 - Outcome: Remains `Accepted`. Action Items' Bill of Exceptions / Exceptions Roll item is complete.
 
+### Iteration 14 (2026-12-10)
+- Trigger: Graphite 4's live Pi v1.8.0 cross-family review (`docs/inbox/2026-12-10-0300-...md`), running the real end-to-end flow (`google/gemini-4-hydrogen` Worker) against the pipeline Iteration 13 closed — caught 2 real runtime bugs no isolated unit test could see, plus 2 reporting catches.
+- Contributors: Graphite 4 (live Pi v1.8.0 review, 4 catches), Witness 5 (fixes).
+- Changes: four fixes, each with regression tests, commits `6f9ae64`/`4e7c578`/`55e0c1b`:
+  1. **`tribune_appeal` itself was gated as an unruled Tier-1 "ask"** — Pi fires `tool_call` for every registered tool, including extension-registered ones, so filing the very appeal pi-tribune's own block invited cost a real Magistrate call or an interactive confirm dialog. Fixed by exempting `event.toolName === TRIBUNE_APPEAL_TOOL_NAME` at the top of both `tool_call` and `tool_result` in `src/index.ts`.
+  2. **The appeal's own call polluted its own counterfactual trace** (`next moves: tribune_appeal, read` instead of `next moves: read`) — fixed by (1) above stopping new pollution, plus `subsequentMoves` gaining an `excludeTools` option (kept `src/ledger/counterfactual.ts` itself generic; the caller supplies the exclusion) as belt-and-suspenders against an already-polluted ledger.
+  3. **`exceptionsByRule` counted distinct raw `workerModel` ids and called it "model families"** — overcounts whenever two differently-named models share one family. Added `CaseLedgerRecord.workerFamily`/`BillOfExceptionsRecord.workerFamily` (stamped via the already-shared `familyOf()`, `src/shared/model-family.ts`), and `ExceptionGroup.families` as the real corroboration count; `models` stays for raw-id display.
+  4. **Two reporting/robustness gaps**: `/tribune exceptions` never showed `wouldHaveBeenAcceptable` despite requiring it by schema (now shown as `proposed: "..."`); `tribune_appeal` had no bound on repeated filings against one block. Added a cap (3 appeals per `(sessionId, blockedToolCallId)`) and a 2000-character truncation on `grounds`/`wouldHaveBeenAcceptable`, enforced at the tool's own `execute()` — `src/exceptions/store.ts` itself stays uncapped by design (a revised filing, or two different Workers hitting the same rule, are each real evidence).
+- NOT: none of these catches changed the ADR's own scope or the Option B+ ruling — all four are implementation bugs/gaps the live run surfaced, not new design questions.
+- Outcome: Remains `Accepted`. 284/284 tests green, `tsc --noEmit` clean.
+
 ---
 
 ## Glossary
