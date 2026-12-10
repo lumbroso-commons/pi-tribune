@@ -1,7 +1,7 @@
 /**
  * The counterfactual trace (ADR-0002 `QST-APPEALS-DOCKET`, Option B+,
  * Slice 2 of the Hora pipeline — Iteration 12): what the Worker actually
- * did in the moves immediately after a block it appealed.
+ * did in the moves immediately after a block it filed an exception against.
  *
  * A pure read-time slice over an already-loaded, already-ordered ledger —
  * `src/index.ts`'s `tool_call` handler appends `CaseLedgerRecord`s strictly
@@ -22,11 +22,11 @@ import { isPostExecutionOutcomeRecord, type AnyLedgerRecord, type CaseLedgerReco
  *
  * `excludeTools` additionally skips calls to the named tools — this
  * module stays generic (no knowledge of any specific tool belongs here),
- * but a caller filing its own appeals through a dedicated tool (as
- * `src/exceptions/appeal-tool.ts`'s `tribune_appeal` does) needs to keep
- * that tool's own call out of the Worker's counterfactual moves, or the
- * act of filing the appeal would count as "move #1" of its own trace —
- * caught live against real Pi v1.8.0 (Graphite 4, 2026-12-10): exempting
+ * but a caller filing its own exceptions through a dedicated tool (as
+ * `src/exceptions/exception-tool.ts`'s `tribune_exception` does) needs to
+ * keep that tool's own call out of the Worker's counterfactual moves, or
+ * the act of filing the exception would count as "move #1" of its own
+ * trace — caught live against real Pi v1.8.0 (Graphite 4, 2026-12-10): exempting
  * the tool from the ledger entirely (see `src/index.ts`'s `tool_call`
  * handler) stops new pollution, and this filter defends an already-
  * polluted ledger written before that exemption shipped.

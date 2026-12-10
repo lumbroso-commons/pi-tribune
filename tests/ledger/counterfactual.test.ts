@@ -72,23 +72,23 @@ describe("subsequentMoves", () => {
 
   describe("Regression tests", () => {
     it("excludeTools skips a named tool's own calls without consuming a slot in the window (fixes a filing tool polluting its own counterfactual trace, Graphite 4's live Pi v1.8.0 catch 2026-12-10)", () => {
-      // The regression this guards: src/exceptions/appeal-tool.ts's own
-      // tribune_appeal call used to get logged right after the block it
+      // The regression this guards: src/exceptions/exception-tool.ts's own
+      // tribune_exception call used to get logged right after the block it
       // responded to, so the Worker's "first move" was reported as
-      // filing the appeal itself -- never a real subsequent action.
+      // filing the exception itself -- never a real subsequent action.
       const blocked = call("t1", { tier1Disposition: "deny" });
-      const records: AnyLedgerRecord[] = [blocked, call("t-appeal", { tool: "tribune_appeal" }), call("t2"), call("t3")];
+      const records: AnyLedgerRecord[] = [blocked, call("t-exception", { tool: "tribune_exception" }), call("t2"), call("t3")];
 
-      const moves = subsequentMoves(records, "t1", 2, { excludeTools: ["tribune_appeal"] });
+      const moves = subsequentMoves(records, "t1", 2, { excludeTools: ["tribune_exception"] });
 
       expect(moves.map((r) => r.toolCallId)).toEqual(["t2", "t3"]);
     });
 
     it("excludeTools absent (the default) behaves exactly as before -- no exclusion", () => {
       const blocked = call("t1", { tier1Disposition: "deny" });
-      const records: AnyLedgerRecord[] = [blocked, call("t-appeal", { tool: "tribune_appeal" }), call("t2")];
+      const records: AnyLedgerRecord[] = [blocked, call("t-exception", { tool: "tribune_exception" }), call("t2")];
 
-      expect(subsequentMoves(records, "t1", 2).map((r) => r.toolCallId)).toEqual(["t-appeal", "t2"]);
+      expect(subsequentMoves(records, "t1", 2).map((r) => r.toolCallId)).toEqual(["t-exception", "t2"]);
     });
   });
 });

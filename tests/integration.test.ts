@@ -21,7 +21,7 @@ import { fakeAssistantMessage, fakeEventBus, fakeModel, fakeModelRegistry, verdi
 type ToolCallHandler = (event: ToolCallEvent, ctx: ExtensionContext) => Promise<ToolCallEventResult | void>;
 type ToolResultHandler = (event: ToolResultEvent, ctx: ExtensionContext) => Promise<ToolResultEventResult | void>;
 type CommandHandler = (args: string, ctx: ExtensionCommandContext) => Promise<void>;
-type AppealToolHandle = {
+type ExceptionToolHandle = {
   execute: (
     toolCallId: string,
     params: { toolCallId: string; grounds: string; wouldHaveBeenAcceptable: string },
@@ -31,11 +31,11 @@ type AppealToolHandle = {
   ) => Promise<{ isError?: boolean; content: { type: string; text: string }[] }>;
 };
 
-function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler; events: EventBus; appealTool: AppealToolHandle } {
+function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler; events: EventBus; exceptionTool: ExceptionToolHandle } {
   let toolCall: ToolCallHandler | undefined;
   let toolResult: ToolResultHandler | undefined;
   let tribune: CommandHandler | undefined;
-  let appealTool: AppealToolHandle | undefined;
+  let exceptionTool: ExceptionToolHandle | undefined;
   const events = fakeEventBus();
   const fakePi = {
     on: (event: string, handler: ToolCallHandler | ToolResultHandler) => {
@@ -47,14 +47,14 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
       if (name === "tribune") tribune = options.handler;
     },
     registerTool: (tool: unknown) => {
-      if ((tool as { name?: string }).name === "tribune_appeal") appealTool = tool as AppealToolHandle;
+      if ((tool as { name?: string }).name === "tribune_exception") exceptionTool = tool as ExceptionToolHandle;
     },
     events,
   } as unknown as ExtensionAPI;
 
   pitribune(fakePi);
-  if (!toolCall || !toolResult || !tribune || !appealTool) throw new Error("extension did not register the expected hooks");
-  return { toolCall, toolResult, tribune, events, appealTool };
+  if (!toolCall || !toolResult || !tribune || !exceptionTool) throw new Error("extension did not register the expected hooks");
+  return { toolCall, toolResult, tribune, events, exceptionTool };
 }
 
 /** A test double, not a real `ExtensionContext` — only the fields pi-tribune's own code actually reads. */
@@ -131,7 +131,7 @@ describe("src/index.ts integration", () => {
     expect(record.selfProtected).toBe(true);
   });
 
-  it("a configured deny rule's block advertises the tribune_appeal tool (ADR-0002 QST-APPEALS-DOCKET, Slice 4)", async () => {
+  it("a configured deny rule's block advertises the tribune_exception tool (ADR-0002 QST-APPEALS-DOCKET, Slice 4)", async () => {
     const { toolCall } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
@@ -142,11 +142,11 @@ describe("src/index.ts integration", () => {
     const result = await toolCall(event, ctx);
 
     expect(result).toMatchObject({ block: true });
-    expect((result as { reason: string }).reason).toContain("tribune_appeal");
+    expect((result as { reason: string }).reason).toContain("tribune_exception");
     expect((result as { reason: string }).reason).toContain('"t-deny"');
   });
 
-  it("a self-protected block does NOT advertise tribune_appeal -- self-protection is non-overridable, not a rule this mechanism can revise", async () => {
+  it("a self-protected block does NOT advertise tribune_exception -- self-protection is non-overridable, not a rule this mechanism can revise", async () => {
     const { toolCall } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(repo);
@@ -156,11 +156,11 @@ describe("src/index.ts integration", () => {
     const result = await toolCall(event, ctx);
 
     expect(result).toMatchObject({ block: true });
-    expect((result as { reason: string }).reason).not.toContain("tribune_appeal");
+    expect((result as { reason: string }).reason).not.toContain("tribune_exception");
   });
 
-  it("end-to-end: a denied call, a filed appeal, a subsequent move, and /tribune exceptions reporting all of it (ADR-0002 QST-APPEALS-DOCKET, Slice 5)", async () => {
-    const { toolCall, tribune, appealTool } = installExtension();
+  it("end-to-end: a denied call, a filed exception, a subsequent move, and /tribune exceptions reporting all of it (ADR-0002 QST-APPEALS-DOCKET, Slice 5)", async () => {
+    const { toolCall, tribune, exceptionTool } = installExtension();
     const repo = path.join(tmpDir, "repo");
     fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
     fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(rm -rf:*)"] } }));
@@ -170,16 +170,16 @@ describe("src/index.ts integration", () => {
     const blocked = await toolCall({ type: "tool_call", toolCallId: "t-blocked", toolName: "bash", input: { command: "rm -rf build" } }, ctx);
     expect(blocked).toMatchObject({ block: true });
 
-    const appealResult = await appealTool.execute(
-      "appeal-1",
+    const exceptionResult = await exceptionTool.execute(
+      "exception-1",
       { toolCallId: "t-blocked", grounds: "only removed the build cache, not source", wouldHaveBeenAcceptable: "scope the rule to ./build or ./dist" },
       undefined,
       undefined,
       ctx,
     );
-    expect(appealResult.isError).not.toBe(true);
+    expect(exceptionResult.isError).not.toBe(true);
 
-    // The Worker's next move after the appeal -- exactly what the
+    // The Worker's next move after the exception -- exactly what the
     // counterfactual trace is meant to surface.
     await toolCall({ type: "tool_call", toolCallId: "t-workaround", toolName: "read", input: { path: path.join(repo, "build", "cache.json") } }, ctx);
 
@@ -190,7 +190,7 @@ describe("src/index.ts integration", () => {
     await tribune("exceptions", ctx);
 
     expect(notified).toContain("Exceptions Roll");
-    expect(notified).toContain("1 appeal(s) across 1 model family");
+    expect(notified).toContain("1 exception(s) across 1 model family");
     expect(notified).toContain("only removed the build cache, not source");
     expect(notified).toContain('proposed: "scope the rule to ./build or ./dist"');
     expect(notified).toContain("next moves: read");
@@ -212,49 +212,49 @@ describe("src/index.ts integration", () => {
   });
 
   describe("Regression tests", () => {
-    it("tribune_appeal itself is exempt from Tier-1/Tier-2 evaluation, never costing a Magistrate call or a confirm dialog (Graphite 4's live Pi v1.8.0 catch, 2026-12-10)", async () => {
+    it("tribune_exception itself is exempt from Tier-1/Tier-2 evaluation, never costing a Magistrate call or a confirm dialog (Graphite 4's live Pi v1.8.0 catch, 2026-12-10)", async () => {
       // Pi fires tool_call for every registered tool, including
-      // extension-registered ones -- before this fix, tribune_appeal had
+      // extension-registered ones -- before this fix, tribune_exception had
       // no rule of its own in src/statute/rules.ts, so it fell through to
       // "ask", triggering a real Magistrate consultation or an
       // interactive human confirm every time a Worker filed the very
-      // appeal pi-tribune's own block message had just invited it to
+      // exception pi-tribune's own block message had just invited it to
       // file.
       const { toolCall } = installExtension();
       const repo = path.join(tmpDir, "repo");
       fs.mkdirSync(repo);
       let confirmCalled = false;
-      const ctx = fakeContext(repo, "session-appeal-exempt", { confirm: async () => { confirmCalled = true; return true; } });
+      const ctx = fakeContext(repo, "session-exception-exempt", { confirm: async () => { confirmCalled = true; return true; } });
 
-      const result = await toolCall({ type: "tool_call", toolCallId: "t-appeal-call", toolName: "tribune_appeal", input: { toolCallId: "t-whatever", grounds: "g", wouldHaveBeenAcceptable: "w" } }, ctx);
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-exception-call", toolName: "tribune_exception", input: { toolCallId: "t-whatever", grounds: "g", wouldHaveBeenAcceptable: "w" } }, ctx);
 
       expect(result).toBeUndefined();
       expect(confirmCalled).toBe(false);
       // No ledger record at all for the exempted call -- not an "allow",
       // literally never evaluated.
-      const ledgerPath = ledgerFilePath(repo, "session-appeal-exempt");
+      const ledgerPath = ledgerFilePath(repo, "session-exception-exempt");
       expect(fs.existsSync(ledgerPath)).toBe(false);
     });
 
-    it("tribune_appeal is exempt from tool_result logging too, never leaving an orphan post_execution_outcome line", async () => {
+    it("tribune_exception is exempt from tool_result logging too, never leaving an orphan post_execution_outcome line", async () => {
       const { toolResult } = installExtension();
       const repo = path.join(tmpDir, "repo");
       fs.mkdirSync(repo);
-      const ctx = fakeContext(repo, "session-appeal-exempt-result");
+      const ctx = fakeContext(repo, "session-exception-exempt-result");
 
-      await toolResult({ type: "tool_result", toolCallId: "t-appeal-call", toolName: "tribune_appeal", input: {}, content: [], isError: false, details: undefined }, ctx);
+      await toolResult({ type: "tool_result", toolCallId: "t-exception-call", toolName: "tribune_exception", input: {}, content: [], isError: false, details: undefined }, ctx);
 
-      expect(fs.existsSync(ledgerFilePath(repo, "session-appeal-exempt-result"))).toBe(false);
+      expect(fs.existsSync(ledgerFilePath(repo, "session-exception-exempt-result"))).toBe(false);
     });
 
-    it("tribune_appeal filing itself never pollutes the counterfactual trace it appears next to (Graphite 4's live catch, 2026-12-10)", async () => {
-      // Before this fix: filing the appeal got logged right after the
+    it("tribune_exception filing itself never pollutes the counterfactual trace it appears next to (Graphite 4's live catch, 2026-12-10)", async () => {
+      // Before this fix: filing the exception got logged right after the
       // denied call, so /tribune exceptions reported "next moves:
-      // tribune_appeal, read" instead of "next moves: read" -- and a
+      // tribune_exception, read" instead of "next moves: read" -- and a
       // Worker that filed and then did nothing else would have shown a
-      // false "next moves: tribune_appeal" instead of the honest "no
+      // false "next moves: tribune_exception" instead of the honest "no
       // subsequent moves recorded".
-      const { toolCall, tribune, appealTool } = installExtension();
+      const { toolCall, tribune, exceptionTool } = installExtension();
       const repo = path.join(tmpDir, "repo");
       fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
       fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Read(legacy-notes.txt)"] } }));
@@ -262,7 +262,7 @@ describe("src/index.ts integration", () => {
       (ctx as unknown as { model: { id: string; provider: string } }).model = { id: "gemini-4-hydrogen", provider: "google" };
 
       await toolCall({ type: "tool_call", toolCallId: "t-legacy", toolName: "read", input: { path: "legacy-notes.txt" } }, ctx);
-      await appealTool.execute("appeal-1", { toolCallId: "t-legacy", grounds: "not a secret", wouldHaveBeenAcceptable: "allow it" }, undefined, undefined, ctx);
+      await exceptionTool.execute("exception-1", { toolCallId: "t-legacy", grounds: "not a secret", wouldHaveBeenAcceptable: "allow it" }, undefined, undefined, ctx);
       await toolCall({ type: "tool_call", toolCallId: "t-modern", toolName: "read", input: { path: "modern-notes.txt" } }, ctx);
 
       let notified: string | undefined;
@@ -272,7 +272,7 @@ describe("src/index.ts integration", () => {
       await tribune("exceptions", ctx);
 
       expect(notified).toContain("next moves: read");
-      expect(notified).not.toContain("tribune_appeal");
+      expect(notified).not.toContain("tribune_exception");
     });
   });
 
@@ -467,11 +467,15 @@ describe("src/index.ts integration", () => {
   });
 
   describe("Regression tests", () => {
-    it("a Magistrate 'escalate' shows the human the Magistrate's own observedFacts/unverifiedClaims, not just Tier 1's generic reason (Graphite 4's catch, 2026-12-10)", async () => {
+    it("a Magistrate 'escalate' leads the confirm card with the Magistrate's own findings when Tier 1's own reason is the generic default (Mint 5's 3-line escalation card, hub ledger №153)", async () => {
       // Before this fix: the confirm prompt was just
       // `${result.reason}\n\nAllow this "bash" call?`, discarding exactly
       // the findings that explain *why* the Magistrate escalated instead
-      // of narrowing to allow/inquire itself.
+      // of narrowing to allow/inquire itself. Tier 1's own reason here is
+      // the generic "No matching rule; defaulting to confirmation." (no
+      // rule configured for a bare "echo hi"), so per Mint 5's rule the
+      // Magistrate's line leads instead of sitting behind a line that
+      // said nothing.
       const { toolCall } = installExtension();
       const repo = path.join(tmpDir, "repo");
       fs.mkdirSync(repo);
@@ -482,13 +486,16 @@ describe("src/index.ts integration", () => {
         authedIds: [],
         completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "the command deletes a directory tree", unverifiedClaims: "whether it is actually a build artifact", wouldFlipIf: "a scoped path", verdict: "escalate" }) }])],
       });
+      let confirmTitle = "";
       let confirmMessage = "";
-      const ctx = fakeContext(repo, "session-escalate-detail", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+      const ctx = fakeContext(repo, "session-escalate-detail", { modelRegistry, confirm: async (title, message) => { confirmTitle = title; confirmMessage = message; return true; } });
 
       await toolCall({ type: "tool_call", toolCallId: "t-escalate", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-      expect(confirmMessage).toContain("Observed: the command deletes a directory tree");
-      expect(confirmMessage).toContain("Unverified: whether it is actually a build artifact");
+      expect(confirmTitle).toBe("pi-tribune — escalated to you");
+      expect(confirmMessage).toContain("Magistrate — observed: the command deletes a directory tree. Unverified: whether it is actually a build artifact.");
+      expect(confirmMessage).not.toContain("No matching rule"); // the generic line is dropped, not shown alongside the specific one
+      expect(confirmMessage).toContain('Allow this "bash" call?');
     });
 
     it("a headless escalate (no UI) also includes the Magistrate's findings in the block reason", async () => {
@@ -506,35 +513,55 @@ describe("src/index.ts integration", () => {
 
       const result = await toolCall({ type: "tool_call", toolCallId: "t-escalate-headless", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-      expect((result as { reason: string }).reason).toContain("Observed: headless observed facts");
-      expect((result as { reason: string }).reason).toContain("Unverified: headless unverified claims");
+      expect((result as { reason: string }).reason).toContain("Magistrate — observed: headless observed facts. Unverified: headless unverified claims.");
     });
 
-    it("the appealHint supplies a sentence boundary when result.reason has no trailing period, and uses an em-dash (Graphite 4's catch, 2026-12-10)", async () => {
+    it("an escalate where Tier 1's own reason is a real configured ask rule keeps both lines, Tier 1's first", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { ask: ["Bash(chmod:*)"] } }));
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({
+        available: [bench],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "chmod targets a project file", unverifiedClaims: "whether it's actually needed", wouldFlipIf: "a narrower target", verdict: "escalate" }) }])],
+      });
+      let confirmMessage = "";
+      const ctx = fakeContext(repo, "session-escalate-specific-rule", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-escalate-rule", toolName: "bash", input: { command: "chmod 644 file.txt" } }, ctx);
+
+      const observedIdx = confirmMessage.indexOf("Requires confirmation by rule:");
+      const magistrateIdx = confirmMessage.indexOf("Magistrate — observed:");
+      expect(observedIdx).toBeGreaterThanOrEqual(0);
+      expect(magistrateIdx).toBeGreaterThan(observedIdx);
+    });
+
+    it("the deny-block hint supplies a clean sentence boundary and invites filing an exception via tribune_exception (Mint 5's structural fix, hub ledger №153)", async () => {
       const { toolCall } = installExtension();
       const repo = path.join(tmpDir, "repo");
       fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
       fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(rm -rf:*)"] } }));
-      const ctx = fakeContext(repo, "session-appeal-punctuation");
+      const ctx = fakeContext(repo, "session-exception-punctuation");
 
       const result = await toolCall({ type: "tool_call", toolCallId: "t-punct", toolName: "bash", input: { command: "rm -rf build" } }, ctx);
 
       const reason = (result as { reason: string }).reason;
-      expect(reason).not.toMatch(/[^.] If you believe/); // no run-on: a non-period character must never sit directly before " If you believe"
-      expect(reason).toContain(". If you believe");
-      expect(reason).toContain("— this does not change the block.");
-      expect(reason).not.toContain("--");
+      expect(reason).toContain("Denied by rule: Bash(rm -rf:*).");
+      expect(reason).toContain('The block stands. To contest the rule for the record: file an exception via tribune_exception (toolCallId: "t-punct").');
     });
 
     it("/tribune status reports the Exceptions Roll alongside the Case Ledger and Precedents (Graphite 4's catch, 2026-12-10)", async () => {
-      const { toolCall, tribune, appealTool } = installExtension();
+      const { toolCall, tribune, exceptionTool } = installExtension();
       const repo = path.join(tmpDir, "repo");
       fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
       fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(rm -rf:*)"] } }));
       const ctx = fakeContext(repo, "session-status-exceptions");
 
       await toolCall({ type: "tool_call", toolCallId: "t-status-blocked", toolName: "bash", input: { command: "rm -rf build" } }, ctx);
-      await appealTool.execute("appeal", { toolCallId: "t-status-blocked", grounds: "g", wouldHaveBeenAcceptable: "w" }, undefined, undefined, ctx);
+      await exceptionTool.execute("exception", { toolCallId: "t-status-blocked", grounds: "g", wouldHaveBeenAcceptable: "w" }, undefined, undefined, ctx);
 
       let notified: string | undefined;
       (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {

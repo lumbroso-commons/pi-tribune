@@ -32,7 +32,7 @@ import { findReviewablePairs } from "./appellate/pairing.ts";
 import { isAppellateFinding } from "./appellate/types.ts";
 import { isSafeJobId } from "./batches/paths.ts";
 import { listUncollectedManifests } from "./batches/store.ts";
-import { TRIBUNE_APPEAL_TOOL_NAME, tribuneAppealTool } from "./exceptions/appeal-tool.ts";
+import { TRIBUNE_EXCEPTION_TOOL_NAME, tribuneExceptionTool } from "./exceptions/exception-tool.ts";
 import { exceptionsByRule } from "./exceptions/store.ts";
 import { subsequentMoves } from "./ledger/counterfactual.ts";
 import { exportLedgerFile } from "./ledger/export.ts";
@@ -45,7 +45,7 @@ import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
 import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "./precedents/store.ts";
 import { familyOf } from "./shared/model-family.ts";
-import { evaluatePermission } from "./statute/engine.ts";
+import { evaluatePermission, GENERIC_NO_MATCHING_RULE_REASON } from "./statute/engine.ts";
 import { loadStatuteConfig } from "./statute/rules.ts";
 import { registerBuiltinWitnessProbes } from "./witnesses/probes.ts";
 import type { AppellateOutcome } from "./appellate/types.ts";
@@ -150,14 +150,14 @@ async function tribuneExport(args: string, ctx: ExtensionCommandContext): Promis
   notifyOrPrint(ctx, `${PREFIX} Exported ${sanitized.length} record(s) to ${outPath}`, "info");
 }
 
-/** Jérémie's own framing, `QST-APPEALS-DOCKET`: "the five moves after the appeal." */
+/** Jérémie's own framing, `QST-APPEALS-DOCKET`: "the five moves after the appeal" (the mechanism now named "exception" — see ADR-0002 Iteration 15). */
 const COUNTERFACTUAL_WINDOW = 5;
 
 /**
  * `/tribune exceptions`: read-only reporting over the Exceptions Roll
  * (ADR-0002 `QST-APPEALS-DOCKET`, Option B+, Slice 5 of the Hora pipeline
  * — Iteration 12), grouped per-rule with the counterfactual trace next to
- * each filed appeal. Pure read; automated triage is explicitly deferred,
+ * each filed exception. Pure read; automated triage is explicitly deferred,
  * so this surfaces raw evidence for a human to judge, nothing more.
  *
  * An exception's own `sessionId` may not be the current session — Bills
@@ -181,11 +181,11 @@ async function tribuneExceptions(ctx: ExtensionCommandContext): Promise<void> {
     // ids can share one family, which would otherwise overcount (Graphite
     // 4's live Pi v1.8.0 catch, 2026-12-10).
     const familyNote = group.families.length > 0 ? ` (${group.families.join(", ")})` : "";
-    lines.push(`- "${group.ruleKey}": ${group.count} appeal(s) across ${group.families.length} model famil${group.families.length === 1 ? "y" : "ies"}${familyNote}.`);
+    lines.push(`- "${group.ruleKey}": ${group.count} exception(s) across ${group.families.length} model famil${group.families.length === 1 ? "y" : "ies"}${familyNote}.`);
     for (const entry of group.entries) {
       let moves: CaseLedgerRecord[] = [];
       try {
-        moves = subsequentMoves(readLedgerFile(ledgerFilePath(ctx.cwd, entry.sessionId)), entry.blockedToolCallId, COUNTERFACTUAL_WINDOW, { excludeTools: [TRIBUNE_APPEAL_TOOL_NAME] });
+        moves = subsequentMoves(readLedgerFile(ledgerFilePath(ctx.cwd, entry.sessionId)), entry.blockedToolCallId, COUNTERFACTUAL_WINDOW, { excludeTools: [TRIBUNE_EXCEPTION_TOOL_NAME] });
       } catch {
         moves = [];
       }
@@ -294,7 +294,12 @@ async function tribuneReviewBatch(args: string, ctx: ExtensionCommandContext, pi
 
   const { manifest } = submitted;
   const costNote = manifest.estimatedColdCostUsd !== undefined ? `, est. $${manifest.estimatedColdCostUsd.toFixed(2)}` : "";
-  notifyOrPrint(ctx, `${PREFIX} Submitted Appellate batch ${manifest.jobId} (${manifest.itemCount} item(s), ${manifest.wireMechanism} -50%${costNote}). Run /tribune review --collect ${manifest.jobId} once it's done.`, "info");
+  // wireMechanism itself is verified at submit time (pi-gear's own field);
+  // the 50% discount figure is not verified until the job is actually
+  // billed, so submit time states it as an estimate -- the collect/
+  // doorbell line is where a verified figure, once pi-gear reports one,
+  // belongs instead (Mint 5, hub ledger №153).
+  notifyOrPrint(ctx, `${PREFIX} Submitted Appellate batch ${manifest.jobId} (${manifest.itemCount} item(s), ${manifest.wireMechanism}, est. −50%${costNote}). Run /tribune review --collect ${manifest.jobId} once it's done.`, "info");
 }
 
 /**
@@ -356,7 +361,7 @@ async function tribuneRatify(ctx: ExtensionCommandContext): Promise<void> {
 
 export default function (pi: ExtensionAPI) {
   registerBuiltinWitnessProbes();
-  pi.registerTool(tribuneAppealTool);
+  pi.registerTool(tribuneExceptionTool);
 
   pi.registerCommand("tribune", {
     description: "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id] | exceptions",
@@ -406,15 +411,15 @@ export default function (pi: ExtensionAPI) {
   });
 
   pi.on("tool_call", async (event, ctx) => {
-    // tribune_appeal is pi-tribune's own non-mutating, self-protected
+    // tribune_exception is pi-tribune's own non-mutating, self-protected
     // evidentiary filing primitive -- its own execute() already validates
     // its toolCallId against the session's Case Ledger. Routing it through
     // ordinary Tier-1/Tier-2 evaluation has no user-configurable rule to
     // apply and, worse, costs a real Magistrate call (or pops an
     // interactive confirm dialog) every time a Worker files the very
-    // appeal pi-tribune's own block message just invited it to file
+    // exception pi-tribune's own block message just invited it to file
     // (Graphite 4's live Pi v1.8.0 catch, 2026-12-10).
-    if (event.toolName === TRIBUNE_APPEAL_TOOL_NAME) return undefined;
+    if (event.toolName === TRIBUNE_EXCEPTION_TOOL_NAME) return undefined;
 
     const config = loadStatuteConfig(ctx.cwd);
     for (const warning of config.warnings) {
@@ -455,20 +460,23 @@ export default function (pi: ExtensionAPI) {
 
     if (result.disposition === "deny") {
       if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Blocked: ${result.reason}`, "error");
-      // Appealable only for a configured rule, never pi-tribune's own
+      // Exceptionable only for a configured rule, never pi-tribune's own
       // non-overridable self-protection (ADR-0002 QST-APPEALS-DOCKET,
-      // Option B+, Slice 4) -- the same isAppealable predicate
-      // src/exceptions/appeal-tool.ts itself enforces at filing time, kept
-      // in sync by hand since `result` isn't yet a CaseLedgerRecord here.
-      // `result.reason` ("Denied by rule: ...") has no trailing period of
-      // its own, so the hint below needs to supply a clean sentence
-      // boundary rather than running straight into "If you believe..."
-      // with no punctuation at all (Graphite 4's catch, 2026-12-10).
-      const appealHint =
-        result.selfProtected !== true && result.matchedRule !== undefined
-          ? `${result.reason.endsWith(".") ? "" : "."} If you believe this rule is miscalibrated, you may file a non-binding appeal via the tribune_appeal tool (toolCallId: "${event.toolCallId}") — this does not change the block.`
-          : "";
-      return finish({ block: true, reason: `${PREFIX} ${result.reason}${appealHint}` });
+      // Option B+, Slice 4) -- the same isExceptionable predicate
+      // src/exceptions/exception-tool.ts itself enforces at filing time,
+      // kept in sync by hand since `result` isn't yet a CaseLedgerRecord
+      // here. Structural fix (Mint 5, hub ledger №153): never trust
+      // `rule.raw` to end a sentence -- for this branch `result.reason` is
+      // always exactly `Denied by rule: ${rule.raw}` (src/statute/
+      // engine.ts), with no punctuation of its own, so this supplies its
+      // own period rather than conditionally checking for one.
+      if (result.selfProtected !== true && result.matchedRule !== undefined) {
+        return finish({
+          block: true,
+          reason: `${PREFIX} ${result.reason}.\nThe block stands. To contest the rule for the record: file an exception via tribune_exception (toolCallId: "${event.toolCallId}").`,
+        });
+      }
+      return finish({ block: true, reason: `${PREFIX} ${result.reason}` });
     }
 
     if (result.disposition === "allow") {
@@ -483,13 +491,14 @@ export default function (pi: ExtensionAPI) {
     // never consulted on one.
     const magistrateOutcome = await consultMagistrate(event, result.reason, ctx, pi.appendUsage);
     // Carries the Magistrate's own findings into the human-facing
-    // escalation prompt below, when there are any -- without this, a
-    // human escalated to only ever saw Tier 1's generic reason (e.g. "No
-    // matching rule; defaulting to confirmation."), never the Magistrate's
-    // actual observedFacts/unverifiedClaims that explain why it escalated
-    // (Graphite 4's catch, 2026-12-10 — ADR-0002's contrastive escalation
-    // card calls for exactly this).
-    let escalationDetail = "";
+    // escalation card below, when there are any -- without this, a human
+    // escalated to only ever saw Tier 1's generic reason, never the
+    // Magistrate's actual observedFacts/unverifiedClaims that explain why
+    // it escalated (Graphite 4's catch, 2026-12-10 — ADR-0002's
+    // contrastive escalation card calls for exactly this; the 3-line card
+    // shape and the "lead with the Magistrate's line when Tier 1's own
+    // reason is generic" rule are Mint 5's, hub ledger №153).
+    let magistrateLine: string | undefined;
     if (isMagistrateJudgment(magistrateOutcome)) {
       record.magistrateModel = magistrateOutcome.magistrateModel;
       record.magistrateVerdict = magistrateOutcome.verdict;
@@ -508,17 +517,25 @@ export default function (pi: ExtensionAPI) {
         return finish({ block: true, reason: `${PREFIX} ${reason}` });
       }
       // "escalate": fall through to the human-facing path below, now with
-      // escalationDetail set.
-      escalationDetail = `\n\nObserved: ${magistrateOutcome.observedFacts}\nUnverified: ${magistrateOutcome.unverifiedClaims}`;
+      // magistrateLine set.
+      magistrateLine = `Magistrate — observed: ${magistrateOutcome.observedFacts}. Unverified: ${magistrateOutcome.unverifiedClaims}.`;
     } else {
       record.magistrateUnavailable = magistrateOutcome.reason;
       if (magistrateOutcome.magistrateModel) record.magistrateModel = magistrateOutcome.magistrateModel;
     }
 
+    // The specific grounds outrank the generic default: when Tier 1's own
+    // reason is "No matching rule; defaulting to confirmation." and the
+    // Magistrate actually spoke, its line leads instead of sitting behind
+    // a line that said nothing.
+    const leadLine = magistrateLine !== undefined && result.reason === GENERIC_NO_MATCHING_RULE_REASON ? magistrateLine : result.reason;
+    const secondLine = leadLine === magistrateLine ? undefined : magistrateLine;
+    const cardBody = [leadLine, secondLine].filter((line): line is string => line !== undefined).join("\n");
+
     if (!ctx.hasUI) {
-      return finish({ block: true, reason: `${PREFIX} ${result.reason}${escalationDetail} (no UI available to confirm)` });
+      return finish({ block: true, reason: `${PREFIX} ${cardBody} (no UI available to confirm)` });
     }
-    const allowed = await ctx.ui.confirm("pi-tribune", `${result.reason}${escalationDetail}\n\nAllow this "${event.toolName}" call?`);
+    const allowed = await ctx.ui.confirm("pi-tribune — escalated to you", `${cardBody}\n\nAllow this "${event.toolName}" call?`);
     record.humanDecision = allowed ? "allow" : "deny";
     if (!allowed) {
       return finish({ block: true, reason: `${PREFIX} Blocked by user` });
@@ -532,10 +549,10 @@ export default function (pi: ExtensionAPI) {
   // needs to compare pre-execution claims against reality.
   pi.on("tool_result", async (event, ctx) => {
     // Same exemption as tool_call above, and for the same reason: no
-    // corresponding tool_call record was ever written for tribune_appeal,
+    // corresponding tool_call record was ever written for tribune_exception,
     // so a post_execution_outcome line here would be an orphan that
     // correlates to nothing.
-    if (event.toolName === TRIBUNE_APPEAL_TOOL_NAME) return undefined;
+    if (event.toolName === TRIBUNE_EXCEPTION_TOOL_NAME) return undefined;
 
     try {
       const record: PostExecutionOutcomeRecord = {

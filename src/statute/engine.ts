@@ -9,6 +9,9 @@ import { matchBashPattern, matchPathPattern, pathInputOf, simpleGlobToRegExp, sp
 import { checkSelfProtection } from "./self-protection.ts";
 import type { EvaluationResult, PermissionRule, StatuteConfig } from "./types.ts";
 
+/** Shared with `src/index.ts`'s escalation card: when Tier 1's own reason is this generic default, the Magistrate's specific findings (when it spoke) outrank it rather than being shown alongside it. */
+export const GENERIC_NO_MATCHING_RULE_REASON = "No matching rule; defaulting to confirmation.";
+
 /** Whether `rule` applies to this specific `event`. */
 export function ruleMatches(rule: PermissionRule, event: ToolCallEvent, cwd: string): boolean {
   if (rule.mcpPattern !== undefined) {
@@ -80,7 +83,7 @@ function evaluateBashPermission(event: BashToolCallEvent, config: StatuteConfig)
       : { disposition: "allow", reason: `Allowed by rule: ${allowRule.raw}`, matchedRule: allowRule };
   }
 
-  return { disposition: "ask", reason: "No matching rule; defaulting to confirmation." };
+  return { disposition: "ask", reason: GENERIC_NO_MATCHING_RULE_REASON };
 }
 
 export function evaluatePermission(event: ToolCallEvent, config: StatuteConfig, cwd: string): EvaluationResult {
@@ -108,5 +111,5 @@ export function evaluatePermission(event: ToolCallEvent, config: StatuteConfig, 
     return { disposition: "allow", reason: `Allowed by rule: ${allowRule.raw}`, matchedRule: allowRule };
   }
 
-  return { disposition: "ask", reason: "No matching rule; defaulting to confirmation." };
+  return { disposition: "ask", reason: GENERIC_NO_MATCHING_RULE_REASON };
 }
