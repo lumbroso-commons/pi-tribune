@@ -44,6 +44,7 @@ import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
 import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "./precedents/store.ts";
+import { familyOf } from "./shared/model-family.ts";
 import { evaluatePermission } from "./statute/engine.ts";
 import { loadStatuteConfig } from "./statute/rules.ts";
 import { registerBuiltinWitnessProbes } from "./witnesses/probes.ts";
@@ -170,8 +171,12 @@ async function tribuneExceptions(ctx: ExtensionCommandContext): Promise<void> {
 
   const lines = [`${PREFIX} Exceptions Roll (${groups.length} rule(s)):`];
   for (const group of groups) {
-    const modelNote = group.models.length > 0 ? ` (${group.models.join(", ")})` : "";
-    lines.push(`- "${group.ruleKey}": ${group.count} appeal(s) across ${group.models.length} model famil${group.models.length === 1 ? "y" : "ies"}${modelNote}.`);
+    // Corroboration is counted by distinct model *family* (group.families),
+    // not by distinct raw model id (group.models) — two different model
+    // ids can share one family, which would otherwise overcount (Graphite
+    // 4's live Pi v1.8.0 catch, 2026-12-10).
+    const familyNote = group.families.length > 0 ? ` (${group.families.join(", ")})` : "";
+    lines.push(`- "${group.ruleKey}": ${group.count} appeal(s) across ${group.families.length} model famil${group.families.length === 1 ? "y" : "ies"}${familyNote}.`);
     for (const entry of group.entries) {
       let moves: CaseLedgerRecord[] = [];
       try {
@@ -180,7 +185,7 @@ async function tribuneExceptions(ctx: ExtensionCommandContext): Promise<void> {
         moves = [];
       }
       const moveSummary = moves.length > 0 ? moves.map((m) => m.tool).join(", ") : "no subsequent moves recorded";
-      lines.push(`  - ${entry.filedAt} (${entry.workerModel ?? "unknown model"}): "${entry.grounds}" — next moves: ${moveSummary}`);
+      lines.push(`  - ${entry.filedAt} (${entry.workerModel ?? "unknown model"}): "${entry.grounds}" — proposed: "${entry.wouldHaveBeenAcceptable}" — next moves: ${moveSummary}`);
     }
   }
   notifyOrPrint(ctx, lines.join("\n"), "info");
@@ -422,6 +427,7 @@ export default function (pi: ExtensionAPI) {
       tool: event.toolName,
       input: event.input,
       ...(ctx.model?.id ? { workerModel: ctx.model.id } : {}),
+      ...(ctx.model ? { workerFamily: familyOf(ctx.model) } : {}),
       tier1Disposition: result.disposition,
       tier1Reason: result.reason,
       ...(result.selfProtected ? { selfProtected: true } : {}),

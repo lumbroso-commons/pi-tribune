@@ -117,7 +117,7 @@ describe("exceptionsByRule", () => {
     expect(groups).toEqual([expect.objectContaining({ ruleKey: "no matching rule; default deny", count: 1 })]);
   });
 
-  it("surfaces distinct, sorted worker-model families per rule -- the cross-model corroboration signal the ADR asks for", () => {
+  it("surfaces distinct, sorted raw workerModel ids per rule, for display next to each entry", () => {
     const cwd = path.join(tmpDir, "repo");
     fileException(cwd, record({ matchedRuleRaw: "deny: rm -rf *", workerModel: "anthropic/claude-sonnet-5", blockedToolCallId: "t1" }));
     fileException(cwd, record({ matchedRuleRaw: "deny: rm -rf *", workerModel: "openrouter/google/gemini-4-carbon", blockedToolCallId: "t2" }));
@@ -127,5 +127,32 @@ describe("exceptionsByRule", () => {
     expect(groups).toHaveLength(1);
     expect(groups[0]!.models).toEqual(["anthropic/claude-sonnet-5", "openrouter/google/gemini-4-carbon"]);
     expect(groups[0]!.count).toBe(3);
+  });
+
+  describe("Regression tests", () => {
+    it("counts distinct model FAMILIES, not distinct raw model ids, as the cross-corroboration signal (Graphite 4's live Pi v1.8.0 catch, 2026-12-10)", () => {
+      // Two differently-named models from the same family (two Anthropic
+      // sizes) filing against the same rule is one family corroborating,
+      // not two -- the bug this guards against counted distinct
+      // `workerModel` strings and called the result "model families",
+      // which overcounts in exactly this case.
+      const cwd = path.join(tmpDir, "repo");
+      fileException(cwd, record({ matchedRuleRaw: "deny: rm -rf *", workerModel: "claude-haiku-5.5", workerFamily: "anthropic", blockedToolCallId: "t1" }));
+      fileException(cwd, record({ matchedRuleRaw: "deny: rm -rf *", workerModel: "claude-sonnet-5.5", workerFamily: "anthropic", blockedToolCallId: "t2" }));
+      fileException(cwd, record({ matchedRuleRaw: "deny: rm -rf *", workerModel: "gemini-4-hydrogen", workerFamily: "google", blockedToolCallId: "t3" }));
+
+      const groups = exceptionsByRule(cwd);
+      expect(groups).toHaveLength(1);
+      expect(groups[0]!.models).toEqual(["claude-haiku-5.5", "claude-sonnet-5.5", "gemini-4-hydrogen"]);
+      expect(groups[0]!.families).toEqual(["anthropic", "google"]);
+    });
+
+    it("omits a record with no workerFamily from the families list, rather than counting it as an unknown family", () => {
+      const cwd = path.join(tmpDir, "repo");
+      fileException(cwd, record({ matchedRuleRaw: "deny: rm -rf *", workerModel: "some-model", blockedToolCallId: "t1" }));
+
+      const groups = exceptionsByRule(cwd);
+      expect(groups[0]!.families).toEqual([]);
+    });
   });
 });

@@ -165,7 +165,7 @@ describe("src/index.ts integration", () => {
     fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
     fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Bash(rm -rf:*)"] } }));
     const ctx = fakeContext(repo, "session-exceptions");
-    (ctx as unknown as { model: { id: string } }).model = { id: "anthropic/claude-sonnet-5" };
+    (ctx as unknown as { model: { id: string; provider: string } }).model = { id: "claude-sonnet-5", provider: "anthropic" };
 
     const blocked = await toolCall({ type: "tool_call", toolCallId: "t-blocked", toolName: "bash", input: { command: "rm -rf build" } }, ctx);
     expect(blocked).toMatchObject({ block: true });
@@ -192,6 +192,7 @@ describe("src/index.ts integration", () => {
     expect(notified).toContain("Exceptions Roll");
     expect(notified).toContain("1 appeal(s) across 1 model family");
     expect(notified).toContain("only removed the build cache, not source");
+    expect(notified).toContain('proposed: "scope the rule to ./build or ./dist"');
     expect(notified).toContain("next moves: read");
   });
 

@@ -53,6 +53,18 @@ export interface CaseLedgerRecord {
   input: unknown;
   /** `ctx.model?.id` at evaluation time, when Pi reports a current model. */
   workerModel?: string;
+  /**
+   * `familyOf(ctx.model)` (`src/shared/model-family.ts`) at evaluation
+   * time — the cross-model-family signal `exceptionsByRule`'s
+   * aggregation actually needs, distinct from `workerModel`'s raw id:
+   * two different model ids (e.g. two Anthropic sizes) can share one
+   * family, and a raw id's own provider prefix isn't always present
+   * (Graphite 4's live Pi v1.8.0 catch, 2026-12-10 — `exceptionsByRule`
+   * was deduplicating raw `workerModel` strings and calling the count
+   * "model families", which overcounts whenever two differently-named
+   * models from the same family both appeal).
+   */
+  workerFamily?: string;
   tier1Disposition: Disposition;
   tier1Reason: string;
   selfProtected?: boolean;

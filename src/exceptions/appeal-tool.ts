@@ -103,6 +103,7 @@ export const tribuneAppealTool = defineTool({
       matchedRuleRaw: denied.matchedRule.raw,
       tier1Reason: denied.tier1Reason,
       ...(denied.workerModel !== undefined ? { workerModel: denied.workerModel } : {}),
+      ...(denied.workerFamily !== undefined ? { workerFamily: denied.workerFamily } : {}),
       grounds: params.grounds,
       wouldHaveBeenAcceptable: params.wouldHaveBeenAcceptable,
     });

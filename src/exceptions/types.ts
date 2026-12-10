@@ -32,6 +32,8 @@ export interface BillOfExceptionsRecord {
   tier1Reason: string;
   /** `ctx.model?.id` of the Worker that filed this appeal, when Pi reports one. */
   workerModel?: string;
+  /** `familyOf(ctx.model)` (`src/shared/model-family.ts`) of the Worker that filed this appeal — the aggregation key `exceptionsByRule`'s `families` groups on; see `CaseLedgerRecord.workerFamily`'s own header for why this is distinct from `workerModel`. */
+  workerFamily?: string;
   /** What the Worker says is wrong with the block. Required — grounds-first, never a bare objection. */
   grounds: string;
   /** What the Worker says would have made the call acceptable. Required — forces a concrete counter-proposal, mirroring the Magistrate/Appellate schema's own grounds-before-verdict ordering. */

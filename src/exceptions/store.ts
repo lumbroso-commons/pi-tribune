@@ -56,8 +56,17 @@ export interface ExceptionGroup {
   /** `matchedRuleRaw`, falling back to `tier1Reason` for the rare record with no matched rule. */
   ruleKey: string;
   count: number;
-  /** Distinct `workerModel` values that filed against this rule, sorted — the cross-model corroboration signal `QST-APPEALS-DOCKET` asks for. */
+  /** Distinct `workerModel` values that filed against this rule, sorted — the raw model ids, for display next to each entry. Not the corroboration count; see `families`. */
   models: string[];
+  /**
+   * Distinct `workerFamily` values that filed against this rule, sorted
+   * — the actual cross-model-family corroboration signal
+   * `QST-APPEALS-DOCKET` asks for. Deliberately separate from `models`:
+   * two different model ids can share one family (Graphite 4's live Pi
+   * v1.8.0 catch, 2026-12-10 — counting distinct `models` and calling it
+   * "model families" overcounts whenever that happens).
+   */
+  families: string[];
   entries: BillOfExceptionsRecord[];
 }
 
@@ -79,6 +88,7 @@ export function exceptionsByRule(cwd: string): ExceptionGroup[] {
     ruleKey,
     count: entries.length,
     models: [...new Set(entries.map((e) => e.workerModel).filter((m): m is string => m !== undefined))].sort(),
+    families: [...new Set(entries.map((e) => e.workerFamily).filter((f): f is string => f !== undefined))].sort(),
     entries,
   }));
 }
