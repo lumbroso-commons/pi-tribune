@@ -8,11 +8,26 @@
     "pi-package",
     "pi-coding-agent",
     "permissions",
-    "security"
+    "guardrails",
+    "security",
+    "oversight",
+    "audit",
+    "claude-settings"
+  ],
+  "files": [
+    "src/",
+    "assets/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/jlumbroso/pi-tribune"
+    "url": "git+https://github.com/lumbroso-commons/pi-tribune.git"
+  },
+  "homepage": "https://github.com/lumbroso-commons/pi-tribune#readme",
+  "bugs": {
+    "url": "https://github.com/lumbroso-commons/pi-tribune/issues"
   },
   "engines": {
     "node": ">=22.19.0"
@@ -20,7 +35,8 @@
   "pi": {
     "extensions": [
       "./src/index.ts"
-    ]
+    ],
+    "image": "https://raw.githubusercontent.com/lumbroso-commons/pi-tribune/main/assets/banner.png"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

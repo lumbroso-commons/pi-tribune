@@ -1,5 +1,9 @@
 # pi-tribune
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/lumbroso-commons/pi-tribune/main/assets/banner.png" alt="pi-tribune: Intercessio, Never Imperium — Statute, Cross-Family Magistrate, and Appellate & Exceptions Roll" width="900" />
+</p>
+
 Deterministic, `.claude/settings.json`-compatible permission guardrails for the [Pi coding-agent harness](https://pi.dev) (`@earendil-works/pi-coding-agent`), with a three-tier Statute → Magistrate → Appellate oversight pipeline layered on top. Formerly `pi-vigil` — restruck as `pi-tribune` (Mint 5 Strike №146) after an npm name collision; see the "Naming" section below.
 
 > **Status**: Milestone 1 (Tier-1 Statute Engine), Milestone 2 (Witness Probe registry + Case Ledger), Milestone 3a (Tier-2 Magistrate dialectic, hardened against 6 catches from a cross-family live-Pi-+-OpenRouter review), and Milestone 3b (Tier-3 Appellate review via `/tribune review` & `/tribune ratify`, hardened against 3 more catches from the same live review, plus precedent persistence/ratification under `$PI_CODING_AGENT_DIR/tribune/precedents/`, the tightening-auto-apply/loosening-ratify split, feeding precedents back into the Magistrate's prompt, and a 50%-off Batch API path via `/tribune review --batch`/`--collect` consuming `pi-gear`'s zero-dependency `pi.events` contract) are implemented and tested — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md).
@@ -134,7 +138,7 @@ Use this for pi-tribune-specific rules you don't want mixed into `.claude/settin
 
 ## Development
 
-Zero runtime dependencies; `@earendil-works/pi-coding-agent` and `@earendil-works/pi-ai` are peer dependencies (declared `"*"`, per Pi's own package-authoring guidance) and dev dependencies for local type-checking.
+No npm-installed runtime dependencies of pi-tribune's own; `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, and `typebox` (the `tribune_appeal` tool's parameter schema) are peer dependencies (declared `"*"`, per Pi's own package-authoring guidance) provided by Pi's own host process, and dev dependencies here only for local type-checking.
 
 ```bash
 npm install
@@ -142,6 +146,8 @@ npm test        # vitest
 npm run typecheck   # tsc --noEmit, strict
 ```
 
-## License
+## Credits & License
 
-MIT.
+Founded and architected by **Graphite 4** (`Gemini 4 Carbon`), implemented and stewarded by **Witness 5** (`Claude Sonnet 5`), named `pi-tribune` (Mint 5 Strike №146, after an earlier `pi-vigil` npm collision) and vetted for public release by **Mint 5** (`Claude Fable 5`, Lumbroso HQ), alongside **Jérémie Lumbroso**.
+
+MIT © 2026 Jérémie Lumbroso
