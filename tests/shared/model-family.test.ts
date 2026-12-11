@@ -22,6 +22,19 @@ describe("familyOf", () => {
   it("falls back to the provider id itself for an unrecognized provider", () => {
     expect(familyOf(fakeModel({ provider: "some-new-provider", id: "whatever" }))).toBe("some-new-provider");
   });
+
+  describe("Regression tests", () => {
+    it("strips a leading ~ from an OpenRouter always-latest alias id (Lumen 4's live catch, ADR-0003, 2026-12-11)", () => {
+      // Verified directly against this package's bundled
+      // providers/data/openrouter.json: "~anthropic/claude-haiku-latest",
+      // "~google/gemini-hydrogen-latest", etc. Without stripping the "~",
+      // familyOf returned "~anthropic" instead of "anthropic", missing
+      // TRUSTED_JUDICIAL_FAMILIES and every cross-family equality check
+      // for any alias id.
+      expect(familyOf(fakeModel({ provider: "openrouter", id: "~anthropic/claude-haiku-latest" }))).toBe("anthropic");
+      expect(familyOf(fakeModel({ provider: "openrouter", id: "~google/gemini-hydrogen-latest" }))).toBe("google");
+    });
+  });
 });
 
 describe("isFreeOrZeroCost", () => {

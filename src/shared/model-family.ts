@@ -53,7 +53,16 @@ const FAMILY_BY_PROVIDER: Record<string, string> = {
 export function familyOf(model: Pick<Model<Api>, "provider" | "id">): string {
   if (GATEWAY_PROVIDERS.has(model.provider)) {
     const firstSegment = model.id.split("/")[0];
-    if (firstSegment) return firstSegment;
+    if (firstSegment) {
+      // OpenRouter's own "always-latest" aliases carry a leading "~"
+      // (verified directly against this package's bundled
+      // providers/data/openrouter.json: "~anthropic/claude-haiku-latest",
+      // "~google/gemini-hydrogen-latest", ...) — without stripping it,
+      // familyOf returned "~anthropic" instead of "anthropic", missing
+      // TRUSTED_JUDICIAL_FAMILIES and every cross-family equality check
+      // for any alias id (Lumen 4's live catch, ADR-0003, 2026-12-11).
+      return firstSegment.startsWith("~") ? firstSegment.slice(1) : firstSegment;
+    }
   }
   return FAMILY_BY_PROVIDER[model.provider] ?? model.provider;
 }

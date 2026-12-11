@@ -101,6 +101,25 @@ describe("loadStatuteConfig", () => {
     expect(config.warnings).toHaveLength(1);
     expect(config.warnings[0]).toContain(".claude/settings.json");
   });
+
+  describe("Regression tests", () => {
+    it(".pi/tribune.json's own permissionMode wins over .claude/settings.json's, not the other way around (Lumen 4's live catch, ADR-0003, 2026-12-11)", () => {
+      // Bug: modeRaw = settings?.permissionMode ?? tribune?.permissionMode
+      // let .claude/settings.json win whenever both files set it -- backwards
+      // from .pi/tribune.json's own documented role as the more specific
+      // override layer on top of a possibly shared/imported settings file.
+      dir = makeProject({
+        ".claude/settings.json": { permissionMode: "careful", permissions: { allow: [] } },
+        ".pi/tribune.json": { permissionMode: "auto" },
+      });
+      expect(loadStatuteConfig(dir).mode).toBe("auto");
+    });
+
+    it("still falls back to .claude/settings.json's permissionMode when .pi/tribune.json doesn't set one", () => {
+      dir = makeProject({ ".claude/settings.json": { permissionMode: "auto", permissions: { allow: [] } }, ".pi/tribune.json": {} });
+      expect(loadStatuteConfig(dir).mode).toBe("auto");
+    });
+  });
 });
 
 describe("Regression tests", () => {

@@ -91,7 +91,15 @@ export function loadStatuteConfig(cwd: string): StatuteConfig {
     parseRuleList(permissions.allow, rules.allow);
   }
 
-  const modeRaw = settings?.permissionMode ?? tribune?.permissionMode;
+  // .pi/tribune.json is pi-tribune's own, more specific config file, and
+  // is documented elsewhere as the override layer on top of a possibly
+  // shared/imported .claude/settings.json -- but permissionMode had the
+  // precedence backwards, letting .claude/settings.json win whenever both
+  // set it (Lumen 4's live catch, ADR-0003, 2026-12-11). Rule lists
+  // themselves are unaffected: deny/ask/allow are merged from both files
+  // above, never one replacing the other, so only this single scalar
+  // setting needed the fix.
+  const modeRaw = tribune?.permissionMode ?? settings?.permissionMode;
   const mode: PermissionMode = modeRaw === "auto" ? "auto" : "careful";
 
   return { mode, rules, warnings };
