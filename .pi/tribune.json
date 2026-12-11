@@ -1,0 +1,20 @@
+{
+  "magistrateModel": "openrouter/anthropic/claude-haiku-5.5",
+  "appellateModel": "openrouter/anthropic/claude-opus-5.5",
+  "allow": [
+    "Write(./docs/**)",
+    "Write(docs/**)",
+    "Write(./scripts/ephemeral/**)",
+    "Write(scripts/ephemeral/**)",
+    "Edit(./scripts/ephemeral/**)",
+    "Edit(scripts/ephemeral/**)",
+    "Write(./site/**)",
+    "Write(site/**)",
+    "Edit(./site/**)",
+    "Edit(site/**)",
+    "Write(./.github/workflows/pages.yml)",
+    "Write(.github/workflows/pages.yml)",
+    "Edit(./.github/workflows/pages.yml)",
+    "Edit(.github/workflows/pages.yml)"
+  ]
+}
