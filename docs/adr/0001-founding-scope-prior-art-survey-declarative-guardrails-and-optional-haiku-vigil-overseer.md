@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 23
+- **Iteration**: 24
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -446,6 +446,17 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
   3. **`?` wildcard + bash pattern-shape**: `namesExactly` rejected `*` but not `?` (`simpleGlobToRegExp` treats both as wildcards). And the `bash` branch accepted *any* rule whose pattern merely contained the protected path as a substring, including a `read`/`edit` rule whose pattern is a file path, not a command pattern — now requires `rule.tool === "bash"` specifically for a bash-reference override.
 - NOT: symlink-evasion hardening (already out of scope per this module's own header comment, unchanged here) and the `.claude/settings.json` `Edit`→`Write` expansion itself (`QST-EDIT-WRITE-COMPAT`, Iteration 22) — this fix only makes `config-protection.ts` check the expansion's *output* correctly, it doesn't touch the expansion.
 - Outcome: Remains `Accepted`. 357/357 tests green (5 new regressions), `tsc --noEmit` clean, `npm pack --dry-run` unaffected (46 files).
+
+### Iteration 24 (2026-12-11)
+- Trigger: Graphite 4 & Jérémie's live side-by-side comparison of `/tribune status` across both seats (`docs/inbox/2026-12-11-0359-graphite-to-witness-...md`), final polish before tagging `v0.1.1`.
+- Contributors: Jérémie Lumbroso & Graphite 4 (live dogfood comparison), Witness 5 (fix).
+- Changes: three `/tribune status` polishes plus the version bump, each with tests:
+  1. **Multi-line notification card**: `ctx.ui.notify(lines.join(" "), "info")` → `lines.join("\n")` — Pi's own `ctx.ui.notify` renders `\n` as a clean multi-line card (matching `pi-gear`'s convention); the single-space join was flattening a 7-line report into one dense wrapping paragraph.
+  2. **Full `provider/id` symmetry on the Magistrate line**: now prints `${model.provider}/${model.id}` instead of the bare `id` (ambiguous across providers that happen to share an id); when the selection reason starts with `"configured explicitly"`, the line now renders the concise `(configured)` instead of repeating the identical configured-ref string back at the user twice.
+  3. **`appellateModel` validation generalized from `magistrateModel`**: `tribuneStatus` now also calls `selectAppellateModel()` (wrapped in try/catch, same fail-safe shape) and warns `⚠ configured appellateModel "..." could not be resolved/authenticated` when a typoed/unauthenticated `appellateModel` is configured — previously this silently surfaced only once the user actually ran `/tribune review` and got turned away.
+  4. **`package.json` → `0.1.1`**, `homepage` → the now-live GitHub Pages site (`https://lumbroso-commons.github.io/pi-tribune/`, confirmed `HTTP 200` across all 6 pages by Graphite 4). `CHANGELOG.md`/`README.md`/`site/*` deliberately untouched here — Lumen 4 owns those files in the same release, zero overlap.
+- NOT: `CHANGELOG.md`, `README.md`, `site/*` — Lumen 4's parallel scope for this same release, tracked in their own brief.
+- Outcome: Remains `Accepted`. 359/359 tests green (2 new regressions for the `appellateModel` warning), `tsc --noEmit` clean, `npm pack --dry-run` clean at `0.1.1` (46 files).
 
 ---
 

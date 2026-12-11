@@ -27,6 +27,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionCommandContext, ToolCallEvent, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
+import { selectAppellateModel } from "./appellate/bench.ts";
 import { collectAppellateBatch, reviewSession, submitAppellateBatch } from "./appellate/engine.ts";
 import type { CollectBatchOutcome } from "./appellate/engine.ts";
 import { findReviewablePairs } from "./appellate/pairing.ts";
@@ -155,14 +156,32 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
     // yet fully initialized) — degrade to "unavailable" instead.
     benchSelection = undefined;
   }
-  const magistrateLine = benchSelection ? `Magistrate model: ${benchSelection.model.id} (${benchSelection.reason}).` : "Magistrate model: unavailable (no eligible candidate).";
+  const magistrateLine = benchSelection
+    ? `Magistrate model: ${benchSelection.model.provider}/${benchSelection.model.id} (${benchSelection.reason.startsWith("configured explicitly") ? "configured" : benchSelection.reason}).`
+    : "Magistrate model: unavailable (no eligible candidate).";
   const configuredMagistrateUnresolved = magistrateConfig.magistrateModel !== undefined && (benchSelection === undefined || !benchSelection.reason.startsWith("configured explicitly"));
+
+  // Same resolve-and-warn treatment as magistrateModel just above (Lumen
+  // 4's live catch generalized, 2026-12-11): an appellateModel that's
+  // typoed or unauthenticated should surface here, not stay silent until
+  // the user actually runs /tribune review and gets turned away.
+  let appellateSelection: ReturnType<typeof selectAppellateModel>;
+  try {
+    appellateSelection = selectAppellateModel(ctx.modelRegistry, magistrateConfig.appellateModel);
+  } catch {
+    appellateSelection = undefined;
+  }
+  const configuredAppellateUnresolved = magistrateConfig.appellateModel !== undefined && appellateSelection === undefined;
+  const appellateLine = appellateSelection
+    ? `Appellate model: ${appellateSelection.model.provider}/${appellateSelection.model.id} (configured).`
+    : `Appellate model: ${magistrateConfig.appellateModel ?? "not configured (required for /tribune review)"}.`;
 
   const lines = [
     `${PREFIX} Statute mode: ${statuteConfig.mode}.`,
     magistrateLine,
     ...(configuredMagistrateUnresolved ? [`⚠ configured magistrateModel "${magistrateConfig.magistrateModel}" could not be resolved/authenticated — fell back to the above.`] : []),
-    `Appellate model: ${magistrateConfig.appellateModel ?? "not configured (required for /tribune review)"}.`,
+    appellateLine,
+    ...(configuredAppellateUnresolved ? [`⚠ configured appellateModel "${magistrateConfig.appellateModel}" could not be resolved/authenticated.`] : []),
     `Case Ledger (this session): ${ledgerCount} record(s).`,
     `Precedents: ${activeCount} active, ${unreviewedCount} unreviewed.`,
     `Appellate batches: ${uncollectedBatches.length} uncollected${uncollectedBatches.length > 0 ? ` (${uncollectedBatches.map((m) => m.jobId).join(", ")}) — run /tribune review --collect` : ""}.`,
@@ -177,7 +196,7 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
   // real side effect (a written file) a headless caller can inspect
   // instead; status has no other output channel, so it falls back to
   // stdout directly when there's no UI to notify.
-  if (ctx.hasUI) ctx.ui.notify(lines.join(" "), "info");
+  if (ctx.hasUI) ctx.ui.notify(lines.join("\n"), "info");
   else console.log(lines.join("\n"));
 }
 
