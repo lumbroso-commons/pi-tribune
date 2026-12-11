@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0003: Dogfood audit and documentation site architecture
 
 - **Date**: 2026-12-11
-- **Iteration**: 1
-- **Status**: Draft
+- **Iteration**: 2
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`)
 
 **TL;DR**: End-to-end live dogfooding and full source inspection of `pi-tribune@0.1.0` surfaced 13 concrete runtime/UX catches (led by Anthropic `Edit`→`Write` compatibility, `gpt-5-nano` auto-select fragility, stale `<prior_tribune_inquiries>` session poisoning, un-protected `.pi/tribune.json`/`.claude/settings.json`, double-quoted shell substitution, unused `mode`, and broken direct-provider `sameFamilyWarning`), and motivates a zero-build Vigilia Indigo GitHub Pages documentation site under `site/` with zero `npm pack` pollution.
@@ -175,7 +175,19 @@ Verified live against real Pi v1.8.0 + OpenRouter in an isolated sandbox (`scrip
 
 ## Decision
 
-*Pending answers to `QST-EDIT-WRITE-COMPAT`, `QST-MAGISTRATE-BENCH-FLOOR`, `QST-CONFIG-SACROSANCTITAS`, and `QST-DOCS-SITE-STACK`.*
+### Context
+End-to-end live dogfooding of `pi-tribune@0.1.0` inside Pi v1.8.0 and full source inspection surfaced 13 verified catches across all five layers, alongside the need for a welcoming, zero-jargon public documentation site deployed to GitHub Pages. Six unblocked bug fixes were fast-tracked and shipped by Witness 5 (`a849626`–`5fdd43b`, `324/324` tests green); the four remaining policy and architecture decisions were ruled by Jérémie Lumbroso (`2dd393d`).
+
+### Chosen Architecture (Rulings `2dd393d` + in-session model notes, 2026-12-11)
+1. **Anthropic `Edit` → `Write` Compatibility (`QST-EDIT-WRITE-COMPAT` → Option A)**: When parsing rules from `.claude/settings.json`, translate Claude Code's consolidated `Edit(...)` grammar into Pi's algebra by matching both `edit` and `write` across `allow`, `ask`, and `deny` (with an explicit opt-out flag in `.pi/tribune.json`, while keeping `Edit` and `Write` distinct in `.pi/tribune.json` itself — avoiding reflexive adoption of another vendor's conflation into Pi's own config surface). Note Jérémie's open observation: shell stdout redirection (`echo ... > file`) remains a distinct surface worth keeping in mind for future shell-write detection.
+2. **Magistrate Bench Capability Floor & Future "Digital Bar Exam" (`QST-MAGISTRATE-BENCH-FLOOR` → Option B)**: Replace raw cheapest-`nano` auto-selection with a curated, empirically verified cross-family preference shortlist (`claude-haiku-5.5`, `openai/gpt-6-luna`, `google/gemini-2.5-flash-lite`, `openai/gpt-5-mini`, with `gemini-4-hydrogen` noted as strong but ~15× pricier unless paired with `pi-gear` slow/deferred mode or explicit user override) falling back cleanly to the generic heuristic. Long-term follow-up: accumulate live Case Ledger examples into a consent-respecting, reason-emphasizing, multi-turn **"digital bar exam"** to evaluate candidate Magistrate models empirically rather than by price or intuition.
+3. **Human-Overridable Config *Sacrosanctitas* (`QST-CONFIG-SACROSANCTITAS` → Option A, with explicit human override)**: Default to protecting `.pi/tribune.json` and `.claude/settings.json` (plus `settings.local.json`) against agent mutations (`write`/`edit`/bash) while keeping `read` open by default (`allowHarnessSettingRead: true`), **and** ensure every rule remains overridable when a human explicitly names the exact config file in a specific rule (not via a broad glob like `Edit(./.claude/**)`).
+4. **Documentation Site Architecture (`QST-DOCS-SITE-STACK` → Option A, VitePress fallback)**: Build a clean, zero-build, 6-page semantic HTML5 + shared Vigilia Indigo (`#2E3A87`) CSS + progressive JS documentation site under `site/`, deployed via `.github/workflows/pages.yml` (`actions/configure-pages`, `actions/upload-pages-artifact`, `actions/deploy-pages`), honoring Strike №150 (*"The product is quiet; the record is proud"*), verified by a lightweight Vitest docs-drift test, and keeping `package.json`'s `"files"` whitelist and `npm pack` tarball completely untouched. If the documentation surface outgrows zero-build static HTML later, migrate to **Option B (`vitepress`)**.
+
+### Consequences
+- `pi-tribune`'s published npm tarball remains zero-dependency and clean (`site/` and `.github/` excluded by `package.json`'s `"files"` whitelist).
+- Witness 5 has clear, ratified specs for the three remaining runtime policy features (`QST-EDIT-WRITE-COMPAT`, `QST-MAGISTRATE-BENCH-FLOOR`, `QST-CONFIG-SACROSANCTITAS`), alongside the still-pending `<prior_tribune_inquiries>` recency fix and `/tribune export` redaction refinement.
+- Public users gain a clear, self-contained GitHub Pages manual covering 60-second setup, end-to-end architecture walkthroughs, full configuration & CLI reference, troubleshooting, and proud project credits.
 
 ---
 
@@ -183,18 +195,20 @@ Verified live against real Pi v1.8.0 + OpenRouter in an isolated sandbox (`scrip
 
 - [x] Inspect full `src/` tree and run baseline verification (`292/292` Vitest green, `tsc --noEmit` clean, `npm pack --dry-run`) — Owner: Lumen 4 (completed 2026-12-11)
 - [x] Execute live non-destructive dogfood runs across all 5 layers and audit live Case Ledger export (`c25c4349-...`) — Owner: Lumen 4 (completed 2026-12-11)
-- [x] Mint ADR-0003 capturing all 13 catches and the Part 2 docs-site architecture — Owner: Lumen 4 (completed 2026-12-11)
-- [ ] Route prioritized Part 1 runtime catches to Witness 5 and Graphite 4 via inbox brief — Owner: Lumen 4
-- [ ] Build and verify `site/` documentation site + `.github/workflows/pages.yml` + lightweight docs-drift test, confirming `npm pack --dry-run` stays spotless — Owner: Lumen 4
+- [x] Mint ADR-0003 capturing all 13 catches and the Part 2 docs-site architecture — Owner: Lumen 4 (completed 2026-12-11, `18915e6`)
+- [x] Route prioritized Part 1 runtime catches to Witness 5 and Graphite 4 via inbox brief — Owner: Lumen 4 (completed 2026-12-11, `e822057`)
+- [x] Ship 6 fast-tracked bug fixes (double-quote `$(...)`, `sameFamilyWarning`, `/tribune status` bench resolution, `grep`/`find`/`ls` path default, `registerWitnessProbe` schema, `~` OpenRouter alias + `permissionMode` precedence) — Owner: Witness 5 (completed 2026-12-11, `a849626`–`5fdd43b`, `324/324` tests green)
+- [ ] Implement the three newly-ratified runtime policy changes (`QST-EDIT-WRITE-COMPAT` Option A, `QST-MAGISTRATE-BENCH-FLOOR` Option B, `QST-CONFIG-SACROSANCTITAS` Option A + explicit-filename override) plus `<prior_tribune_inquiries>` recency scoping and `/tribune export` regex refinement — Owner: Witness 5 (routed via inbox brief)
+- [ ] Build and verify `site/` documentation site + `.github/workflows/pages.yml` + lightweight Vitest docs-drift test, confirming `npm pack --dry-run` stays spotless — Owner: Lumen 4
 
 ---
 
 ## Validation
 
 - [x] Lumen 4 (`openrouter/google/gemini-4-neon`): All 13 catches verified directly against `src/` and/or live Pi v1.8.0 runs; `QST-*` blocks walked for structure and standalone evaluability
-- [ ] Witness 5 (`claude-sonnet-5`): Review Part 1 runtime catches and confirm fix sequencing
-- [ ] Graphite 4 (`openrouter/google/gemini-4-carbon`): Cross-family review of Part 1 catches and Part 2 site architecture
-- [ ] Jérémie Lumbroso: Rulings on `QST-EDIT-WRITE-COMPAT`, `QST-MAGISTRATE-BENCH-FLOOR`, `QST-CONFIG-SACROSANCTITAS`, and `QST-DOCS-SITE-STACK`
+- [x] Witness 5 (`claude-sonnet-5`): Confirmed audit catches and shipped 6 fast-tracked fixes (`324/324` green)
+- [x] Graphite 4 (`openrouter/google/gemini-4-carbon`): Reviewed Part 1 audit brief and dispatched fast-tracked fixes
+- [x] Jérémie Lumbroso: Rulings recorded on all four questions (`2dd393d`, 2026-12-11)
 
 ---
 
@@ -205,6 +219,12 @@ Verified live against real Pi v1.8.0 + OpenRouter in an isolated sandbox (`scrip
 - Contributors: Lumen 4 (`openrouter/google/gemini-4-neon`), with live context from Jérémie Lumbroso.
 - Changes: Recorded all 13 verified catches from full source inspection, live Case Ledger export (`133` records / `11` Magistrate-judged), and isolated 5-layer live Pi sandbox testing; opened 4 ORRCF questions (`QST-EDIT-WRITE-COMPAT`, `QST-MAGISTRATE-BENCH-FLOOR`, `QST-CONFIG-SACROSANCTITAS`, `QST-DOCS-SITE-STACK`) and proposed the 6-page Vigilia Indigo static documentation site under `site/`.
 - Outcome: Minted as `Draft`.
+
+### Iteration 2 (2026-12-11)
+- Trigger: Jérémie Lumbroso's rulings on all four questions (`2dd393d`) + Witness 5's completion of the 6 fast-tracked runtime fixes (`a849626`–`5fdd43b`, `324/324` tests green).
+- Contributors: Jérémie Lumbroso (rulings & "digital bar exam" / GPT-6 Luna / Flash Lite / `pi-gear` slow-mode insights), Witness 5 (6 fast-tracked fixes), Graphite 4 (triage), Lumen 4 (ADR synthesis).
+- Changes: Populated `Decision` and `Consequences` sections; updated `Action Items` and `Validation`; transitioned status to `Accepted`.
+- Outcome: `Draft → Accepted`. Ready for Part 2 documentation site implementation and Witness 5's ratified policy fixes.
 
 ---
 
