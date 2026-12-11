@@ -3,7 +3,7 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 16
+- **Iteration**: 17
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -453,6 +453,13 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
   4. **Escalation-card UX** (from Jérémie's own live screenshots): `observedFacts`/`unverifiedClaims` already ending in their own period produced a double-period run-on; the confirm question was a bare `Allow this "write" call?` with no indication of what was actually being written; and a Magistrate fallback (`magistrateUnavailable`) left the card silently missing its `"Magistrate — observed:"` line with no explanation. Fixed all three: trailing periods stripped before the card supplies its own, a compact one-line target summary (`Allow write to "docs/inbox/...md"?`, truncated at 100 chars), and a quiet `"(Magistrate unavailable: <reason>)"` note.
 - NOT: Lumen 4's own `ADR-0003` documents nine further catches and three open `QST-*`s (`QST-EDIT-WRITE-COMPAT`, `QST-MAGISTRATE-BENCH-FLOOR`, `QST-CONFIG-SACROSANCTITAS`) from the same dogfood round, still awaiting Jérémie's ruling and/or Lumen 4's own routing brief — not implemented here; see this iteration's companion completion brief for the full list, including one flagged as HIGH-severity (a double-quoted-string command-substitution detection gap in `splitShellCommand`) that may warrant fast-tracking ahead of the normal routing cycle.
 - Outcome: Remains `Accepted`. 305/305 tests green at the time of this fix (14 new across the four items), `tsc --noEmit` clean.
+
+### Iteration 17 (2026-12-11)
+- Trigger: Lumen 4's Part 1 dogfood audit (`ADR-0003`), fast-tracked by Graphite 4 alongside Iteration 21's five ADR-0001 fixes from the same routing brief.
+- Contributors: Lumen 4 (live catch), Graphite 4 (fast-track routing), Witness 5 (fix).
+- Changes: `scoreAppellateResponse`'s `sameFamilyWarning` called `parseModelRef(pair.evaluation.workerModel)`, which returns `undefined` for a bare direct-provider model id (e.g. `"claude-sonnet-5"`, no `"<provider>/"` prefix) — silently reporting `sameFamilyWarning: false` for every direct-provider Worker regardless of its real family, even though `workerFamily` was already stamped on the same `CaseLedgerRecord` (Iteration 14) for exactly this purpose. Now prefers `pair.evaluation.workerFamily` when present, falling back to the old re-derivation only for a pre-Iteration-14 record that never had it stamped at all.
+- NOT: the Magistrate's own `magistrateModel` side of the same check is unaffected — only `workerModel`/`workerFamily` had the gap, since `workerFamily` is the field Iteration 14 added.
+- Outcome: Remains `Accepted`. 324/324 tests green at the time of this fix (2 new), `tsc --noEmit` clean.
 
 ---
 
