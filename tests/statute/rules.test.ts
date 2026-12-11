@@ -2,7 +2,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { evaluatePermission } from "../../src/statute/engine.ts";
 import { loadStatuteConfig, parseRule } from "../../src/statute/rules.ts";
+import { writeCall } from "./fixtures.ts";
 
 describe("parseRule", () => {
   it("parses a classic rule with a parenthesized pattern", () => {
@@ -118,6 +120,41 @@ describe("loadStatuteConfig", () => {
     it("still falls back to .claude/settings.json's permissionMode when .pi/tribune.json doesn't set one", () => {
       dir = makeProject({ ".claude/settings.json": { permissionMode: "auto", permissions: { allow: [] } }, ".pi/tribune.json": {} });
       expect(loadStatuteConfig(dir).mode).toBe("auto");
+    });
+
+    it("a .claude/settings.json Edit(...) rule also matches write, by default (QST-EDIT-WRITE-COMPAT -> Option A, Jérémie's ruling, ADR-0003, 2026-12-11)", () => {
+      dir = makeProject({ ".claude/settings.json": { permissions: { deny: ["Edit(./secrets/**)"], allow: ["Edit(./docs/**)"] } } });
+      const config = loadStatuteConfig(dir);
+
+      expect(config.rules.deny).toEqual(expect.arrayContaining([expect.objectContaining({ tool: "edit", pattern: "./secrets/**" }), expect.objectContaining({ tool: "write", pattern: "./secrets/**" })]));
+      expect(config.rules.allow).toEqual(expect.arrayContaining([expect.objectContaining({ tool: "edit", pattern: "./docs/**" }), expect.objectContaining({ tool: "write", pattern: "./docs/**" })]));
+    });
+
+    it("does NOT expand Edit(...) to also match write inside .pi/tribune.json itself -- that file stays surgical", () => {
+      dir = makeProject({ ".pi/tribune.json": { permissions: { allow: ["Edit(./docs/**)"] } } });
+      const config = loadStatuteConfig(dir);
+
+      expect(config.rules.allow).toEqual([expect.objectContaining({ tool: "edit", pattern: "./docs/**" })]);
+      expect(config.rules.allow.some((r) => r.tool === "write")).toBe(false);
+    });
+
+    it("end-to-end: a write call to a path denied via Edit(...) in .claude/settings.json is actually blocked, not just represented in the parsed rule list", () => {
+      dir = makeProject({ ".claude/settings.json": { permissions: { deny: ["Edit(./secrets/**)"], allow: ["Write(./docs/**)"] } } });
+      const config = loadStatuteConfig(dir);
+
+      const blocked = evaluatePermission(writeCall("/repo/secrets/key.txt"), config, "/repo");
+      expect(blocked.disposition).toBe("deny");
+    });
+
+    it("honors .pi/tribune.json's claudeEditImpliesWrite: false opt-out", () => {
+      dir = makeProject({
+        ".claude/settings.json": { permissions: { allow: ["Edit(./docs/**)"] } },
+        ".pi/tribune.json": { claudeEditImpliesWrite: false },
+      });
+      const config = loadStatuteConfig(dir);
+
+      expect(config.rules.allow).toEqual([expect.objectContaining({ tool: "edit", pattern: "./docs/**" })]);
+      expect(config.rules.allow.some((r) => r.tool === "write")).toBe(false);
     });
   });
 });

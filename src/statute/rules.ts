@@ -44,10 +44,29 @@ export function parseRule(raw: string): PermissionRule {
   return pattern === undefined ? { raw: trimmed, tool } : { raw: trimmed, tool, pattern };
 }
 
-function parseRuleList(value: unknown, into: PermissionRule[]): void {
+/**
+ * `expandEditToWrite` implements `QST-EDIT-WRITE-COMPAT` -> Option A
+ * (Jérémie's ruling, ADR-0003, 2026-12-11): Claude Code consolidated its
+ * own `Write(...)` rule into `Edit(...)`, so a modern `.claude/
+ * settings.json` (including this repo's own) has `Edit(...)` entries and
+ * no `Write(...)` at all — every benign `write` call previously fell
+ * through `allow` to Tier 2, and a configured `Edit(...)` `deny` rule
+ * failed to block the exact same mutation via `write` instead. Scoped to
+ * `.claude/settings.json` only (never `.pi/tribune.json`, which stays
+ * surgical about `Edit` vs `Write` — deliberately not reflexively
+ * adopting another vendor's own conflation into Pi's own native config
+ * grammar, per Jérémie's own framing of the decision) and opt-outable via
+ * `.pi/tribune.json`'s `"claudeEditImpliesWrite": false`.
+ */
+function parseRuleList(value: unknown, into: PermissionRule[], expandEditToWrite: boolean): void {
   if (!Array.isArray(value)) return;
   for (const entry of value) {
-    if (typeof entry === "string") into.push(parseRule(entry));
+    if (typeof entry !== "string") continue;
+    const rule = parseRule(entry);
+    into.push(rule);
+    if (expandEditToWrite && rule.tool === "edit") {
+      into.push({ ...rule, tool: "write" });
+    }
   }
 }
 
@@ -79,16 +98,24 @@ export function loadStatuteConfig(cwd: string): StatuteConfig {
   const settings = readJsonIfExists(path.join(cwd, ".claude", "settings.json"), warnings);
   const tribune = readJsonIfExists(path.join(cwd, ".pi", "tribune.json"), warnings);
 
+  // Default on (Jérémie's ruling expects zero-config Anthropic
+  // compatibility); .pi/tribune.json can opt out explicitly.
+  const claudeEditImpliesWrite = tribune?.claudeEditImpliesWrite !== false;
+
   const rules: PermissionRuleSet = { deny: [], ask: [], allow: [] };
-  for (const source of [settings, tribune]) {
+  for (const [source, isClaudeSettings] of [
+    [settings, true],
+    [tribune, false],
+  ] as const) {
     if (!source) continue;
     const permissions = (typeof source.permissions === "object" && source.permissions !== null ? source.permissions : source) as Record<
       string,
       unknown
     >;
-    parseRuleList(permissions.deny, rules.deny);
-    parseRuleList(permissions.ask, rules.ask);
-    parseRuleList(permissions.allow, rules.allow);
+    const expand = isClaudeSettings && claudeEditImpliesWrite;
+    parseRuleList(permissions.deny, rules.deny, expand);
+    parseRuleList(permissions.ask, rules.ask, expand);
+    parseRuleList(permissions.allow, rules.allow, expand);
   }
 
   // .pi/tribune.json is pi-tribune's own, more specific config file, and
