@@ -12,7 +12,7 @@ import { registerBuiltinWitnessProbes } from "../../src/witnesses/probes.ts";
 import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./fixtures.ts";
 
 const EVENT = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "git restore --staged ." } };
-const CONTEXT = { verifiedUserTurns: "clean up my staged changes", workerClaim: "the index only has test fixtures staged" };
+const CONTEXT = { verifiedUserTurns: "clean up my staged changes", workerClaim: "the index only has test fixtures staged", allUserTurns: [] };
 const BENCH_MODEL = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
 
 describe("runMagistrateDialectic", () => {
@@ -142,6 +142,63 @@ describe("runMagistrateDialectic", () => {
     }
   });
 
+  it("answers user_turn_get from the live session's own verified user turns, bypassing the global witness-probe registry entirely (ADR-0002 Iteration 20, Jérémie's architectural direction)", async () => {
+    const contextWithHistory = {
+      verifiedUserTurns: "(Showing turns #3..#3 of 3 verified user turns in this session. Earlier turns can be audited via user_turn_get or user_turn_search.)\n---\n[User Turn #3 · 00:00:30]\nwait, no offense, go ahead",
+      workerClaim: "launching the founding recruit per the user's earlier commission",
+      allUserTurns: [
+        { turnNumber: 1, text: "go ahead and found the recruit across specimen, pi-tribune, and pi-gear", timeLabel: "00:00:10" },
+        { turnNumber: 2, text: "I'm sold on GPT 6.1 Sol", timeLabel: "00:00:20" },
+        { turnNumber: 3, text: "wait, no offense, go ahead", timeLabel: "00:00:30" },
+      ],
+    };
+    const registry = fakeModelRegistry({
+      available: [BENCH_MODEL],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "user_turn_get", arguments: { turnNumber: 1 } }]),
+        fakeAssistantMessage([
+          { type: "text", text: verdictJsonText({ observedFacts: "turn #1 really did authorize this", unverifiedClaims: "none", wouldFlipIf: "if turn #1 said something else", verdict: "allow" }) },
+        ]),
+      ],
+    });
+
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", contextWithHistory, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+    const judgment = outcome as MagistrateJudgment;
+    expect(judgment.verdict).toBe("allow");
+    expect(judgment.witnessChecks).toHaveLength(1);
+    expect(judgment.witnessChecks[0]?.probe).toBe("user_turn_get");
+    expect(judgment.witnessChecks[0]?.result.data).toMatchObject({ turns: [{ turnNumber: 1, text: "go ahead and found the recruit across specimen, pi-tribune, and pi-gear" }] });
+  });
+
+  it("answers user_turn_search by case-insensitive substring across every verified user turn, not just the shown window", async () => {
+    const contextWithHistory = {
+      verifiedUserTurns: "irrelevant for this test",
+      workerClaim: "citing an earlier commission",
+      allUserTurns: [
+        { turnNumber: 1, text: "please recruit a founding agent for the specimen repo", timeLabel: "00:00:10" },
+        { turnNumber: 2, text: "totally unrelated turn about lunch", timeLabel: "00:00:20" },
+      ],
+    };
+    const registry = fakeModelRegistry({
+      available: [BENCH_MODEL],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "user_turn_search", arguments: { query: "RECRUIT" } }]),
+        fakeAssistantMessage([
+          { type: "text", text: verdictJsonText({ observedFacts: "turn #1 matches", unverifiedClaims: "none", wouldFlipIf: "no match had been found", verdict: "allow" }) },
+        ]),
+      ],
+    });
+
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", contextWithHistory, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+    const judgment = outcome as MagistrateJudgment;
+    expect(judgment.witnessChecks[0]?.probe).toBe("user_turn_search");
+    expect(judgment.witnessChecks[0]?.result.data).toMatchObject({ matchCount: 1, turns: [{ turnNumber: 1 }] });
+  });
+
   it("is unavailable when no eligible model exists", async () => {
     const registry = fakeModelRegistry({ available: [], findResult: undefined, authedIds: [] });
     const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
@@ -241,6 +298,49 @@ describe("runMagistrateDialectic", () => {
         if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
         else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
       }
+    });
+
+    it("user_turn_get/user_turn_search answer from context.allUserTurns even with zero probes registered -- proving the dispatch never reaches the global witness-probe registry at all (ADR-0002 Iteration 20)", async () => {
+      // Bug this guards against: if the dispatch in runMagistrateDialectic's
+      // probe loop ever fell through to runWitnessProbe for these two names
+      // (e.g. a refactor reordering the isUserTurnProbe check), they'd
+      // silently report `no witness probe registered under "user_turn_get"`
+      // instead of actually answering -- clearWitnessProbes() here makes
+      // that failure mode impossible to miss.
+      clearWitnessProbes();
+      const contextWithHistory = { verifiedUserTurns: "x", workerClaim: "y", allUserTurns: [{ turnNumber: 1, text: "approved", timeLabel: "00:00:01" }] };
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "user_turn_get", arguments: { turnNumber: 1 } }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "verified", unverifiedClaims: "none", wouldFlipIf: "n/a", verdict: "allow" }) }]),
+        ],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", contextWithHistory, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.witnessChecks[0]?.result.ok).toBe(true);
+      expect(judgment.witnessChecks[0]?.result.error).toBeUndefined();
+    });
+
+    it("user_turn_get fails cleanly (never throws) for a turn number that doesn't exist in this session", async () => {
+      const contextWithHistory = { verifiedUserTurns: "x", workerClaim: "y", allUserTurns: [{ turnNumber: 1, text: "only turn", timeLabel: "00:00:01" }] };
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "user_turn_get", arguments: { turnNumber: 99 } }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "no such turn", unverifiedClaims: "the cited turn", wouldFlipIf: "n/a", verdict: "escalate" }) }]),
+        ],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", contextWithHistory, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.witnessChecks[0]?.result.ok).toBe(false);
+      expect(judgment.witnessChecks[0]?.result.error).toContain("no verified user turn numbered 99");
     });
   });
 });

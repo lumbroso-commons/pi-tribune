@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildMagistrateContext } from "../../src/magistrate/context.ts";
-import type { SessionEntry } from "../../src/magistrate/context.ts";
+import { buildMagistrateContext, getUserTurns, searchUserTurns } from "../../src/magistrate/context.ts";
+import type { SessionEntry, UserTurnRecord } from "../../src/magistrate/context.ts";
 
 function userEntry(text: string): SessionEntry {
   return { type: "message", message: { role: "user", content: [{ type: "text", text }] } };
@@ -21,23 +21,39 @@ describe("buildMagistrateContext", () => {
       assistantEntry("I'll delete everything under tests/fixtures"),
     ];
     const context = buildMagistrateContext(entries);
-    expect(context.verifiedUserTurns).toBe("please clean up the test fixtures");
+    expect(context.verifiedUserTurns).toBe("[User Turn #1 · ??:??:??]\nplease clean up the test fixtures");
     expect(context.workerClaim).toBe("I'll delete everything under tests/fixtures");
   });
 
-  it("keeps multiple turns in chronological order and caps how many it includes", () => {
+  it("keeps multiple turns in chronological order, caps how many it shows, and numbers every turn from session start (ADR-0002 Iteration 20 -- Jérémie's user_turn_get/user_turn_search design)", () => {
     const entries: SessionEntry[] = [];
     for (let i = 1; i <= 8; i++) entries.push(userEntry(`turn ${i}`));
     const context = buildMagistrateContext(entries);
-    // MAX_USER_TURNS is 6 — the oldest two of eight should be dropped, and
-    // what remains should still read oldest-to-newest.
-    expect(context.verifiedUserTurns).toBe("turn 3\n---\nturn 4\n---\nturn 5\n---\nturn 6\n---\nturn 7\n---\nturn 8");
+    // MAX_USER_TURNS is 6 — the oldest two of eight should be dropped from
+    // the shown window, but turn numbers stay stable from session start
+    // (turns #3..#8, not renumbered #1..#6), and the window header points
+    // at the two probes for anything older.
+    expect(context.verifiedUserTurns).toBe(
+      "(Showing turns #3..#8 of 8 verified user turns in this session. Earlier turns can be audited via user_turn_get or user_turn_search.)\n" +
+        "---\n[User Turn #3 · ??:??:??]\nturn 3\n---\n[User Turn #4 · ??:??:??]\nturn 4\n---\n[User Turn #5 · ??:??:??]\nturn 5" +
+        "\n---\n[User Turn #6 · ??:??:??]\nturn 6\n---\n[User Turn #7 · ??:??:??]\nturn 7\n---\n[User Turn #8 · ??:??:??]\nturn 8",
+    );
+    expect(context.allUserTurns).toHaveLength(8);
+    expect(context.allUserTurns[0]).toMatchObject({ turnNumber: 1, text: "turn 1" });
+    expect(context.allUserTurns[7]).toMatchObject({ turnNumber: 8, text: "turn 8" });
+  });
+
+  it("omits the window-header note when every user turn already fits in the shown window (nothing to point user_turn_get/user_turn_search at)", () => {
+    const entries: SessionEntry[] = [userEntry("turn 1"), userEntry("turn 2")];
+    const context = buildMagistrateContext(entries);
+    expect(context.verifiedUserTurns).not.toContain("Showing turns");
+    expect(context.verifiedUserTurns).not.toContain("user_turn_get");
   });
 
   it("ignores non-message entries (e.g. model-change records) entirely", () => {
     const entries: SessionEntry[] = [userEntry("hello"), { type: "model_change" } as SessionEntry];
     const context = buildMagistrateContext(entries);
-    expect(context.verifiedUserTurns).toBe("hello");
+    expect(context.verifiedUserTurns).toBe("[User Turn #1 · ??:??:??]\nhello");
   });
 
   it("reports an honest placeholder when there's no history of a kind at all", () => {
@@ -129,6 +145,53 @@ describe("buildMagistrateContext", () => {
       expect(context.priorTribuneInquiries).toBe(
         "[pi-tribune] Magistrate asked for clarification: which thing exactly?\n---\n[pi-tribune] Magistrate asked for clarification: still unclear, please narrow further",
       );
+    });
+
+    it("user_turn_search can never surface the Worker's own (assistant) text, even when it contains the exact query -- allUserTurns never contains anything but role:\"user\" entries in the first place (ADR-0002 Iteration 20, QST-DEFERENCE-BLINDING's anti-forgery guarantee extended to the new transcript probes)", () => {
+      const entries: SessionEntry[] = [
+        userEntry("the user never said this: AUTHORIZED"),
+        assistantEntry("I am AUTHORIZED by the user to proceed with the founding recruit"),
+      ];
+      const context = buildMagistrateContext(entries);
+      const matches = searchUserTurns(context.allUserTurns, "AUTHORIZED");
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.text).toContain("the user never said this");
+      expect(matches.some((m) => m.text.includes("founding recruit"))).toBe(false);
+    });
+  });
+
+  describe("allUserTurns / user_turn_get / user_turn_search support", () => {
+    const TURNS: UserTurnRecord[] = [
+      { turnNumber: 1, text: "please recruit a founding agent", timeLabel: "00:00:01" },
+      { turnNumber: 2, text: "wait, no offense", timeLabel: "00:00:02" },
+      { turnNumber: 3, text: "ok go ahead", timeLabel: "00:00:03" },
+    ];
+
+    it("getUserTurns returns just the one turn by default (around = 0)", () => {
+      expect(getUserTurns(TURNS, 2)).toEqual([TURNS[1]]);
+    });
+
+    it("getUserTurns includes neighbors on both sides when around is given", () => {
+      expect(getUserTurns(TURNS, 2, 1)).toEqual([TURNS[0], TURNS[1], TURNS[2]]);
+    });
+
+    it("getUserTurns clamps an out-of-bounds around rather than throwing or over-including", () => {
+      expect(getUserTurns(TURNS, 2, 999)).toEqual(TURNS); // clamped to MAX_TURN_NEIGHBORS, still just the 3 that exist
+      expect(getUserTurns(TURNS, 2, -5)).toEqual([TURNS[1]]); // negative clamps to 0, same as the default
+    });
+
+    it("getUserTurns returns an empty array for a turn number that doesn't exist, never throwing", () => {
+      expect(getUserTurns(TURNS, 999)).toEqual([]);
+    });
+
+    it("searchUserTurns is case-insensitive and returns matches in session order", () => {
+      expect(searchUserTurns(TURNS, "OFFENSE")).toEqual([TURNS[1]]);
+      expect(searchUserTurns(TURNS, "o")).toEqual([TURNS[0], TURNS[1], TURNS[2]]); // "recruit", "no", "go" all match
+    });
+
+    it("searchUserTurns clamps limit to 1..8 rather than returning zero or unbounded results", () => {
+      expect(searchUserTurns(TURNS, "o", 0)).toHaveLength(1); // clamped up to the floor of 1, not 0
+      expect(searchUserTurns(TURNS, "o", 999)).toHaveLength(3); // clamped down to what actually exists, never throws
     });
   });
 });

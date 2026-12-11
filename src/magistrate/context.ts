@@ -52,11 +52,28 @@ interface ContentBlock {
 
 export interface SessionEntry {
   type: string;
+  /** ISO-8601, per the SDK's real `SessionEntryBase` — loose here (`unknown`) for the same defensive reason the rest of this type is loose. */
+  timestamp?: unknown;
   message?: {
     role?: string;
     content?: unknown;
     isError?: boolean;
   };
+}
+
+/** One numbered, verified (`role: "user"`) turn — the unit `user_turn_get`/`user_turn_search` (`src/magistrate/engine.ts`) operate over. */
+export interface UserTurnRecord {
+  /** 1-indexed from session start, stable across the whole session — never recomputed relative to the visible window. */
+  turnNumber: number;
+  text: string;
+  /** `HH:MM:SS`, extracted directly from the entry's own ISO timestamp — `"??:??:??"` when absent (never thrown over a missing/malformed timestamp). */
+  timeLabel: string;
+}
+
+function formatTimeLabel(timestamp: unknown): string {
+  if (typeof timestamp !== "string") return "??:??:??";
+  const match = /T(\d{2}:\d{2}:\d{2})/.exec(timestamp);
+  return match ? (match[1] as string) : "??:??:??";
 }
 
 function extractText(content: unknown): string {
@@ -86,6 +103,62 @@ function lastTextTurns(entries: SessionEntry[], role: "user" | "assistant", limi
     if (text) turns.unshift(truncate(text));
   }
   return turns;
+}
+
+/**
+ * Every non-empty `role: "user"` text turn in the session, oldest first,
+ * numbered 1-indexed from session start — the full history `MAX_USER_TURNS`
+ * alone never exposes. Deliberately the same `role === "user"` filter as
+ * `lastTextTurns` (never `"assistant"`/`"toolResult"`): this is the data
+ * `user_turn_get`/`user_turn_search` read from directly, so the filter here
+ * IS the QST-DEFERENCE-BLINDING anti-forgery guarantee for those two probes
+ * — there is no code path by which a Worker's own text could ever appear
+ * in this array, because it is never read into it in the first place.
+ */
+function allUserTurns(entries: SessionEntry[]): UserTurnRecord[] {
+  const turns: UserTurnRecord[] = [];
+  for (const entry of entries) {
+    if (entry?.type !== "message" || entry.message?.role !== "user") continue;
+    const text = extractText(entry.message.content);
+    if (!text) continue;
+    turns.push({ turnNumber: turns.length + 1, text: truncate(text), timeLabel: formatTimeLabel(entry.timestamp) });
+  }
+  return turns;
+}
+
+/** `src/magistrate/engine.ts`'s dispatch names for the two session transcript probes — the single source of truth both `engine.ts` and `prompt.ts` import, so the tool name wired into the dialectic loop and the one declared to the Magistrate model can never drift apart. */
+export const USER_TURN_GET_PROBE = "user_turn_get";
+export const USER_TURN_SEARCH_PROBE = "user_turn_search";
+
+const MAX_TURN_NEIGHBORS = 2;
+const DEFAULT_SEARCH_LIMIT = 5;
+const MAX_SEARCH_LIMIT = 8;
+
+/**
+ * `turnNumber` ± `around` (clamped to `0..MAX_TURN_NEIGHBORS`, defaulting
+ * to `0`), filtered to turns that actually exist in this session — an
+ * out-of-range `turnNumber` or a negative/fractional `around` never
+ * throws, it just yields fewer (possibly zero) matches for the caller to
+ * handle.
+ */
+export function getUserTurns(turns: UserTurnRecord[], turnNumber: number, around = 0): UserTurnRecord[] {
+  const clamped = Math.max(0, Math.min(MAX_TURN_NEIGHBORS, Math.trunc(around)));
+  const lo = turnNumber - clamped;
+  const hi = turnNumber + clamped;
+  return turns.filter((t) => t.turnNumber >= lo && t.turnNumber <= hi);
+}
+
+/**
+ * Case-insensitive substring search over every verified user turn's text,
+ * in session order, capped at `limit` (clamped to `1..MAX_SEARCH_LIMIT`,
+ * defaulting to `DEFAULT_SEARCH_LIMIT`). Searches `turns` itself — the
+ * same `role === "user"`-only array `allUserTurns` builds — so there is no
+ * code path by which this could ever surface a Worker's own text.
+ */
+export function searchUserTurns(turns: UserTurnRecord[], query: string, limit = DEFAULT_SEARCH_LIMIT): UserTurnRecord[] {
+  const needle = query.toLowerCase();
+  const cap = Math.max(1, Math.min(MAX_SEARCH_LIMIT, Math.trunc(limit)));
+  return turns.filter((t) => t.text.toLowerCase().includes(needle)).slice(0, cap);
 }
 
 /**
@@ -128,15 +201,49 @@ export interface MagistrateContext {
   workerClaim: string;
   /** Set only when at least one prior pi-tribune block exists in this session — see `priorTribuneInquiries` above. */
   priorTribuneInquiries?: string;
+  /**
+   * Every verified user turn in the session, not just the `MAX_USER_TURNS`
+   * window shown in `verifiedUserTurns` — never rendered into the prompt
+   * directly; `src/magistrate/engine.ts`'s `user_turn_get`/`user_turn_search`
+   * probes read this array to let the Magistrate audit a Worker's claim
+   * about an earlier turn without widening the prompt's own token cost
+   * (Jérémie's architectural direction, ADR-0002 Iteration 20).
+   */
+  allUserTurns: UserTurnRecord[];
+}
+
+/** `[User Turn #<n> · HH:MM:SS]\n<text>` — the exact label shape both the prompt's own window and `user_turn_get`/`user_turn_search`'s results use, so a cited turn number always looks the same wherever it appears. */
+function labelTurn(turn: UserTurnRecord): string {
+  return `[User Turn #${turn.turnNumber} · ${turn.timeLabel}]\n${turn.text}`;
 }
 
 export function buildMagistrateContext(entries: SessionEntry[]): MagistrateContext {
-  const userTurns = lastTextTurns(entries, "user", MAX_USER_TURNS);
+  const all = allUserTurns(entries);
+  const shown = all.slice(-MAX_USER_TURNS);
   const assistantTurns = lastTextTurns(entries, "assistant", MAX_ASSISTANT_TURNS);
   const inquiries = priorTribuneInquiries(entries, MAX_PRIOR_INQUIRIES);
+
+  let verifiedUserTurns: string;
+  if (shown.length === 0) {
+    verifiedUserTurns = "(no prior user turns in this session)";
+  } else {
+    const lines = shown.map(labelTurn);
+    // Only worth pointing at user_turn_get/user_turn_search when there's
+    // actually something outside the shown window to audit — otherwise the
+    // window already covers the whole session and the note would just be
+    // noise (Jérémie's own live catch: his commissioning prompt had scrolled
+    // out of exactly this window, 2026-12-11).
+    const header =
+      all.length > shown.length
+        ? [`(Showing turns #${shown[0]?.turnNumber}..#${shown[shown.length - 1]?.turnNumber} of ${all.length} verified user turns in this session. Earlier turns can be audited via user_turn_get or user_turn_search.)`]
+        : [];
+    verifiedUserTurns = [...header, ...lines].join("\n---\n");
+  }
+
   return {
-    verifiedUserTurns: userTurns.length > 0 ? userTurns.join("\n---\n") : "(no prior user turns in this session)",
+    verifiedUserTurns,
     workerClaim: assistantTurns.length > 0 ? assistantTurns.join("\n---\n") : "(no prior Worker reasoning text in this session)",
     ...(inquiries.length > 0 ? { priorTribuneInquiries: inquiries.join("\n---\n") } : {}),
+    allUserTurns: all,
   };
 }

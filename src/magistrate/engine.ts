@@ -10,8 +10,9 @@ import type { ExtensionContext, ModelRegistry, ToolCallEvent, UsageRecord } from
 import type { Api, AssistantMessage, Message, Model, ToolResultMessage } from "@earendil-works/pi-ai";
 import { activePrecedents } from "../precedents/store.ts";
 import { runWitnessProbe } from "../witnesses/registry.ts";
-import { buildMagistrateContext } from "./context.ts";
-import type { MagistrateContext } from "./context.ts";
+import type { WitnessProbeResult } from "../witnesses/types.ts";
+import { buildMagistrateContext, getUserTurns, searchUserTurns, USER_TURN_GET_PROBE, USER_TURN_SEARCH_PROBE } from "./context.ts";
+import type { MagistrateContext, UserTurnRecord } from "./context.ts";
 import type { MagistrateConfig } from "./config.ts";
 import { loadMagistrateConfig } from "./config.ts";
 import { selectBenchModel } from "./bench.ts";
@@ -56,6 +57,44 @@ function parseVerdictJson(text: string): ParsedVerdict | undefined {
   if (typeof verdict !== "string" || !VALID_VERDICTS.includes(verdict as MagistrateVerdict)) return undefined;
   const inquiry = typeof record.inquiry === "string" ? record.inquiry : undefined;
   return { observedFacts, unverifiedClaims, wouldFlipIf, verdict: verdict as MagistrateVerdict, ...(inquiry ? { inquiry } : {}) };
+}
+
+/**
+ * Dispatches `user_turn_get`/`user_turn_search` against the live session's
+ * own verified user turns (`context.allUserTurns`) — intercepted before
+ * `runWitnessProbe` in the probe loop below, never registered via
+ * `registerWitnessProbe` (ADR-0002 Iteration 20: these two need live
+ * per-call session state that the global registry's `(input, cwd)`
+ * contract doesn't carry). Never throws: same `{ ok: false, error }`
+ * fail-safe shape every other probe path already uses.
+ */
+function runUserTurnProbe(name: string, input: unknown, turns: UserTurnRecord[]): WitnessProbeResult {
+  const startedAt = Date.now();
+  try {
+    const obj = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    if (name === USER_TURN_GET_PROBE) {
+      const turnNumber = typeof obj.turnNumber === "number" ? obj.turnNumber : undefined;
+      if (turnNumber === undefined) {
+        return { ok: false, error: `${USER_TURN_GET_PROBE} requires { turnNumber: number }`, durationMs: Date.now() - startedAt };
+      }
+      const around = typeof obj.around === "number" ? obj.around : undefined;
+      const matches = getUserTurns(turns, turnNumber, around);
+      if (matches.length === 0) {
+        return { ok: false, error: `no verified user turn numbered ${turnNumber} (${turns.length} total in this session)`, durationMs: Date.now() - startedAt };
+      }
+      return { ok: true, data: { turns: matches }, durationMs: Date.now() - startedAt };
+    }
+    // name === USER_TURN_SEARCH_PROBE (the only other name this is ever called with — see the dispatch site below).
+    const query = typeof obj.query === "string" ? obj.query.trim() : "";
+    if (!query) {
+      return { ok: false, error: `${USER_TURN_SEARCH_PROBE} requires { query: string }`, durationMs: Date.now() - startedAt };
+    }
+    const limit = typeof obj.limit === "number" ? obj.limit : undefined;
+    const matches = searchUserTurns(turns, query, limit);
+    return { ok: true, data: { turns: matches, matchCount: matches.length }, durationMs: Date.now() - startedAt };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
+  }
 }
 
 export interface RunMagistrateOptions {
@@ -145,7 +184,8 @@ export async function runMagistrateDialectic(
     messages.push(response);
     for (const call of toolCalls) {
       if (call.type !== "toolCall") continue;
-      const result = runWitnessProbe(call.name, call.arguments, options.cwd);
+      const isUserTurnProbe = call.name === USER_TURN_GET_PROBE || call.name === USER_TURN_SEARCH_PROBE;
+      const result = isUserTurnProbe ? runUserTurnProbe(call.name, call.arguments, context.allUserTurns) : runWitnessProbe(call.name, call.arguments, options.cwd);
       witnessChecks.push({ probe: call.name, input: call.arguments, result });
       const toolResult: ToolResultMessage = {
         role: "toolResult",
