@@ -34,6 +34,36 @@ const TIER_A_ID_SEGMENTS = new Set(["haiku", "flash", "mini", "neon", "hydrogen"
 const TIER_B_ID_SEGMENTS = new Set(["nano", "lite"]);
 
 /**
+ * A curated, empirically verified cross-family shortlist (`QST-MAGISTRATE-
+ * BENCH-FLOOR` → Option B, Jérémie's ruling, ADR-0003, 2026-12-11), checked
+ * in order before the generic Tier A/B cost heuristic above: cost alone is
+ * a poor capability floor on OpenRouter's 300+-model catalog, where a
+ * `nano`-tier id can list cheaper than a verified one. Matched by family +
+ * id-segment keywords (not an exact pinned version string), the same
+ * coarse style Tier A/B already uses, so this doesn't go stale the moment
+ * a point version ticks over. `gemini-4-hydrogen` is deliberately not on
+ * this shortlist despite being strong — noted in `ADR-0003` as ~15× the
+ * price of the others, better left to an explicit `magistrateModel`
+ * configuration (or paired with `pi-gear` slow/deferred mode) than an
+ * auto-selected default.
+ */
+const CURATED_BENCH_SHORTLIST: ReadonlyArray<{ family: string; requiredSegments: readonly string[] }> = [
+  { family: "anthropic", requiredSegments: ["haiku"] },
+  { family: "openai", requiredSegments: ["luna"] },
+  { family: "google", requiredSegments: ["flash", "lite"] },
+  { family: "openai", requiredSegments: ["mini"] },
+];
+
+/** The first curated shortlist entry (in order) with a match in `pool`, or `undefined` if none of them are available. */
+function selectCuratedBenchModel(pool: readonly Model<Api>[]): Model<Api> | undefined {
+  for (const candidate of CURATED_BENCH_SHORTLIST) {
+    const match = pool.find((m) => familyOf(m) === candidate.family && candidate.requiredSegments.every((segment) => idSegments(m.id).includes(segment)));
+    if (match) return match;
+  }
+  return undefined;
+}
+
+/**
  * Pick a model for the Magistrate: the explicit `configuredRef` when it
  * names a model Pi actually has credentials for, otherwise the
  * cheapest-input-cost available model from a family other than the
@@ -74,6 +104,14 @@ export function selectBenchModel(
   const trusted = pool.filter((m) => TRUSTED_JUDICIAL_FAMILIES.has(familyOf(m)));
   const trustedPool = trusted.length > 0 ? trusted : pool;
 
+  const crossFamilyNote = crossFamily.length > 0 ? "cross-family from the Worker" : "same-family fallback (no cross-family candidate available)";
+  const trustNote = trusted.length > 0 ? "trusted judicial family" : "untrusted-family fallback (no trusted-family candidate available)";
+
+  const curated = selectCuratedBenchModel(trustedPool);
+  if (curated) {
+    return { model: curated, reason: `auto-selected (${crossFamilyNote}, ${trustNote}, curated shortlist match)` };
+  }
+
   const tierA = trustedPool.filter((m) => idSegments(m.id).some((segment) => TIER_A_ID_SEGMENTS.has(segment)));
   const tierB = trustedPool.filter((m) => idSegments(m.id).some((segment) => TIER_B_ID_SEGMENTS.has(segment)));
   const rankedPool = tierA.length > 0 ? tierA : tierB.length > 0 ? tierB : trustedPool;
@@ -81,8 +119,6 @@ export function selectBenchModel(
   const cheapest = [...rankedPool].sort((a, b) => a.cost.input - b.cost.input)[0];
   if (!cheapest) return undefined;
 
-  const crossFamilyNote = crossFamily.length > 0 ? "cross-family from the Worker" : "same-family fallback (no cross-family candidate available)";
-  const trustNote = trusted.length > 0 ? "trusted judicial family" : "untrusted-family fallback (no trusted-family candidate available)";
   const tierNote = tierA.length > 0 ? "Tier-A fast judge" : tierB.length > 0 ? "Tier-B fallback (no Tier-A candidate available)" : "no Tier-A/B candidate available";
   return { model: cheapest, reason: `auto-selected (${crossFamilyNote}, ${trustNote}, ${tierNote}, cheapest input cost in its pool)` };
 }

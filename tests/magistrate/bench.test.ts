@@ -169,14 +169,17 @@ describe("selectBenchModel", () => {
       // with haiku/flash/mini -- and in live use it inverted a path_stat
       // probe result between two files, blew the 2-round probe budget,
       // and hallucinated workflow gates.
+      // "google/gemini-flash" (not "-lite") deliberately avoids also
+      // matching the curated shortlist below, which needs "flash" AND
+      // "lite" together -- isolating this test to the Tier-A/B split.
       const tierB = fakeModel({ provider: "openrouter", id: "openai/gpt-5-nano", costInput: 0.1 });
-      const tierA = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5.5", costInput: 1 });
-      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });
+      const tierA = fakeModel({ provider: "openrouter", id: "google/gemini-flash", costInput: 1 });
+      const worker = fakeModel({ provider: "openrouter", id: "anthropic/claude-sonnet-5" });
       const registry = fakeModelRegistry({ available: [tierB, tierA], findResult: undefined, authedIds: [] });
 
       const selection = selectBenchModel(registry, worker, undefined);
 
-      expect(selection?.model.id).toBe("anthropic/claude-haiku-5.5");
+      expect(selection?.model.id).toBe("google/gemini-flash");
       expect(selection?.reason).toContain("Tier-A fast judge");
     });
 
@@ -189,6 +192,44 @@ describe("selectBenchModel", () => {
 
       expect(selection?.model.id).toBe("openai/gpt-5-nano");
       expect(selection?.reason).toContain("Tier-B fallback");
+    });
+
+    it("prefers a curated shortlist match over the generic Tier A/B heuristic (QST-MAGISTRATE-BENCH-FLOOR -> Option B, Jérémie's ruling, ADR-0003, 2026-12-11)", () => {
+      const curated = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5.5", costInput: 1 });
+      const cheaperTierA = fakeModel({ provider: "openrouter", id: "google/gemini-flash", costInput: 0.1 });
+      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-carbon" });
+      const registry = fakeModelRegistry({ available: [cheaperTierA, curated], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+
+      expect(selection?.model.id).toBe("anthropic/claude-haiku-5.5");
+      expect(selection?.reason).toContain("curated shortlist match");
+    });
+
+    it("checks the curated shortlist in its own ranked order, not alphabetically or by cost", () => {
+      // gpt-6-luna is second in the shortlist, ahead of gemini-2.5-flash-lite
+      // and gpt-5-mini -- both present here, cheaper, and otherwise eligible.
+      const luna = fakeModel({ provider: "openrouter", id: "openai/gpt-6-luna", costInput: 5 });
+      const flashLite = fakeModel({ provider: "openrouter", id: "google/gemini-2.5-flash-lite", costInput: 0.1 });
+      const gptMini = fakeModel({ provider: "openrouter", id: "openai/gpt-5-mini", costInput: 0.1 });
+      const worker = fakeModel({ provider: "openrouter", id: "anthropic/claude-sonnet-5" });
+      const registry = fakeModelRegistry({ available: [flashLite, gptMini, luna], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+
+      expect(selection?.model.id).toBe("openai/gpt-6-luna");
+    });
+
+    it("falls back to the generic Tier A/B heuristic when no curated candidate is available", () => {
+      const tierA = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen", costInput: 1 });
+      const worker = fakeModel({ provider: "openrouter", id: "anthropic/claude-sonnet-5" });
+      const registry = fakeModelRegistry({ available: [tierA], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+
+      expect(selection?.model.id).toBe("google/gemini-4-hydrogen");
+      expect(selection?.reason).toContain("Tier-A fast judge");
+      expect(selection?.reason).not.toContain("curated");
     });
   });
 });
