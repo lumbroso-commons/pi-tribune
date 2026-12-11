@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 21
+- **Iteration**: 22
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -426,6 +426,16 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
   5. **Two small, independent fixes bundled together**: OpenRouter's own "always-latest" alias ids carry a leading `~` (`~anthropic/claude-haiku-latest`, verified against this package's bundled model data), which `familyOf()` returned uncorrected, missing `TRUSTED_JUDICIAL_FAMILIES` for any alias id — now stripped. And `loadStatuteConfig`'s `permissionMode` precedence had `.claude/settings.json` winning over `.pi/tribune.json` whenever both set it, backwards from `.pi/tribune.json`'s own documented role as the more specific override layer — now inverted; rule lists themselves (`deny`/`ask`/`allow`) were already correctly merged from both files and are unaffected.
 - NOT: `config.mode`'s own runtime semantics (whether `"auto"` vs `"careful"` actually changes `tool_call` behavior, Lumen 4's own catch #3 in `ADR-0003`) are explicitly out of scope here, per Graphite 4's own routing — that remains a design question, not a bug with one obvious fix.
 - Outcome: Remains `Accepted`. 324/324 tests green at the time of this fix (16 new across the five items), `tsc --noEmit` clean.
+
+### Iteration 22 (2026-12-11)
+- Trigger: Jérémie's rulings on Lumen 4's `ADR-0003` (commit `2dd393d`), relayed by Graphite 4.
+- Contributors: Jérémie Lumbroso (rulings), Lumen 4 (recommendations + Part 2 docs site, landed in parallel), Graphite 4 (routing), Witness 5 (implementation).
+- Changes: the three ratified runtime policy slices, each with regression tests:
+  1. **`QST-EDIT-WRITE-COMPAT` → Option A**: an `Edit(...)` rule parsed from `.claude/settings.json` is now also expanded into a cloned `Write(...)` rule in the same deny/ask/allow bucket, matching Claude Code's own `Write`→`Edit` consolidation. `.pi/tribune.json` stays surgical (no expansion), opt-outable via `"claudeEditImpliesWrite": false`. Jérémie's own framing, preserved verbatim: *"we shouldn't establish the precedent of necessarily, reflexively adopting the choices... from other platforms, just because"* — Option A was chosen because it's independently the expected, correct behavior for this harness, not because another vendor did it that way.
+  2. **`QST-MAGISTRATE-BENCH-FLOOR` → Option B**: a curated, empirically verified cross-family shortlist (`claude-haiku-5.5`, `gpt-6-luna`, `gemini-2.5-flash-lite`, `gpt-5-mini`, matched by family + id-segment keywords) is checked before the generic Tier A/B heuristic. `gemini-4-hydrogen` deliberately excluded — strong but ~15× pricier, better suited to explicit configuration. Jérémie's own long-term note, preserved: Case Ledger telemetry should stay crisp enough to eventually seed a consent-respecting, reason-emphasizing, multi-turn **"digital bar exam"** for judicial models — no code for that yet, just a discipline to keep in mind.
+  3. **`QST-CONFIG-SACROSANCTITAS` → Option A with explicit human override**: new `src/statute/config-protection.ts` protects `.pi/tribune.json`/`.claude/settings.json`/`.claude/settings.local.json` against `write`/`edit`/bash mutation by default (read open by default, `allowHarnessSettingRead: false` closes it too), overridable only by a rule naming the exact literal filename — never a directory wildcard. Deliberately its own module, not folded into `self-protection.ts`'s absolutely-non-overridable checks, and deliberately produces a `deny` with neither `selfProtected` nor `matchedRule` set — which, with no code changes needed elsewhere, already keeps it correctly out of the `tribune_exception` mechanism (that requires a real `matchedRule` to point at).
+- NOT: `QST-DOCS-SITE-STACK` (Option A, zero-build static site) is Lumen 4's own deliverable, not a `src/` runtime change — tracked in `ADR-0003` itself, not here.
+- Outcome: Remains `Accepted`. 352/352 tests green at the time of this fix (31 new across the three slices), `tsc --noEmit` clean, `npm pack --dry-run` unaffected (46 files).
 
 ---
 
