@@ -187,7 +187,8 @@
           "{model}"
         ],
         "busy_marker": " Working ──",
-        "prompt_prefix": ""
+        "prompt_prefix": "",
+        "hr_box": true
       }
     }
   }
