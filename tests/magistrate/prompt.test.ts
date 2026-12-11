@@ -61,6 +61,19 @@ describe("buildMagistrateSystemPrompt", () => {
       expect(prompt).toContain('prefer "inquire" asking the Worker to point to the specific earlier turn');
     });
 
+    it("teaches that interpolated text is XML-escaped, so &amp;&amp;/2&gt;&amp;1 read as literal &&/2>&1, not malformed shell syntax (Splice 4's live catch relayed by Assay 5, 2026-12-11)", () => {
+      // Live episode: Haiku 5.5 issued an inquire on "just last splice &&
+      // python3 ..." asking the Worker to confirm it meant literal &&
+      // operators, since the submitted text contained &amp;&amp; -- the
+      // Magistrate had no idea its own prompt builder (escapeForPromptTag)
+      // was the one doing the escaping, and read it as a possible malformed
+      // command instead of its own safety mechanism's ordinary output.
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("pi-tribune XML-escapes");
+      expect(prompt).toContain("&amp;, &lt;, &gt;");
+      expect(prompt).toContain("&amp;&amp;");
+    });
+
     it("explicitly bounds the mandate to the pending call itself, never a workflow-completion audit of <verified_user_turns> (Lumen 4 + Graphite 4's live catch, 2026-12-11)", () => {
       // Bug: given "<verified_user_turns>Read <brief> and register yourself
       // in agent-sessions.json</verified_user_turns>", the Magistrate

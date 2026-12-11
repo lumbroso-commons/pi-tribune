@@ -61,12 +61,17 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
 function fakeContext(
   cwd: string,
   sessionId: string,
-  options?: { modelRegistry?: ReturnType<typeof fakeModelRegistry>; confirm?: (title: string, message: string) => Promise<boolean>; hasUI?: boolean },
+  options?: {
+    modelRegistry?: ReturnType<typeof fakeModelRegistry>;
+    confirm?: (title: string, message: string) => Promise<boolean>;
+    hasUI?: boolean;
+    model?: ReturnType<typeof fakeModel>;
+  },
 ): ExtensionContext & ExtensionCommandContext {
   const fake = {
     cwd,
     hasUI: options?.hasUI ?? true,
-    model: undefined,
+    model: options?.model,
     modelRegistry: options?.modelRegistry,
     sessionManager: { getSessionId: () => sessionId, getBranch: () => [] },
     ui: {
@@ -704,8 +709,50 @@ describe("src/index.ts integration", () => {
 
       await tribune("status", ctx);
 
-      expect(notified).toContain('configured magistrateModel "anthropic/claude-haiku-TYPO" could not be resolved/authenticated');
+      expect(notified).toContain('configured magistrateModel "anthropic/claude-haiku-TYPO" could not be used as-is');
       expect(notified).toContain("Magistrate model: google/gemini-4-hydrogen (auto-selected");
+    });
+
+    it("/tribune status falls through to a cross-family model when a configured magistrateModel shares the Worker's own family, instead of silently honoring it (Assay 5's live catch, 2026-12-11)", async () => {
+      const { tribune } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".pi"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ magistrateModel: "anthropic/claude-haiku-5.5" }));
+      const configured = fakeModel({ provider: "anthropic", id: "claude-haiku-5.5", costInput: 1 });
+      const crossFamily = fakeModel({ provider: "openai", id: "gpt-6-luna", costInput: 0.5 });
+      const worker = fakeModel({ provider: "anthropic", id: "claude-opus-5.5" });
+      const modelRegistry = fakeModelRegistry({ available: [configured, crossFamily], findResult: configured, authedIds: ["claude-haiku-5.5"] });
+      const ctx = fakeContext(repo, "session-status-same-family", { modelRegistry, model: worker });
+      let notified: string | undefined;
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notified = m;
+      };
+
+      await tribune("status", ctx);
+
+      expect(notified).toContain("Magistrate model: openai/gpt-6-luna");
+      expect(notified).toContain('shares worker family "anthropic"');
+      expect(notified).not.toContain("allowSameFamilyMagistrate: true");
+    });
+
+    it("/tribune status honors a same-family configured magistrateModel, with a visible sameFamilyWarning, when allowSameFamilyMagistrate is explicitly true", async () => {
+      const { tribune } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".pi"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ magistrateModel: "anthropic/claude-haiku-5.5", allowSameFamilyMagistrate: true }));
+      const configured = fakeModel({ provider: "anthropic", id: "claude-haiku-5.5", costInput: 1 });
+      const worker = fakeModel({ provider: "anthropic", id: "claude-opus-5.5" });
+      const modelRegistry = fakeModelRegistry({ available: [configured], findResult: configured, authedIds: ["claude-haiku-5.5"] });
+      const ctx = fakeContext(repo, "session-status-same-family-allowed", { modelRegistry, model: worker });
+      let notified: string | undefined;
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notified = m;
+      };
+
+      await tribune("status", ctx);
+
+      expect(notified).toContain("Magistrate model: anthropic/claude-haiku-5.5 (configured)");
+      expect(notified).toContain("allowSameFamilyMagistrate: true");
     });
 
     it("/tribune status shows no warning when the configured magistrateModel resolves cleanly", async () => {

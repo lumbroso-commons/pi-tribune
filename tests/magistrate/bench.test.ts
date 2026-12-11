@@ -254,5 +254,49 @@ describe("selectBenchModel", () => {
       expect(selection?.reason).toContain("Tier-A fast judge");
       expect(selection?.reason).not.toContain("curated");
     });
+
+    // Assay 5's live catch, 2026-12-11: a magistrateModel pinned in a
+    // committed .pi/tribune.json from a single-family repo silently
+    // defeats cross-family separation the moment a same-family teammate
+    // opens the project. anthropic/claude-haiku-5.5 sat as Magistrate over
+    // an anthropic/claude-opus-5.5 Worker within 60 seconds of Assay 5's
+    // own first turn in pi-tribune.
+    it("still honors a cross-family configuredRef, unaffected by the same-family guard", () => {
+      const configured = fakeModel({ provider: "anthropic", id: "claude-haiku-5.5", costInput: 1 });
+      const worker = fakeModel({ provider: "google", id: "gemini-4-carbon" });
+      const registry = fakeModelRegistry({ available: [configured], findResult: configured, authedIds: ["claude-haiku-5.5"] });
+
+      const selection = selectBenchModel(registry, worker, "anthropic/claude-haiku-5.5");
+
+      expect(selection?.model.id).toBe("claude-haiku-5.5");
+      expect(selection?.reason).toBe('configured explicitly as "anthropic/claude-haiku-5.5"');
+      expect(selection?.sameFamilyWarning).toBeUndefined();
+    });
+
+    it("falls through to a cross-family auto-selected candidate when configuredRef shares the Worker's family and allowSameFamilyMagistrate is unset (default false)", () => {
+      const configured = fakeModel({ provider: "anthropic", id: "claude-haiku-5.5", costInput: 1 });
+      const crossFamilyFallback = fakeModel({ provider: "openai", id: "gpt-6-luna", costInput: 0.5 });
+      const worker = fakeModel({ provider: "anthropic", id: "claude-opus-5.5" });
+      const registry = fakeModelRegistry({ available: [configured, crossFamilyFallback], findResult: configured, authedIds: ["claude-haiku-5.5"] });
+
+      const selection = selectBenchModel(registry, worker, "anthropic/claude-haiku-5.5");
+
+      expect(selection?.model.id).toBe("gpt-6-luna");
+      expect(selection?.reason).toContain('configured "anthropic/claude-haiku-5.5" shares worker family "anthropic"');
+      expect(selection?.reason).toContain("curated shortlist match");
+      expect(selection?.sameFamilyWarning).toBeUndefined();
+    });
+
+    it("honors a same-family configuredRef when allowSameFamilyMagistrate is explicitly true, and flags sameFamilyWarning for /tribune status", () => {
+      const configured = fakeModel({ provider: "anthropic", id: "claude-haiku-5.5", costInput: 1 });
+      const worker = fakeModel({ provider: "anthropic", id: "claude-opus-5.5" });
+      const registry = fakeModelRegistry({ available: [configured], findResult: configured, authedIds: ["claude-haiku-5.5"] });
+
+      const selection = selectBenchModel(registry, worker, "anthropic/claude-haiku-5.5", true);
+
+      expect(selection?.model.id).toBe("claude-haiku-5.5");
+      expect(selection?.reason).toBe('configured explicitly as "anthropic/claude-haiku-5.5"');
+      expect(selection?.sameFamilyWarning).toBe(true);
+    });
   });
 });

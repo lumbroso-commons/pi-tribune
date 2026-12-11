@@ -114,7 +114,7 @@ export async function runMagistrateDialectic(
   context: MagistrateContext,
   options: RunMagistrateOptions,
 ): Promise<MagistrateOutcome> {
-  const bench = selectBenchModel(options.modelRegistry, options.workerModel, options.config.magistrateModel);
+  const bench = selectBenchModel(options.modelRegistry, options.workerModel, options.config.magistrateModel, options.config.allowSameFamilyMagistrate);
   if (!bench) {
     return unavailable("no eligible, authenticated model available for the Magistrate bench");
   }

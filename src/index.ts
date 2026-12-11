@@ -149,7 +149,7 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
   // gave zero signal that anything was wrong.
   let benchSelection: ReturnType<typeof selectBenchModel>;
   try {
-    benchSelection = selectBenchModel(ctx.modelRegistry, ctx.model, magistrateConfig.magistrateModel);
+    benchSelection = selectBenchModel(ctx.modelRegistry, ctx.model, magistrateConfig.magistrateModel, magistrateConfig.allowSameFamilyMagistrate);
   } catch {
     // /tribune status is a read-only report and must never throw just
     // because bench selection itself couldn't run (e.g. a registry not
@@ -179,7 +179,11 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
   const lines = [
     `${PREFIX} Statute mode: ${statuteConfig.mode}.`,
     magistrateLine,
-    ...(configuredMagistrateUnresolved ? [`⚠ configured magistrateModel "${magistrateConfig.magistrateModel}" could not be resolved/authenticated — fell back to the above.`] : []),
+    ...(configuredMagistrateUnresolved ? [`⚠ configured magistrateModel "${magistrateConfig.magistrateModel}" could not be used as-is (unresolved/unauthenticated, or same-family with the Worker) — fell back to the above.`] : []),
+    // Assay 5's live catch, 2026-12-11: allowSameFamilyMagistrate: true
+    // deliberately opts out of cross-family separation -- worth a visible
+    // reminder every time, not just a silent "it worked".
+    ...(benchSelection?.sameFamilyWarning ? [`⚠ magistrateModel shares the Worker's own family (allowSameFamilyMagistrate: true) — cross-family separation is off for this session.`] : []),
     appellateLine,
     ...(configuredAppellateUnresolved ? [`⚠ configured appellateModel "${magistrateConfig.appellateModel}" could not be resolved/authenticated.`] : []),
     `Case Ledger (this session): ${ledgerCount} record(s).`,

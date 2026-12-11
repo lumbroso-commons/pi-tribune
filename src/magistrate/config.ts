@@ -10,6 +10,19 @@ import * as path from "node:path";
 export interface MagistrateConfig {
   magistrateModel?: string;
   appellateModel?: string;
+  /**
+   * Explicit escape hatch (default `false`): let a configured
+   * `magistrateModel` stand even when it shares the Worker's own family,
+   * for a deliberately single-provider offline/enterprise setup. Default
+   * `false` means `selectBenchModel` falls through to a cross-family
+   * candidate instead — a pinned `magistrateModel` left over from a
+   * single-family repo (Assay 5's live catch, 2026-12-11: `anthropic/
+   * claude-haiku-5.5` pinned as Magistrate over an `anthropic/
+   * claude-opus-5.5` Worker the moment a same-family teammate opened the
+   * same project) would otherwise silently defeat cross-family
+   * separation for anyone sharing that committed config.
+   */
+  allowSameFamilyMagistrate?: boolean;
 }
 
 export function loadMagistrateConfig(cwd: string): MagistrateConfig {
@@ -26,6 +39,7 @@ export function loadMagistrateConfig(cwd: string): MagistrateConfig {
     const config: MagistrateConfig = {};
     if (typeof record.magistrateModel === "string") config.magistrateModel = record.magistrateModel;
     if (typeof record.appellateModel === "string") config.appellateModel = record.appellateModel;
+    if (typeof record.allowSameFamilyMagistrate === "boolean") config.allowSameFamilyMagistrate = record.allowSameFamilyMagistrate;
     return config;
   } catch {
     // Malformed JSON is already surfaced as a warning by loadStatuteConfig's

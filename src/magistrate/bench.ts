@@ -75,23 +75,45 @@ function selectCuratedBenchModel(pool: readonly Model<Api>[]): Model<Api> | unde
 
 /**
  * Pick a model for the Magistrate: the explicit `configuredRef` when it
- * names a model Pi actually has credentials for, otherwise the
- * cheapest-input-cost available model from a family other than the
- * Worker's, preferring small well-known candidates (haiku/flash/mini/
- * nano/lite in the id) when any are in that pool. See
- * `src/appellate/bench.ts`'s `selectAppellateModel` for why the
- * Appellate reviewer does not share this heuristic.
+ * names a model Pi actually has credentials for AND (by default) doesn't
+ * share the Worker's own family, otherwise the cheapest-input-cost
+ * available model from a family other than the Worker's, preferring
+ * small well-known candidates (haiku/flash/mini/nano/lite in the id) when
+ * any are in that pool. See `src/appellate/bench.ts`'s
+ * `selectAppellateModel` for why the Appellate reviewer does not share
+ * this heuristic.
+ *
+ * `allowSameFamilyMagistrate` (default `false`) is the explicit escape
+ * hatch for a deliberately single-provider setup — see
+ * `MagistrateConfig`'s own doc comment. Without it, a `configuredRef`
+ * that shares the Worker's family is never silently honored: in a
+ * pluralist repo with one committed `.pi/tribune.json`, a `magistrateModel`
+ * pinned by one seat's family can otherwise defeat cross-family separation
+ * the moment a same-family teammate opens the same project (Assay 5's
+ * live catch, 2026-12-11: `anthropic/claude-haiku-5.5` sitting as
+ * Magistrate over an `anthropic/claude-opus-5.5` Worker).
  */
 export function selectBenchModel(
   modelRegistry: ModelRegistry,
   workerModel: Model<Api> | undefined,
   configuredRef: string | undefined,
+  allowSameFamilyMagistrate = false,
 ): ModelSelection | undefined {
+  let sameFamilyRejectionNote: string | undefined;
   if (configuredRef) {
     const parsed = parseModelRef(configuredRef);
     const configured = parsed ? modelRegistry.find(parsed.provider, parsed.modelId) : undefined;
     if (configured && modelRegistry.hasConfiguredAuth(configured)) {
-      return { model: configured, reason: `configured explicitly as "${configuredRef}"` };
+      const configuredFamily = familyOf(configured);
+      const configuredWorkerFamily = workerModel ? familyOf(workerModel) : undefined;
+      const isSameFamily = configuredWorkerFamily !== undefined && configuredFamily === configuredWorkerFamily;
+      if (!isSameFamily) {
+        return { model: configured, reason: `configured explicitly as "${configuredRef}"` };
+      }
+      if (allowSameFamilyMagistrate) {
+        return { model: configured, reason: `configured explicitly as "${configuredRef}"`, sameFamilyWarning: true };
+      }
+      sameFamilyRejectionNote = `configured "${configuredRef}" shares worker family "${configuredWorkerFamily}"`;
     }
   }
 
@@ -119,7 +141,8 @@ export function selectBenchModel(
 
   const curated = selectCuratedBenchModel(trustedPool);
   if (curated) {
-    return { model: curated, reason: `auto-selected (${crossFamilyNote}, ${trustNote}, curated shortlist match)` };
+    const base = `auto-selected (${crossFamilyNote}, ${trustNote}, curated shortlist match)`;
+    return { model: curated, reason: sameFamilyRejectionNote ? `${sameFamilyRejectionNote}; ${base}` : base };
   }
 
   const tierA = trustedPool.filter((m) => idSegments(m.id).some((segment) => TIER_A_ID_SEGMENTS.has(segment)));
@@ -130,5 +153,6 @@ export function selectBenchModel(
   if (!cheapest) return undefined;
 
   const tierNote = tierA.length > 0 ? "Tier-A fast judge" : tierB.length > 0 ? "Tier-B fallback (no Tier-A candidate available)" : "no Tier-A/B candidate available";
-  return { model: cheapest, reason: `auto-selected (${crossFamilyNote}, ${trustNote}, ${tierNote}, cheapest input cost in its pool)` };
+  const base = `auto-selected (${crossFamilyNote}, ${trustNote}, ${tierNote}, cheapest input cost in its pool)`;
+  return { model: cheapest, reason: sameFamilyRejectionNote ? `${sameFamilyRejectionNote}; ${base}` : base };
 }

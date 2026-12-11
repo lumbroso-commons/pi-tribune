@@ -125,6 +125,8 @@ export const TRUSTED_JUDICIAL_FAMILIES = new Set(["anthropic", "google", "openai
 export interface ModelSelection {
   model: Model<Api>;
   reason: string;
+  /** True only when an explicitly configured Magistrate was honored despite sharing the Worker's own family, via `allowSameFamilyMagistrate: true` — a deliberate opt-out of cross-family separation, worth flagging even though it's not blocked (Assay 5's live catch, 2026-12-11). */
+  sameFamilyWarning?: boolean;
 }
 
 /** Parses a `<provider>/<model-id>` ref, matching how Pi itself scopes a model (e.g. `.pi/tribune.json`'s `magistrateModel`/`appellateModel`). */
