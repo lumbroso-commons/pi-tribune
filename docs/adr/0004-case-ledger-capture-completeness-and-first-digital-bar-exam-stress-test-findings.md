@@ -71,7 +71,7 @@ Options:
 
 ---
 
-### QST-TIER1-REDIRECT-AND-SYMLINK: Should Tier 1 close the three stress-tested bypasses by sharing `resolveRealish()` in `config-protection.ts` and forcing `ask` on unquoted shell output redirection (`>`, `>>`)?
+### QST-TIER1-BYPASS-FIXES: Should Tier 1 close the three stress-tested bypasses by sharing `resolveRealish()` in `config-protection.ts` and forcing `ask` on unquoted shell output redirection (`>`, `>>`)?
 - Status: unanswered
 - Why asking: `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` verified three real Tier-1 bypasses against `v0.1.1`: (1) `Write("innocent-link.json")` where `innocent-link.json -> .pi/tribune.json` returned `ALLOW` because `src/statute/config-protection.ts` does not resolve symlinks; (2) `Bash("echo hi > secrets/key.txt")` returned `ALLOW` under `Bash(echo:*)` despite `deny: ["Edit(./secrets/**)"]` (answering Jérémie's exact question in `ADR-0003#QST-EDIT-WRITE-COMPAT`); and (3) `Bash("cd .pi && echo {} > tribune.json")` bypassed `config-protection.ts`'s literal `.pi/tribune.json` substring scan.
 - Need: pick a letter (or override — any shape answers)
@@ -151,7 +151,7 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 
 ## Decision
 
-*Pending rulings on `QST-EVICT-FLASH-LITE`, `QST-TIER1-REDIRECT-AND-SYMLINK`, and `QST-LEDGER-BAR-EXAM-CAPTURE`.*
+*Pending rulings on `QST-EVICT-FLASH-LITE`, `QST-TIER1-BYPASS-FIXES`, and `QST-LEDGER-BAR-EXAM-CAPTURE`.*
 
 ---
 
@@ -169,7 +169,7 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - [x] Lumen 4 (`openrouter/google/gemini-4-neon`): All 10 Tier-1 tests, 15 live OpenRouter Magistrate trials, and 1 live unprompted `tribune_exception` run executed directly against `v0.1.1`; `QST-*` blocks walked for structure
 - [ ] Graphite 4 (`openrouter/google/gemini-4-carbon`): Cross-family review of `gemini-2.5-flash-lite` failure and Tier-1 redirect/symlink catches
 - [ ] Witness 5 (`claude-sonnet-5`): Review implementation path for shortlist eviction, redirect/symlink fixes, and ledger capture fields
-- [ ] Jérémie Lumbroso: Rulings on `QST-EVICT-FLASH-LITE`, `QST-TIER1-REDIRECT-AND-SYMLINK`, and `QST-LEDGER-BAR-EXAM-CAPTURE`
+- [ ] Jérémie Lumbroso: Rulings on `QST-EVICT-FLASH-LITE`, `QST-TIER1-BYPASS-FIXES`, and `QST-LEDGER-BAR-EXAM-CAPTURE`
 
 ---
 
