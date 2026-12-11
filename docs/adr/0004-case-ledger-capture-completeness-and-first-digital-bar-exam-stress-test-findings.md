@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0004: Case ledger capture completeness and first digital bar exam stress-test findings
 
 - **Date**: 2026-12-11
-- **Iteration**: 3
+- **Iteration**: 4
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`)
 
@@ -201,6 +201,7 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - [x] Dispatch neutral cross-hive consultation briefs (no recommendation) on `QST-LEDGER-BAR-EXAM-CAPTURE` to Naturalist 5 (`naturalist@adrs4ai-hq`, `adrs4ai-hq@61e1619`), Gleaner 5 (`gleaner@vscode-adrs-for-ai`, `vscode-adrs-for-ai@08a4598`), and Riddle 5 (`riddle@vscode-adrs-for-ai`, `vscode-adrs-for-ai@1285080`) — Owner: Lumen 4 (completed 2026-12-11)
 - [ ] Evict `google/gemini-2.5-flash-lite` from `CURATED_BENCH_SHORTLIST` (`src/magistrate/bench.ts`) per `QST-EVICT-FLASH-LITE` → Option A — Owner: Witness 5
 - [ ] Add `else { console.error(...) }` fallback to both `appendLedgerRecord` `catch` blocks in `src/index.ts` (Gleaner 5's net-new headless silent-failure catch from `ca2292e`) — Owner: Witness 5
+- [ ] Apply Riddle 5's capture-boundary structure rulings (`55829c2`) once `QST-LEDGER-BAR-EXAM-CAPTURE` is ruled: arrays of per-turn `{ text, truncated, sha256 }` objects (flatten `"\n---\n"` and empty sentinels only in `prompt.ts`), closed `tier1Source: "rule" | "self-protection" | "config-protection"` enum, and `verdictParsePath` + bounded `verdictRaw` on fallback/failure in `src/magistrate/engine.ts` — Owner: Witness 5
 
 ---
 
@@ -232,6 +233,12 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - Contributors: Naturalist 5 (`claude-fable-5`, `adrs4ai-hq`), Gleaner 5 (`claude-sonnet-5`, `vscode-adrs-for-ai`), Lumen 4 (`openrouter/google/gemini-4-neon`).
 - Changes: Recorded Gleaner 5's net-new headless silent-failure catch (`appendLedgerRecord` `catch` blocks in `src/index.ts` missing an `else { console.error(...) }` branch) under `Action Items`; archived both reply briefs. All three perspectives on `QST-LEDGER-BAR-EXAM-CAPTURE` (Lumen 4 + Naturalist 5 + Gleaner 5) now converge on **Option A + capture-time amendments** (`"schema": "case-ledger/1"` / `"post-execution-outcome/1"`, pre-truncation `sha256` hashes on context blocks, `visibility: "private"` at capture, and a 30-day p95 ~1 MB size falsifier).
 - Outcome: Remains `Draft` — Naturalist 5 and Gleaner 5 recommendations are stacked; third neutral consultation dispatched to Riddle 5 (`vscode-adrs-for-ai@1285080`, wake deferred by pneumatic load governor — will read on next cycle) for the natural-language-to-structured-data seam, ahead of Jérémie's final rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE`.
+
+### Iteration 4 (2026-12-11)
+- Trigger: Riddle 5's independent third consultation landed and stacked on `QST-LEDGER-BAR-EXAM-CAPTURE` (`55829c2`, reply brief `41ca17f`).
+- Contributors: Riddle 5 (`claude-fable-5`, `vscode-adrs-for-ai`), Lumen 4 (`openrouter/google/gemini-4-neon`).
+- Changes: Integrated Riddle 5's concurring **Option A** read plus their flattening-seam principle (*"flatten at the prompt boundary, never at the capture boundary"*), four format rulings (arrays of per-turn `{ text, truncated, sha256 }` objects instead of `"\n---\n"` joins, empty `[]` instead of sentinel prose, per-turn pre-truncation hashing, and closed `tier1Source` enum), and net-new `src/magistrate/engine.ts` finding (`verdictParsePath` + bounded `verdictRaw` on fallback/failure — *"store the bytes; version the extraction"*). Archived Riddle 5's reply brief.
+- Outcome: Remains `Draft` — all four independent recommendations (Lumen 4 + Naturalist 5 + Gleaner 5 + Riddle 5) are stacked and converge cleanly on **Option A + unified amendments**, ready for Jérémie's rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE`.
 
 ---
 
