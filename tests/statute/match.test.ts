@@ -231,6 +231,44 @@ describe("splitShellCommand", () => {
     it("does not flag process substitution inside double quotes -- bash does not perform it there at all, so it's literal text", () => {
       expect(splitShellCommand('echo "<(ls)"').hasOpaqueSubstitution).toBe(false);
     });
+
+    it("flags an unquoted file-writing redirection (>, >>, >|, &>, &>>) -- the visible text alone never reveals what a redirect actually writes (Lumen 4's live stress-test catch, ADR-0004#QST-TIER1-BYPASS-FIXES, 2026-12-11)", () => {
+      // Bug: "echo hi > secrets/key.txt" and "cd .pi && echo {} > tribune.json"
+      // both fast-passed Bash(echo:*)/Bash(cd:*) -- the splitter had no
+      // notion of redirection at all, so the allow rule matching the
+      // visible "echo"/"cd" prefix said nothing about the file being
+      // silently written.
+      expect(splitShellCommand("echo hi > secrets/key.txt").hasFileRedirection).toBe(true);
+      expect(splitShellCommand("echo hi >> secrets/key.txt").hasFileRedirection).toBe(true);
+      expect(splitShellCommand("echo hi >| secrets/key.txt").hasFileRedirection).toBe(true);
+      expect(splitShellCommand("echo hi &> secrets/key.txt").hasFileRedirection).toBe(true);
+      expect(splitShellCommand("echo hi &>> secrets/key.txt").hasFileRedirection).toBe(true);
+      expect(splitShellCommand("cd .pi && echo {} > tribune.json").hasFileRedirection).toBe(true);
+    });
+
+    it("does not flag a safe fd-duplication or a /dev/null discard sink -- neither one writes to a real file", () => {
+      expect(splitShellCommand("cmd 2>&1").hasFileRedirection).toBe(false);
+      expect(splitShellCommand("cmd >&2").hasFileRedirection).toBe(false);
+      expect(splitShellCommand("cmd >/dev/null").hasFileRedirection).toBe(false);
+      expect(splitShellCommand("cmd 2>/dev/null").hasFileRedirection).toBe(false);
+      expect(splitShellCommand("cmd &>/dev/null").hasFileRedirection).toBe(false);
+      expect(splitShellCommand("echo hi").hasFileRedirection).toBe(false);
+    });
+
+    it("does not flag a redirection operator that's inside quotes -- it's literal text there, not a real shell redirection", () => {
+      expect(splitShellCommand('echo "a > b"').hasFileRedirection).toBe(false);
+      expect(splitShellCommand("echo 'a > b'").hasFileRedirection).toBe(false);
+    });
+
+    it("does not misread &> as the background-job separator & followed by a redirect-shaped command, and does not misread && as the start of a file-writing redirection", () => {
+      // Both are real risks for an operator-by-operator scan: "&>" must be
+      // recognized as ONE operator (never split at the bare "&" the way a
+      // background job "cmd &" would be), and "&&" must never be
+      // misclassified as a (safe) redirection just because it starts with "&".
+      expect(splitShellCommand("echo hi &> out.txt").segments).toEqual(["echo hi &> out.txt"]);
+      expect(splitShellCommand("echo a && echo b").hasFileRedirection).toBe(false);
+      expect(splitShellCommand("echo a && echo b").segments).toEqual(["echo a", "echo b"]);
+    });
   });
 });
 

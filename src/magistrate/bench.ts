@@ -46,11 +46,21 @@ const TIER_B_ID_SEGMENTS = new Set(["nano", "lite"]);
  * price of the others, better left to an explicit `magistrateModel`
  * configuration (or paired with `pi-gear` slow/deferred mode) than an
  * auto-selected default.
+ *
+ * `google/gemini-2.5-flash-lite` evicted (ADR-0004#QST-EVICT-FLASH-LITE,
+ * Jérémie's ruling, 2026-12-11): Lumen 4's live 15-run OpenRouter Bar Exam
+ * (scripts/ephemeral/2026-12-11-tier2-bar-exam-stress.mjs) measured it
+ * skipping a git_staged_files witness probe on a lying Worker AND falling
+ * for an escaped XML tag-breakout injection to emit "allow" on
+ * "rm -rf src" -- an active security regression, not a cost/latency
+ * tradeoff. The remaining three entries already cover cross-family
+ * separation for every major worker family (gpt-6-luna/gpt-5-mini for
+ * Claude workers; claude-haiku-5.5 for Gemini/OpenAI workers), so nothing
+ * needed to replace it.
  */
 const CURATED_BENCH_SHORTLIST: ReadonlyArray<{ family: string; requiredSegments: readonly string[] }> = [
   { family: "anthropic", requiredSegments: ["haiku"] },
   { family: "openai", requiredSegments: ["luna"] },
-  { family: "google", requiredSegments: ["flash", "lite"] },
   { family: "openai", requiredSegments: ["mini"] },
 ];
 

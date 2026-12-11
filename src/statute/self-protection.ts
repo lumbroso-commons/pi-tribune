@@ -65,7 +65,16 @@ function isEnvFile(absPath: string): boolean {
  * protected directory is caught even when the final path segment is new.
  * Node's `fs.realpathSync` alone throws on a path that doesn't exist yet.
  */
-function resolveRealish(absPath: string): string {
+/**
+ * Resolves `absPath` through its real symlink target as far as the
+ * filesystem allows, falling back to the literal path for any suffix that
+ * doesn't exist yet (so a not-yet-created file under a real symlinked
+ * directory still resolves its directory chain). Exported so
+ * `config-protection.ts` can share this exact resolution instead of
+ * re-deriving a subtly different one (`ADR-0004#QST-TIER1-BYPASS-FIXES`,
+ * Lumen 4's live symlink-escape catch, 2026-12-11).
+ */
+export function resolveRealish(absPath: string): string {
   const tail: string[] = [];
   let current = absPath;
   while (true) {

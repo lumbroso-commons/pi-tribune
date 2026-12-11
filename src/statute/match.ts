@@ -95,6 +95,50 @@ export interface ShellSplitResult {
    * about what the substitution actually runs.
    */
   hasOpaqueSubstitution: boolean;
+  /**
+   * True if the command contains an unquoted file-writing redirection
+   * (`>`, `>>`, `>|`, `&>`, `&>>`) whose target is a real file — never an
+   * fd-duplication (`2>&1`, `>&2`) or a `/dev/null` discard sink, both of
+   * which write nothing. `Bash(echo:*)` matching the *visible* text of
+   * `echo hi > secrets/key.txt` says nothing about the file it actually
+   * writes (Lumen 4's live stress-test catch, `ADR-0004#QST-TIER1-BYPASS-
+   * FIXES`, 2026-12-11) — callers must not fast-pass `allow` when this is
+   * true, same discipline as `hasOpaqueSubstitution`.
+   */
+  hasFileRedirection: boolean;
+}
+
+/** The first index at or after `i` that isn't an ASCII space or tab. */
+function skipSpaces(command: string, i: number): number {
+  let j = i;
+  while (j < command.length && (command[j] === " " || command[j] === "\t")) j++;
+  return j;
+}
+
+/** True when `command` at `i` is an fd-duplication target (`&<digits>`, the `&1` in `2>&1` or `&2` in `>&2`) — a stream copy, never a file write. */
+function isFdDuplication(command: string, i: number): boolean {
+  if (command[i] !== "&") return false;
+  const j = i + 1;
+  return j < command.length && /[0-9]/.test(command[j] as string);
+}
+
+const DEV_NULL = "/dev/null";
+
+/** True when `command` at `i` is exactly `/dev/null` at a word boundary (end of string, whitespace, or a shell metacharacter) — a discard sink, never a real file write. */
+function isDevNullTarget(command: string, i: number): boolean {
+  if (!command.startsWith(DEV_NULL, i)) return false;
+  const after = command[i + DEV_NULL.length];
+  return after === undefined || /[\s;&|)]/.test(after);
+}
+
+/** The length of a redirection operator (`>`, `>>`, `>|`, `&>`, `&>>`) starting at `i`, or `undefined` if there isn't one there. */
+function redirectionOperatorLength(command: string, i: number): number | undefined {
+  let j = i;
+  if (command[j] === "&") j++;
+  if (command[j] !== ">") return undefined;
+  j++;
+  if (command[j] === ">" || command[j] === "|") j++;
+  return j - i;
 }
 
 /**
@@ -114,6 +158,7 @@ export function splitShellCommand(command: string): ShellSplitResult {
   const segments: string[] = [];
   let current = "";
   let hasOpaqueSubstitution = false;
+  let hasFileRedirection = false;
   let quote: '"' | "'" | undefined;
   let i = 0;
 
@@ -172,6 +217,29 @@ export function splitShellCommand(command: string): ShellSplitResult {
       i++;
       continue;
     }
+    if (ch === ">" || ch === "&") {
+      const opLength = redirectionOperatorLength(command, i);
+      if (opLength !== undefined) {
+        const target = skipSpaces(command, i + opLength);
+        const isDup = isFdDuplication(command, target);
+        const isSafe = target >= command.length || isDup || isDevNullTarget(command, target);
+        if (!isSafe) hasFileRedirection = true;
+        // When the target is an fd-duplication ("&1" in "2>&1"), consume it
+        // together with the operator as one unit: its own leading "&"
+        // would otherwise fall through to the bare-"&" handling below and
+        // be misread as a background-job separator, splitting "echo hi
+        // 2>&1" into "echo hi 2>" and "1" (caught by this fix's own test).
+        let consumeEnd = i + opLength;
+        if (isDup) {
+          let k = target + 1; // past the "&"
+          while (k < command.length && /[0-9]/.test(command[k] as string)) k++;
+          consumeEnd = k;
+        }
+        current += command.slice(i, consumeEnd);
+        i = consumeEnd;
+        continue;
+      }
+    }
     if ((ch === "&" && command[i + 1] === "&") || (ch === "|" && command[i + 1] === "|")) {
       pushSegment();
       i += 2;
@@ -186,7 +254,7 @@ export function splitShellCommand(command: string): ShellSplitResult {
     i++;
   }
   pushSegment();
-  return { segments, hasOpaqueSubstitution };
+  return { segments, hasOpaqueSubstitution, hasFileRedirection };
 }
 
 /**

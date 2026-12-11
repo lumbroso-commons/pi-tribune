@@ -21,15 +21,22 @@
  * "nothing overrides this" would blur an invariant `self-protection.ts`
  * depends on staying crisp.
  *
- * Unlike `self-protection.ts`'s own protected paths, this does not chase
- * symlinks — a deliberately narrower scope than that file's own
- * belt-and-suspenders resolution, since this protection is already
- * overridable by design and the ADR ruling doesn't ask for
- * symlink-evasion hardening specifically.
+ * Chases symlinks via `self-protection.ts`'s own `resolveRealish` (shared,
+ * not re-derived) and checks a path *suffix* rather than requiring the
+ * call to land inside `cwd` — `Write("innocent-link.json")`, where that
+ * name is a symlink pointing at `.pi/tribune.json`, previously bypassed
+ * protection entirely just by never literally spelling the real file's
+ * name; so did any sibling repo's own `.pi/tribune.json`/`.claude/
+ * settings*.json` reached via an absolute path or a `../`-escaping
+ * relative one, since the old check discarded anything outside `cwd`
+ * outright (Lumen 4's live stress-test catch, `ADR-0004#QST-TIER1-BYPASS-
+ * FIXES`, 2026-12-11). The ADR-0003 ruling was scoped to these three exact
+ * filenames, never to "only inside this project."
  */
 import * as path from "node:path";
 import { isToolCallEventType, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { pathInputOf } from "./match.ts";
+import { resolveRealish } from "./self-protection.ts";
 import type { PermissionRule, PermissionRuleSet } from "./types.ts";
 
 /** Relative to `cwd`, POSIX-style (matching `matchPathPattern`'s own `relPath` convention). */
@@ -69,12 +76,26 @@ function hasExplicitOverride(rules: PermissionRuleSet, protectedPath: string, to
   return candidates.some((rule) => rule.tool === toolName && namesExactly(rule, protectedPath));
 }
 
-/** `pathInputOf(event)`, resolved against `cwd` and expressed POSIX-style relative to it — `undefined` if it doesn't land inside `cwd` at all (never matches a protected path then, by construction). */
-function relativeToCwd(pathLike: string, cwd: string): string | undefined {
-  const abs = path.isAbsolute(pathLike) ? pathLike : path.resolve(cwd, pathLike);
-  const rel = path.relative(cwd, abs);
-  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return undefined;
-  return rel.split(path.sep).join("/");
+/** POSIX-separated, matching `PROTECTED_CONFIG_PATHS`' own convention. */
+function toPosix(p: string): string {
+  return p.split(path.sep).join("/");
+}
+
+/**
+ * The exact `PROTECTED_CONFIG_PATHS` entry `absPath` resolves onto —
+ * checked against both the naive path and its symlink-resolved real path
+ * (`resolveRealish`), and as a path *suffix* rather than requiring `cwd`
+ * containment, so a symlink alias and a sibling repo's own config file are
+ * both caught. `undefined` when `absPath` doesn't land on any of them.
+ */
+function matchedProtectedPath(absPath: string): string | undefined {
+  const real = resolveRealish(absPath);
+  for (const candidate of real === absPath ? [absPath] : [absPath, real]) {
+    const posix = toPosix(candidate);
+    const hit = PROTECTED_CONFIG_PATHS.find((p) => posix === p || posix.endsWith(`/${p}`));
+    if (hit !== undefined) return hit;
+  }
+  return undefined;
 }
 
 /**
@@ -86,8 +107,8 @@ function relativeToCwd(pathLike: string, cwd: string): string | undefined {
 export function checkConfigFileProtection(event: ToolCallEvent, cwd: string, rules: PermissionRuleSet, allowHarnessSettingRead: boolean): string | undefined {
   const pathLike = pathInputOf(event);
   if (pathLike !== undefined) {
-    const rel = relativeToCwd(pathLike, cwd);
-    const protectedPath = rel !== undefined ? PROTECTED_CONFIG_PATHS.find((p) => p === rel) : undefined;
+    const abs = path.isAbsolute(pathLike) ? pathLike : path.resolve(cwd, pathLike);
+    const protectedPath = matchedProtectedPath(abs);
     if (protectedPath !== undefined) {
       const isRead = isToolCallEventType("read", event);
       if (isRead && allowHarnessSettingRead) return undefined;

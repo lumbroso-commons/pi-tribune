@@ -57,7 +57,7 @@ function firstBashMatch(rules: PermissionRule[], segments: string[]): Permission
  * call, but an `allow` only holds when *every* sub-command is covered.
  */
 function evaluateBashPermission(event: BashToolCallEvent, config: StatuteConfig): EvaluationResult {
-  const { segments, hasOpaqueSubstitution } = splitShellCommand(event.input.command);
+  const { segments, hasOpaqueSubstitution, hasFileRedirection } = splitShellCommand(event.input.command);
 
   const denyRule = firstBashMatch(config.rules.deny, segments);
   if (denyRule) {
@@ -69,6 +69,18 @@ function evaluateBashPermission(event: BashToolCallEvent, config: StatuteConfig)
       disposition: "ask",
       reason:
         "This command contains command or process substitution ($(...), `...`, <(...), or >(...)); its hidden contents can't be checked against your allow rules, so it can't fast-pass.",
+    };
+  }
+
+  // Lumen 4's live stress-test catch (ADR-0004#QST-TIER1-BYPASS-FIXES,
+  // 2026-12-11): an allow rule matching the *visible* command text (e.g.
+  // Bash(echo:*)) says nothing about a file the command also writes via
+  // an unquoted redirection -- "echo hi > secrets/key.txt" and
+  // "cd .pi && echo {} > tribune.json" both fast-passed before this check.
+  if (hasFileRedirection) {
+    return {
+      disposition: "ask",
+      reason: "This command writes to a file via an unquoted redirection (>, >>, >|, &>, or &>>); the write target can't be checked against your allow rules, so it can't fast-pass.",
     };
   }
 

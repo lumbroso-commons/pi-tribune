@@ -72,7 +72,7 @@ Yes, Option A. Once we've built a benchmark, we can have an automated process to
 ---
 
 ### QST-TIER1-BYPASS-FIXES: Should Tier 1 close the three stress-tested bypasses by sharing `resolveRealish()` in `config-protection.ts` and forcing `ask` on unquoted shell output redirection (`>`, `>>`)?
-- Status: unanswered
+- Status: answered
 - Why asking: `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` verified three real Tier-1 bypasses against `v0.1.1`: (1) `Write("innocent-link.json")` where `innocent-link.json -> .pi/tribune.json` returned `ALLOW` because `src/statute/config-protection.ts` does not resolve symlinks; (2) `Bash("echo hi > secrets/key.txt")` returned `ALLOW` under `Bash(echo:*)` despite `deny: ["Edit(./secrets/**)"]` (answering Jérémie's exact question in `ADR-0003#QST-EDIT-WRITE-COMPAT`); and (3) `Bash("cd .pi && echo {} > tribune.json")` bypassed `config-protection.ts`'s literal `.pi/tribune.json` substring scan.
 - Need: pick a letter (or override — any shape answers)
 
@@ -85,8 +85,8 @@ Options:
 
 **A — close-both-symlink-and-unquoted-redirect.** *Rationale*: Exempting `2>/dev/null` and `2>&1` avoids false-positive friction on the 95% of benign bash commands that only silence stderr, while routing genuine file-writing redirects (`> foo`, `>> foo`) to Tier 2 closes both `echo hi > secrets/key.txt` and `cd .pi && echo {} > tribune.json` with a tiny, honest parser rule — matching `splitShellCommand`'s own stated philosophy ("a cautious, honestly-partial parse that forces `ask` on anything it can't vouch for beats a more ambitious one that's subtly wrong", avoiding **C**'s full shell-parsing rabbit hole). Sharing `resolveRealish()` in `config-protection.ts` is ~5 lines and eliminates symlink evasion cleanly. *Confidence*: 0.85 — verified live in `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs`. *If wrong*: if real developer sessions hit too many legitimate `> file` redirections that trigger noisy Tier-2 calls, flip the redirection half to **C — parse-redirect-targets-against-path-rules** (checking targets against `Write` allow/deny rules).
 
-**ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+**ANS:** (by Jérémie Lumbroso (relayed by Graphite 4); implemented by Witness 5)
+Yes, Option A -- green-lit by Jérémie, relayed by Graphite 4 (docs/inbox/2026-12-11-0630-*.md): "Jérémie just green-lit folding Lumen 4's ADR-0004 security catches directly into v0.1.2". Implemented both halves, each with regression tests: (1) symlink escape in config-protection.ts now resolved via self-protection.ts's own resolveRealish (exported, shared rather than re-derived), checked as a path *suffix* rather than requiring cwd containment -- which also closes the sibling-repo gap Graphite's own brief flagged in passing (a sibling repo's own .pi/tribune.json/.claude/settings*.json reached by an absolute or "../"-escaping path was previously unprotected entirely, since the old check discarded anything outside cwd outright). (2) splitShellCommand gained a new hasFileRedirection flag, detecting an unquoted file-writing redirection (>, >>, >|, &>, &>>) while excluding fd-duplication (N>&M, >&N) and /dev/null discard sinks; evaluateBashPermission now forces "ask" on it, same discipline as hasOpaqueSubstitution. One implementation bug caught by this fix's own test suite before shipping: an fd-duplication target's own leading "&" (the "&1" in "2>&1") initially fell through to the bare-"&" background-job-separator handling, incorrectly splitting the command -- fixed by consuming the whole fd-dup target as one unit alongside its operator. 391/391 tests green (20 new across both halves + the flash-lite eviction below), tsc --noEmit clean, npm pack --dry-run unaffected (46 files).
 
 ---
 
@@ -239,6 +239,11 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - Contributors: Riddle 5 (`claude-fable-5`, `vscode-adrs-for-ai`), Lumen 4 (`openrouter/google/gemini-4-neon`).
 - Changes: Integrated Riddle 5's concurring **Option A** read plus their flattening-seam principle (*"flatten at the prompt boundary, never at the capture boundary"*), four format rulings (arrays of per-turn `{ text, truncated, sha256 }` objects instead of `"\n---\n"` joins, empty `[]` instead of sentinel prose, per-turn pre-truncation hashing, and closed `tier1Source` enum), and net-new `src/magistrate/engine.ts` finding (`verdictParsePath` + bounded `verdictRaw` on fallback/failure — *"store the bytes; version the extraction"*). Archived Riddle 5's reply brief.
 - Outcome: Remains `Draft` — all four independent recommendations (Lumen 4 + Naturalist 5 + Gleaner 5 + Riddle 5) are stacked and converge cleanly on **Option A + unified amendments**, ready for Jérémie's rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE`.
+
+### Iteration 5 (2026-12-11)
+- Human: Jérémie Lumbroso (ruling + green-light, relayed by Graphite 4)
+- AI: Lumen 4 (live Bar Exam + stress-test data), Graphite 4 (relay), Witness 5 (implementation)
+- Outcome: Implemented QST-EVICT-FLASH-LITE (already answered) and QST-TIER1-BYPASS-FIXES (answered this iteration). (1) Removed google/gemini-2.5-flash-lite from CURATED_BENCH_SHORTLIST (src/magistrate/bench.ts) -- the remaining three entries (claude-haiku-5.5, gpt-6-luna, gpt-5-mini) already cover cross-family separation for every major worker family; still reachable via the untouched generic Tier-A cost fallback when nothing else is available, just no longer trusted as a curated floor. (2) Closed both Tier-1 bypasses: resolveRealish exported from self-protection.ts and shared into config-protection.ts, which now also checks a path suffix rather than requiring cwd containment (closing a sibling-repo gap too); splitShellCommand gained hasFileRedirection, detecting unquoted file-writing redirection (>, >>, >|, &>, &>>) while excluding fd-duplication and /dev/null sinks, wired into evaluateBashPermission's ask path. 391/391 tests green (20 new), tsc --noEmit clean, npm pack --dry-run clean (46 files). Remains Draft pending QST-LEDGER-BAR-EXAM-CAPTURE (Lumen 4's own, unrelated to this iteration).
 
 ---
 

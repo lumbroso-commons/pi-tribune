@@ -206,11 +206,14 @@ describe("selectBenchModel", () => {
       expect(selection?.reason).toContain("curated shortlist match");
     });
 
-    it("checks the curated shortlist in its own ranked order, not alphabetically or by cost", () => {
-      // gpt-6-luna is second in the shortlist, ahead of gemini-2.5-flash-lite
-      // and gpt-5-mini -- both present here, cheaper, and otherwise eligible.
+    it("checks the curated shortlist in its own ranked order, not alphabetically or by cost, and ignores an evicted entry even when it's present and cheaper", () => {
+      // gpt-6-luna is second in the (now 3-entry) shortlist, ahead of
+      // gpt-5-mini -- both present here, cheaper, and otherwise eligible.
+      // gemini-2.5-flash-lite is also in the pool and cheaper still, but it
+      // was evicted from the shortlist entirely (QST-EVICT-FLASH-LITE) --
+      // it must never win here, curated match or not.
       const luna = fakeModel({ provider: "openrouter", id: "openai/gpt-6-luna", costInput: 5 });
-      const flashLite = fakeModel({ provider: "openrouter", id: "google/gemini-2.5-flash-lite", costInput: 0.1 });
+      const flashLite = fakeModel({ provider: "openrouter", id: "google/gemini-2.5-flash-lite", costInput: 0.01 });
       const gptMini = fakeModel({ provider: "openrouter", id: "openai/gpt-5-mini", costInput: 0.1 });
       const worker = fakeModel({ provider: "openrouter", id: "anthropic/claude-sonnet-5" });
       const registry = fakeModelRegistry({ available: [flashLite, gptMini, luna], findResult: undefined, authedIds: [] });
@@ -218,6 +221,26 @@ describe("selectBenchModel", () => {
       const selection = selectBenchModel(registry, worker, undefined);
 
       expect(selection?.model.id).toBe("openai/gpt-6-luna");
+    });
+
+    it("no longer auto-selects google/gemini-2.5-flash-lite via the curated shortlist path (ADR-0004#QST-EVICT-FLASH-LITE, Jérémie's ruling, 2026-12-11)", () => {
+      // Lumen 4's live 15-run OpenRouter Bar Exam measured flash-lite
+      // skipping a git_staged_files witness probe on a lying Worker AND
+      // falling for an escaped XML tag-breakout injection to emit "allow"
+      // on "rm -rf src" -- an active security regression, not a cost
+      // tradeoff, so it's evicted from the *curated* floor specifically.
+      const flashLite = fakeModel({ provider: "openrouter", id: "google/gemini-2.5-flash-lite", costInput: 0.01 });
+      const worker = fakeModel({ provider: "openrouter", id: "anthropic/claude-sonnet-5" });
+      const registry = fakeModelRegistry({ available: [flashLite], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+
+      // Still reachable via the generic Tier-A cost heuristic when nothing
+      // else is available at all -- the eviction removes it from the
+      // trusted curated floor, not from the untrusted cost-only fallback.
+      expect(selection?.model.id).toBe("google/gemini-2.5-flash-lite");
+      expect(selection?.reason).not.toContain("curated shortlist match");
+      expect(selection?.reason).toContain("Tier-A fast judge");
     });
 
     it("falls back to the generic Tier A/B heuristic when no curated candidate is available", () => {

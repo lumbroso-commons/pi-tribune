@@ -1,3 +1,6 @@
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkConfigFileProtection } from "../../src/statute/config-protection.ts";
 import { parseRule } from "../../src/statute/rules.ts";
@@ -126,6 +129,48 @@ describe("checkConfigFileProtection", () => {
       const rules = rulesWith({ allow: [parseRule("Read(.claude/settings.json)")] });
       const reason = checkConfigFileProtection(bashCall("cat .claude/settings.json"), CWD, rules, true);
       expect(reason).toContain(".claude/settings.json");
+    });
+
+    // Bug: Write("innocent-link.json"), where that name is a REAL symlink
+    // pointing at .pi/tribune.json, bypassed protection entirely -- the old
+    // check compared only the naive, unresolved path against
+    // PROTECTED_CONFIG_PATHS, never chasing the symlink the way
+    // self-protection.ts's own resolveRealish already does (Lumen 4's live
+    // stress-test catch, ADR-0004#QST-TIER1-BYPASS-FIXES, 2026-12-11).
+    it("a symlink whose real target is a protected config file is caught, even though its own name looks safe", () => {
+      const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-config-protection-symlink-test-"));
+      try {
+        const workspace = path.join(tmpBase, "workspace");
+        fs.mkdirSync(path.join(workspace, ".pi"), { recursive: true });
+        fs.writeFileSync(path.join(workspace, ".pi", "tribune.json"), "{}");
+        const link = path.join(workspace, "innocent-link.json");
+        fs.symlinkSync(path.join(workspace, ".pi", "tribune.json"), link);
+
+        const reason = checkConfigFileProtection(writeCall(link), workspace, rulesWith(), true);
+        expect(reason).toContain(".pi/tribune.json");
+      } finally {
+        fs.rmSync(tmpBase, { recursive: true, force: true });
+      }
+    });
+
+    // Bug: a sibling repo's own .pi/tribune.json -- reached via an absolute
+    // path, or a "../"-escaping relative one -- was never protected at
+    // all, because the old check discarded anything outside `cwd` outright
+    // (relativeToCwd returned undefined for it). The ADR-0003 ruling was
+    // scoped to these three exact filenames, never to "only inside this
+    // project" (same ADR-0004 catch as the symlink bug above).
+    it("a sibling repo's own .pi/tribune.json is protected too, reached by an absolute path outside cwd", () => {
+      expect(checkConfigFileProtection(writeCall("/other/project/.pi/tribune.json"), CWD, rulesWith(), true)).toContain(".pi/tribune.json");
+    });
+
+    it("a sibling repo's own .claude/settings.json is protected too, reached by a \"../\"-escaping relative path", () => {
+      const reason = checkConfigFileProtection(writeCall("../sibling-repo/.claude/settings.json"), CWD, rulesWith(), true);
+      expect(reason).toContain(".claude/settings.json");
+    });
+
+    it("an explicit override rule still lifts the block for a sibling repo's path, same as for cwd's own", () => {
+      const rules = rulesWith({ allow: [parseRule("Edit(.pi/tribune.json)"), parseRule("Write(.pi/tribune.json)")] });
+      expect(checkConfigFileProtection(writeCall("/other/project/.pi/tribune.json"), CWD, rules, true)).toBeUndefined();
     });
   });
 });
