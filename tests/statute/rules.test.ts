@@ -4,7 +4,7 @@ import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { evaluatePermission } from "../../src/statute/engine.ts";
 import { loadStatuteConfig, parseRule } from "../../src/statute/rules.ts";
-import { writeCall } from "./fixtures.ts";
+import { readCall, writeCall } from "./fixtures.ts";
 
 describe("parseRule", () => {
   it("parses a classic rule with a parenthesized pattern", () => {
@@ -155,6 +155,32 @@ describe("loadStatuteConfig", () => {
 
       expect(config.rules.allow).toEqual([expect.objectContaining({ tool: "edit", pattern: "./docs/**" })]);
       expect(config.rules.allow.some((r) => r.tool === "write")).toBe(false);
+    });
+
+    it("end-to-end: a .claude/settings.json allow rule that blankets the whole project does NOT grant write access to .claude/settings.json itself (QST-CONFIG-SACROSANCTITAS -> Option A, Jérémie's ruling, ADR-0003, 2026-12-11)", () => {
+      dir = makeProject({ ".claude/settings.json": { permissions: { allow: ["Write(**/*)"] } } });
+      const config = loadStatuteConfig(dir);
+
+      const blocked = evaluatePermission(writeCall("/repo/.claude/settings.json"), config, "/repo");
+      expect(blocked.disposition).toBe("deny");
+      expect(blocked.selfProtected).not.toBe(true); // overridable in principle, just not by this broad rule
+      expect(blocked.matchedRule).toBeUndefined(); // no single configured rule decided this -- pi-tribune's own built-in default did
+    });
+
+    it("end-to-end: an explicit per-file rule does grant access, through the full loadStatuteConfig + evaluatePermission pipeline", () => {
+      dir = makeProject({ ".claude/settings.json": { permissions: { allow: ["Edit(.claude/settings.json)"] } } });
+      const config = loadStatuteConfig(dir);
+
+      const allowed = evaluatePermission(writeCall("/repo/.claude/settings.json"), config, "/repo");
+      expect(allowed.disposition).toBe("allow");
+    });
+
+    it("end-to-end: allowHarnessSettingRead: false in .pi/tribune.json blocks reading .pi/tribune.json itself, with no override rule", () => {
+      dir = makeProject({ ".pi/tribune.json": { allowHarnessSettingRead: false } });
+      const config = loadStatuteConfig(dir);
+
+      const blocked = evaluatePermission(readCall("/repo/.pi/tribune.json"), config, "/repo");
+      expect(blocked.disposition).toBe("deny");
     });
   });
 });

@@ -129,5 +129,11 @@ export function loadStatuteConfig(cwd: string): StatuteConfig {
   const modeRaw = tribune?.permissionMode ?? settings?.permissionMode;
   const mode: PermissionMode = modeRaw === "auto" ? "auto" : "careful";
 
-  return { mode, rules, warnings };
+  // QST-CONFIG-SACROSANCTITAS (Jérémie's ruling, ADR-0003, 2026-12-11):
+  // default true -- read stays open even without an explicit override
+  // rule; ".pi/tribune.json"'s own "allowHarnessSettingRead": false also
+  // requires one for read.
+  const allowHarnessSettingRead = tribune?.allowHarnessSettingRead !== false;
+
+  return { mode, rules, warnings, allowHarnessSettingRead };
 }

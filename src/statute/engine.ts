@@ -5,6 +5,7 @@
  * the same bucket as an explicit `ask` rule — pending Tier 2 (Milestone 3).
  */
 import { isToolCallEventType, type BashToolCallEvent, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import { checkConfigFileProtection } from "./config-protection.ts";
 import { matchBashPattern, matchPathPattern, pathInputOf, simpleGlobToRegExp, splitShellCommand } from "./match.ts";
 import { checkSelfProtection } from "./self-protection.ts";
 import type { EvaluationResult, PermissionRule, StatuteConfig } from "./types.ts";
@@ -90,6 +91,20 @@ export function evaluatePermission(event: ToolCallEvent, config: StatuteConfig, 
   const selfProtectionReason = checkSelfProtection(event, cwd);
   if (selfProtectionReason !== undefined) {
     return { disposition: "deny", reason: selfProtectionReason, selfProtected: true };
+  }
+
+  // Deliberately NOT selfProtected: true (QST-CONFIG-SACROSANCTITAS,
+  // Jérémie's ruling, ADR-0003, 2026-12-11) -- unlike checkSelfProtection's
+  // own absolutely-non-overridable checks above, a human CAN lift this one
+  // by writing an explicit per-file rule (checkConfigFileProtection itself
+  // already consulted config.rules for that before returning a reason at
+  // all). No matchedRule either, since no single configured PermissionRule
+  // decided this -- it's pi-tribune's own built-in default posture, which
+  // also correctly keeps it out of the exception-filing mechanism
+  // (isExceptionable requires a real matchedRule to point at).
+  const configProtectionReason = checkConfigFileProtection(event, cwd, config.rules, config.allowHarnessSettingRead);
+  if (configProtectionReason !== undefined) {
+    return { disposition: "deny", reason: configProtectionReason };
   }
 
   if (isToolCallEventType("bash", event)) {

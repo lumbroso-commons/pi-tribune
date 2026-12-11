@@ -7,7 +7,7 @@ import { bashCall, readCall, writeCall } from "./fixtures.ts";
 const CWD = "/repo";
 
 function configWith(rules: Partial<StatuteConfig["rules"]>, mode: StatuteConfig["mode"] = "careful"): StatuteConfig {
-  return { mode, warnings: [], rules: { deny: [], ask: [], allow: [], ...rules } };
+  return { mode, warnings: [], allowHarnessSettingRead: true, rules: { deny: [], ask: [], allow: [], ...rules } };
 }
 
 describe("evaluatePermission", () => {

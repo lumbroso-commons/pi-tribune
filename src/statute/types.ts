@@ -44,6 +44,16 @@ export interface StatuteConfig {
   rules: PermissionRuleSet;
   /** Non-fatal problems found while loading config (e.g. malformed JSON). */
   warnings: string[];
+  /**
+   * Default `true`: reading a protected harness config file (`.pi/
+   * tribune.json`, `.claude/settings.json`, `.claude/settings.local.json`)
+   * stays open even without an explicit override rule. Set to `false` via
+   * `.pi/tribune.json`'s own `"allowHarnessSettingRead": false` to also
+   * require an explicit rule for `read` (`QST-CONFIG-SACROSANCTITAS`,
+   * Jérémie's ruling, ADR-0003, 2026-12-11). Mutation (`write`/`edit`/bash)
+   * always needs an explicit override regardless of this flag.
+   */
+  allowHarnessSettingRead: boolean;
 }
 
 export type Disposition = "deny" | "ask" | "allow";
