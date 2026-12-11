@@ -1,0 +1,142 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14183A"/>
+      <stop offset="55%" stop-color="#1B2048"/>
+      <stop offset="100%" stop-color="#20244A"/>
+    </linearGradient>
+    <linearGradient id="indigoAccent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2E3A87"/>
+      <stop offset="100%" stop-color="#4452B0"/>
+    </linearGradient>
+    <linearGradient id="goldAccent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#9C7A1C"/>
+      <stop offset="100%" stop-color="#C9A227"/>
+    </linearGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#262C52" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Background + blueprint grid -->
+  <rect width="1200" height="630" fill="url(#bgGrad)"/>
+  <rect width="1200" height="630" fill="url(#grid)" opacity="0.6"/>
+
+  <!-- Outer frame -->
+  <rect x="24" y="24" width="1152" height="582" rx="14" fill="none" stroke="#3A4170" stroke-width="1.5"/>
+
+  <!-- Top header bar -->
+  <rect x="24" y="24" width="1152" height="106" rx="14" fill="#1A1F44"/>
+  <rect x="24" y="114" width="1152" height="16" fill="#1A1F44"/>
+  <line x1="24" y1="130" x2="1176" y2="130" stroke="#3A4170" stroke-width="1.5"/>
+
+  <!-- Badge pills top-right -->
+  <rect x="872" y="46" width="136" height="30" rx="6" fill="#262C52" stroke="#4452B0" stroke-width="1"/>
+  <text x="940" y="66" text-anchor="middle" font-family="Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#B9C2EC">v0.1.0 · MIT</text>
+  <rect x="1020" y="46" width="132" height="30" rx="6" fill="#3A2E10" stroke="#C9A227" stroke-width="1"/>
+  <text x="1086" y="66" text-anchor="middle" font-family="Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#E0C14A">pi-package</text>
+
+  <!-- Title & subtitle -->
+  <g transform="translate(56, 76)">
+    <!-- Scales-of-justice mark -->
+    <g stroke="#C9A227" stroke-width="3" stroke-linecap="round" fill="none">
+      <line x1="0" y1="-28" x2="0" y2="8"/>
+      <line x1="-24" y1="-20" x2="24" y2="-20"/>
+      <path d="M -24 -20 L -34 0 A 11 11 0 0 0 -14 0 Z"/>
+      <path d="M 24 -20 L 14 0 A 11 11 0 0 0 34 0 Z"/>
+      <line x1="-13" y1="10" x2="13" y2="10"/>
+    </g>
+    <text x="48" y="4" font-family="Menlo, Monaco, Consolas, monospace" font-size="38" font-weight="700" fill="#ECE9F7" letter-spacing="-0.5">pi-tribune</text>
+  </g>
+  <text x="56" y="112" font-family="Menlo, Monaco, Consolas, monospace" font-size="16" fill="#9AA3D6">Intercessio, Never Imperium · Statute &#8594; Magistrate &#8594; Appellate Oversight</text>
+
+  <!-- Connector arrows between columns -->
+  <path d="M 380 345 L 414 345" stroke="#6C78C8" stroke-width="2.5" stroke-linecap="round"/>
+  <polygon points="414,339 426,345 414,351" fill="#6C78C8"/>
+  <path d="M 776 345 L 810 345" stroke="#C9A227" stroke-width="2.5" stroke-linecap="round"/>
+  <polygon points="810,339 822,345 810,351" fill="#C9A227"/>
+
+  <!-- COLUMN 1: TIER 1 — STATUTE & SACROSANCTITAS -->
+  <rect x="48" y="156" width="330" height="390" rx="10" fill="#181C3C" stroke="#3A4170" stroke-width="1.5"/>
+  <rect x="48" y="156" width="330" height="42" rx="10" fill="#232952"/>
+  <rect x="48" y="184" width="330" height="14" fill="#232952"/>
+  <text x="68" y="182" font-family="Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#B9C2EC">1. STATUTE &amp; SACROSANCTITAS</text>
+
+  <g font-family="Menlo, Monaco, Consolas, monospace">
+    <rect x="66" y="216" width="294" height="66" rx="7" fill="#1E2346" stroke="#3A4170" stroke-width="1"/>
+    <text x="82" y="241" font-size="15" font-weight="700" fill="#D3D9F2">.claude/settings.json</text>
+    <text x="82" y="259" font-size="13" fill="#9AA3D6">+ .pi/tribune.json</text>
+    <text x="82" y="276" font-size="12" fill="#7983B8">deny &gt; ask &gt; allow, zero deps</text>
+
+    <rect x="66" y="292" width="294" height="58" rx="7" fill="#1E2346" stroke="#3A4170" stroke-width="1"/>
+    <text x="82" y="317" font-size="15" font-weight="700" fill="#D3D9F2">Compound-Bash splitting</text>
+    <text x="82" y="338" font-size="12" fill="#7983B8">catches chained/piped sub-commands</text>
+
+    <rect x="66" y="360" width="294" height="76" rx="7" fill="#231912" stroke="#C9A227" stroke-width="1.5"/>
+    <text x="82" y="385" font-size="14" font-weight="700" fill="#E0C14A">SACROSANCT (non-overridable)</text>
+    <text x="82" y="406" font-size="13" fill="#F2E2D5">.env* &#183; ~/.ssh/** &#183; tribune/**</text>
+    <text x="82" y="425" font-size="12" fill="#C99772">no allow rule ever lets these through</text>
+
+    <rect x="66" y="446" width="294" height="82" rx="7" fill="#1E2346" stroke="#3A4170" stroke-width="1"/>
+    <text x="82" y="471" font-size="14" font-weight="700" fill="#D3D9F2">Bill of Exceptions</text>
+    <text x="82" y="492" font-size="13" fill="#9AA3D6">tribune_exception &#183; grounds-first</text>
+    <text x="82" y="512" font-size="12" fill="#7983B8">pure evidence &#8212; never persuasion</text>
+  </g>
+
+  <!-- COLUMN 2: TIER 2 — CROSS-FAMILY MAGISTRATE -->
+  <rect x="428" y="156" width="346" height="390" rx="10" fill="#191E4A" stroke="#4452B0" stroke-width="1.5"/>
+  <rect x="428" y="156" width="346" height="42" rx="10" fill="#2E3A87"/>
+  <rect x="428" y="184" width="346" height="14" fill="#2E3A87"/>
+  <text x="448" y="182" font-family="Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#DCE1FA">2. CROSS-FAMILY MAGISTRATE</text>
+
+  <g font-family="Menlo, Monaco, Consolas, monospace">
+    <rect x="446" y="216" width="310" height="96" rx="7" fill="#1E2358" stroke="#4452B0" stroke-width="1"/>
+    <text x="460" y="239" font-size="13" font-weight="700" fill="#AEBBF2">Provenance-Blinded Dialectic</text>
+    <text x="460" y="263" font-size="13" fill="#D3D9F2">&lt;verified_user_turns&gt;</text>
+    <text x="460" y="283" font-size="13" fill="#D3D9F2">vs &lt;worker_claim&gt;, isolated</text>
+    <text x="460" y="303" font-size="12" fill="#8E9CE0">resists RLHF deference bias</text>
+
+    <rect x="446" y="326" width="310" height="58" rx="7" fill="#1E2358" stroke="#4452B0" stroke-width="1"/>
+    <text x="460" y="349" font-size="14" font-weight="700" fill="#AEBBF2">Covert Witness Probes</text>
+    <text x="460" y="370" font-size="12" fill="#9AA3D6">invisible to the worker model</text>
+
+    <rect x="446" y="390" width="310" height="44" rx="7" fill="#231912" stroke="#C9A227" stroke-width="1.2"/>
+    <text x="460" y="417" font-size="14" font-weight="700" fill="#E0C14A">allow | inquire | escalate</text>
+
+    <rect x="446" y="440" width="310" height="58" rx="7" fill="#1E2358" stroke="#4452B0" stroke-width="1"/>
+    <text x="460" y="463" font-size="14" font-weight="700" fill="#AEBBF2">0o600 Case Ledger</text>
+    <text x="460" y="484" font-size="12" fill="#9AA3D6">append-only JSONL</text>
+
+    <rect x="446" y="504" width="310" height="40" rx="6" fill="#1E2358" stroke="#4452B0" stroke-width="1"/>
+    <text x="601" y="529" text-anchor="middle" font-size="13" font-weight="700" fill="#AEBBF2">Grounds-first, verdict-last schema</text>
+  </g>
+
+  <!-- COLUMN 3: TIER 3 — APPELLATE & BILL OF EXCEPTIONS -->
+  <rect x="824" y="156" width="328" height="390" rx="10" fill="#241F14" stroke="#C9A227" stroke-width="1.5"/>
+  <rect x="824" y="156" width="328" height="42" rx="10" fill="#4A3A12"/>
+  <rect x="824" y="184" width="328" height="14" fill="#4A3A12"/>
+  <text x="844" y="182" font-family="Menlo, Monaco, Consolas, monospace" font-size="14" font-weight="700" fill="#F3DFA0">3. APPELLATE &amp; EXCEPTIONS ROLL</text>
+
+  <g font-family="Menlo, Monaco, Consolas, monospace">
+    <rect x="842" y="216" width="292" height="82" rx="7" fill="#2A2410" stroke="#C9A227" stroke-width="1.5"/>
+    <text x="856" y="240" font-size="13" font-weight="700" fill="#E0C14A">/tribune review</text>
+    <text x="856" y="263" font-size="13" fill="#F2E2D5">--batch via pi-gear</text>
+    <text x="856" y="285" font-size="13" font-weight="700" fill="#E0C14A">&#8212; roughly 50% off, non-blocking</text>
+
+    <rect x="842" y="310" width="292" height="82" rx="7" fill="#2A2410" stroke="#C9A227" stroke-width="1.2"/>
+    <text x="856" y="334" font-size="13" font-weight="700" fill="#E0C14A">Tightening / Loosening Precedents</text>
+    <text x="856" y="359" font-size="14" fill="#F5EBDC">K=5 unratified-tightening cap</text>
+    <text x="856" y="380" font-size="13" fill="#E3BC78">tighten auto-applies, loosen waits</text>
+
+    <rect x="842" y="404" width="292" height="124" rx="7" fill="#201B10" stroke="#8B6F1A" stroke-width="1.2"/>
+    <text x="856" y="428" font-size="13" font-weight="700" fill="#E0C14A">/tribune exceptions</text>
+    <text x="856" y="454" font-size="13" fill="#D7D0C0">per-rule, per-family corroboration</text>
+    <text x="856" y="474" font-size="13" fill="#D7D0C0">5-move counterfactual trace</text>
+    <text x="856" y="497" font-size="13" fill="#A99A78">pure evidence, never persuasion</text>
+    <text x="856" y="517" font-size="13" font-weight="700" fill="#E0C14A">rules revised, not side-effects</text>
+  </g>
+
+  <!-- Footer bar -->
+  <text x="56" y="582" font-family="Menlo, Monaco, Consolas, monospace" font-size="14" fill="#7983B8">pi install npm:pi-tribune   &#183;   github.com/lumbroso-commons/pi-tribune</text>
+  <text x="1144" y="582" text-anchor="end" font-family="Menlo, Monaco, Consolas, monospace" font-size="14" fill="#C9A227">J&#233;r&#233;mie Lumbroso &#183; Graphite 4 &#183; Witness 5 &#183; Mint 5</text>
+</svg>

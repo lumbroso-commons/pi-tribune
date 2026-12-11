@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Configuration Reference — pi-tribune Documentation</title>
+  <meta name="description" content="Complete reference for .pi/tribune.json, .claude/settings.json rule grammar, self-protection, cross-family bench selection, Witness Probes, and storage paths." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="nav-inner">
+      <a class="brand" href="index.html">
+        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <g stroke="#C9A227" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="5" x2="18" y2="29" />
+            <line x1="7" y1="11" x2="29" y2="11" />
+            <path d="M 7 11 L 3 21 A 5 5 0 0 0 11 21 Z" />
+            <path d="M 29 11 L 25 21 A 5 5 0 0 0 33 21 Z" />
+            <line x1="11" y1="30" x2="25" y2="30" />
+          </g>
+        </svg>
+        <span>pi-tribune</span>
+        <span class="brand-version">v0.1.0</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
+
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="index.html">Quickstart</a></li>
+          <li><a href="how-it-works.html">How It Works</a></li>
+          <li><a href="configuration.html" aria-current="page">Configuration</a></li>
+          <li><a href="commands.html">Commands</a></li>
+          <li><a href="troubleshooting.html">FAQ</a></li>
+          <li><a href="architecture.html">Architecture &amp; Credits</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-ext">
+        <a class="nav-pill" href="https://github.com/lumbroso-commons/pi-tribune" target="_blank" rel="noopener">GitHub</a>
+        <a class="nav-pill" href="https://www.npmjs.com/package/pi-tribune" target="_blank" rel="noopener">npm</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="page-banner">
+    <div class="page-banner-inner">
+      <div class="eyebrow">Reference</div>
+      <h1>Configuration Reference</h1>
+      <p>
+        Every key in <code>.pi/tribune.json</code> and <code>.claude/settings.json</code>, complete
+        rule pattern syntax, built-in self-protection, Witness Probes, bench selection, and local
+        storage paths.
+      </p>
+    </div>
+  </section>
+
+  <main id="main" class="container">
+    <div class="doc-layout">
+      <aside class="toc" aria-label="On this page">
+        <p class="toc-title">On This Page</p>
+        <ul>
+          <li><a href="#files">Config File Discovery</a></li>
+          <li><a href="#schema">.pi/tribune.json Keys</a></li>
+          <li><a href="#grammar">Rule Pattern Grammar</a></li>
+          <li><a href="#tester">Interactive Rule Tester</a></li>
+          <li><a href="#self-protection">Self-Protection (Sacrosanctitas)</a></li>
+          <li><a href="#bench">Bench Selection Rules</a></li>
+          <li><a href="#probes">Witness Probes</a></li>
+          <li><a href="#storage">Local Storage &amp; Env Vars</a></li>
+        </ul>
+      </aside>
+
+      <div class="doc-content">
+        <section id="files">
+          <h2>Config File Discovery &amp; Merge Order</h2>
+          <p>
+            On every evaluated call, <code>pi-tribune</code> loads and merges two optional JSON files
+            from your current project root (<code>cwd</code>):
+          </p>
+          <ol>
+            <li><code>&lt;cwd&gt;/.claude/settings.json</code> — standard Claude Code permissions file.</li>
+            <li><code>&lt;cwd&gt;/.pi/tribune.json</code> — optional <code>pi-tribune</code> override and judicial bench config.</li>
+          </ol>
+          <p>
+            Rule arrays (<code>deny</code>, <code>ask</code>, <code>allow</code>) from both files are
+            merged together and evaluated with strict <code>deny</code> &gt; <code>ask</code> &gt;
+            <code>allow</code> precedence. For scalar mode selection, <code>.pi/tribune.json</code>'s
+            <code>permissionMode</code> takes precedence over <code>.claude/settings.json</code>. If
+            either file contains malformed JSON, <code>pi-tribune</code> surfaces a warning and
+            ignores that file safely rather than crashing.
+          </p>
+        </section>
+
+        <section id="schema">
+          <h2><code>.pi/tribune.json</code> Keys</h2>
+          <p>
+            Rules in <code>.pi/tribune.json</code> may be nested under a <code>permissions</code>
+            object (matching <code>.claude/settings.json</code>) <em>or</em> placed flat at the top
+            level.
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>Type</th>
+                  <th>Default</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>permissions.allow</code> (or top-level <code>allow</code>)</td>
+                  <td><code>string[]</code></td>
+                  <td><code>[]</code></td>
+                  <td>Tier-1 fast-pass rules. Never overrides self-protection or any matching <code>deny</code>/<code>ask</code> rule.</td>
+                </tr>
+                <tr>
+                  <td><code>permissions.ask</code> (or top-level <code>ask</code>)</td>
+                  <td><code>string[]</code></td>
+                  <td><code>[]</code></td>
+                  <td>Explicitly routes matching calls to Tier-2 Magistrate review (and human confirmation if escalated or unavailable).</td>
+                </tr>
+                <tr>
+                  <td><code>permissions.deny</code> (or top-level <code>deny</code>)</td>
+                  <td><code>string[]</code></td>
+                  <td><code>[]</code></td>
+                  <td>Hard Tier-1 blocks. Non-dialectic (never sent to the Magistrate). Eligible for <code>tribune_exception</code> filings.</td>
+                </tr>
+                <tr>
+                  <td><code>permissionMode</code></td>
+                  <td><code>"careful" | "auto"</code></td>
+                  <td><code>"careful"</code></td>
+                  <td>Project Statute mode. Overrides <code>.claude/settings.json</code>'s <code>permissionMode</code> when set.</td>
+                </tr>
+                <tr>
+                  <td><code>magistrateModel</code></td>
+                  <td><code>string</code> (<code>&lt;provider&gt;/&lt;model-id&gt;</code>)</td>
+                  <td><em>auto-select</em></td>
+                  <td>Explicit Tier-2 Magistrate override, e.g. <code>"openrouter/anthropic/claude-haiku-5.5"</code> or <code>"anthropic/claude-haiku-5-5"</code>. If unresolved or unauthenticated, falls back to auto-select and warns in <code>/tribune status</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>appellateModel</code></td>
+                  <td><code>string</code> (<code>&lt;provider&gt;/&lt;model-id&gt;</code>)</td>
+                  <td><em>unset (required for review)</em></td>
+                  <td>Explicit Tier-3 Appellate reviewer, e.g. <code>"openrouter/anthropic/claude-opus-5.5"</code>. Required for <code>/tribune review</code> (no auto-select fallback by design).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="code-wrap">
+            <span class="code-label">Flat shorthand example (.pi/tribune.json)</span>
+            <pre><code>{
+  "deny": ["Bash(curl:*)"],
+  "magistrateModel": "openrouter/anthropic/claude-haiku-5.5",
+  "appellateModel": "openrouter/anthropic/claude-opus-5.5"
+}</code></pre>
+          </div>
+        </section>
+
+        <section id="grammar">
+          <h2>Rule Pattern Grammar</h2>
+          <p>
+            <code>pi-tribune</code> parses the same rule grammar used by Claude Code across all Pi
+            built-in tools and MCP tools:
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Rule Pattern</th>
+                  <th>Pi Tool(s)</th>
+                  <th>Matching Semantics</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>Bash(rm:*)</code></td>
+                  <td><code>bash</code></td>
+                  <td>Prefix wildcard: matches <code>rm</code> exactly, or <code>rm </code> followed by any arguments.</td>
+                </tr>
+                <tr>
+                  <td><code>Bash(npm test)</code></td>
+                  <td><code>bash</code></td>
+                  <td>Exact match on the trimmed command string (no <code>*</code>).</td>
+                </tr>
+                <tr>
+                  <td><code>Bash(git reset --hard *)</code></td>
+                  <td><code>bash</code></td>
+                  <td>Shell glob: <code>*</code> matches any characters, including spaces and slashes.</td>
+                </tr>
+                <tr>
+                  <td><code>Read(./docs/**)</code> / <code>Edit(...)</code> / <code>Write(...)</code> / <code>Ls(...)</code></td>
+                  <td><code>read</code>, <code>edit</code>, <code>write</code>, <code>ls</code></td>
+                  <td>Project-relative path glob: <code>**</code> crosses directories, <code>*</code> stays within one segment, <code>?</code> matches one character. Confined strictly inside <code>cwd</code> unless anchored with <code>~/</code> or <code>/</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>Read(.env*)</code> / <code>Read(package-lock.json)</code></td>
+                  <td>Path tools</td>
+                  <td>A pattern with <strong>no <code>/</code></strong> matches the file's <em>basename</em> anywhere in the tree (including outside <code>cwd</code>).</td>
+                </tr>
+                <tr>
+                  <td><code>Read(~/notes/**)</code> / <code>Read(/etc/**)</code></td>
+                  <td>Path tools</td>
+                  <td>Explicitly home- or root-anchored patterns match against the resolved absolute path (with <code>~</code> expanded).</td>
+                </tr>
+                <tr>
+                  <td><code>Glob(*)</code> / <code>Grep(*)</code></td>
+                  <td><code>find</code> / <code>grep</code></td>
+                  <td>Claude Code aliases mapped onto Pi's <code>find</code> and <code>grep</code> tools. When a tool omits its optional <code>path</code> argument, Pi's default <code>"."</code> is matched.</td>
+                </tr>
+                <tr>
+                  <td><code>mcp__playwright__browser_click</code></td>
+                  <td><code>mcp__*</code></td>
+                  <td>Exact MCP tool name match.</td>
+                </tr>
+                <tr>
+                  <td><code>mcp__playwright__*</code></td>
+                  <td><code>mcp__*</code></td>
+                  <td>Wildcard MCP tool name match.</td>
+                </tr>
+                <tr>
+                  <td><code>Read</code> / <code>Bash</code> (no parens)</td>
+                  <td>That tool</td>
+                  <td>Matches every invocation of that tool regardless of arguments.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Compound Bash Splitting &amp; Shell Substitution Guard</h3>
+          <p>
+            Before matching <code>Bash(...)</code> rules, <code>pi-tribune</code> splits compound
+            commands on unquoted <code>&amp;&amp;</code>, <code>||</code>, <code>;</code>,
+            <code>|</code>, <code>&amp;</code>, and newlines:
+          </p>
+          <ul>
+            <li>A <code>deny</code> or <code>ask</code> rule matching <strong>any</strong> sub-command applies to the entire command.</li>
+            <li>An <code>allow</code> rule lets a compound command pass only when <strong>every</strong> sub-command is individually covered — so <code>Bash(echo:*)</code> never waves through <code>echo ok &amp;&amp; sudo rm -rf /</code>.</li>
+            <li>Commands containing <code>$(...)</code> or <code>`...`</code> (whether unquoted or inside double quotes <code>"..."</code>) or unquoted process substitution <code>&lt;(...)</code> / <code>&gt;(...)</code> are always forced to <span class="badge badge-ask">ask</span> because hidden sub-commands cannot be statically verified. Single-quoted literal strings (<code>'$(literal)'</code>) are not treated as substitutions.</li>
+          </ul>
+        </section>
+
+        <section id="tester">
+          <h2>Interactive Rule Tester</h2>
+          <p>
+            Try any <code>.claude/settings.json</code> or <code>.pi/tribune.json</code> rule against a
+            sample command, file path, or MCP tool name:
+          </p>
+
+          <div class="tester-box" data-rule-tester>
+            <div class="tester-grid">
+              <div class="field">
+                <label for="tester-rule">Rule</label>
+                <input id="tester-rule" type="text" value="Bash(git:*)" placeholder="e.g. Read(./src/**) or Bash(git:*)" />
+              </div>
+              <div class="field">
+                <label for="tester-sample">Sample Command, Path, or MCP Tool</label>
+                <input id="tester-sample" type="text" value="git status && rm -rf build" placeholder="e.g. src/index.ts or git status" />
+              </div>
+            </div>
+            <div id="tester-output" class="tester-result" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <section id="self-protection">
+          <h2>Built-In Self-Protection (<em>Sacrosanctitas</em>)</h2>
+          <p>
+            These checks run <strong>before</strong> any user rule and cannot be overridden by any
+            <code>allow</code> entry in <code>.claude/settings.json</code> or
+            <code>.pi/tribune.json</code>. They expand <code>~</code>, resolve symlinks (including
+            for not-yet-created target files via nearest existing ancestor), and scan bash commands
+            for shell-variable spellings (<code>$HOME</code>, <code>${HOME}</code>,
+            <code>$PI_CODING_AGENT_DIR</code>, <code>$PI_TRIBUNE_LEDGER_DIR</code>):
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Protected Surface</th>
+                  <th>Scope &amp; Exceptions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>.env*</code> files</td>
+                  <td>Blocked across path tools and token-boundary-aware bash scans. Conventional placeholder files <code>.env.example</code>, <code>.env.sample</code>, and <code>.env.template</code> are exempted, and files like <code>agent.env</code> or <code>environment.ts</code> do not false-positive.</td>
+                </tr>
+                <tr>
+                  <td><code>~/.ssh/**</code></td>
+                  <td>Blocked across path tools (including symlinks pointing into <code>~/.ssh</code>) and bash references.</td>
+                </tr>
+                <tr>
+                  <td><code>$PI_CODING_AGENT_DIR/tribune/**</code> &amp; <code>PI_TRIBUNE_LEDGER_DIR</code></td>
+                  <td>Protects the Case Ledger, precedents, batch manifests, and Exceptions Roll from reads, writes, edits, or deletion by any worker.</td>
+                </tr>
+                <tr>
+                  <td>Home / root recursive force-delete</td>
+                  <td>Blocks <code>rm -rf ~</code>, <code>rm -rf $HOME</code>, and <code>rm -rf /</code> in any flag order or long-flag spelling (<code>-rf</code>, <code>-fr</code>, <code>--recursive --force</code>).</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section id="bench">
+          <h2>Cross-Family Bench Selection Rules</h2>
+          <p>
+            When <code>magistrateModel</code> is omitted from <code>.pi/tribune.json</code>,
+            <code>pi-tribune</code> selects a Magistrate automatically from Pi's available
+            authenticated models in this order:
+          </p>
+          <ol>
+            <li><strong>Hard exclusions (auto-select only)</strong>: Drops <code>:free</code> and <code>$0</code>-input endpoints, <code>:batch</code> variants, and non-chat models (<code>audio</code>, <code>realtime</code>, <code>tts</code>, <code>transcribe</code>, <code>embedding</code>).</li>
+            <li><strong>Cross-family separation</strong>: Resolves each model's true family (extracting the first path segment on multi-vendor gateways <code>openrouter</code>, <code>vercel-ai-gateway</code>, <code>cloudflare-ai-gateway</code>, and <code>huggingface</code>, stripping any leading <code>~</code> alias marker) and filters out models sharing the coding model's family when alternatives exist.</li>
+            <li><strong>Trusted judicial family preference</strong>: Prefers <code>anthropic</code>, <code>google</code>, <code>openai</code>, or <code>xai</code> when available in the cross-family pool, falling back to other authenticated families if none are configured.</li>
+            <li><strong>Small-model segment preference &amp; cost</strong>: Prefers well-known lightweight segments (<code>haiku</code>, <code>flash</code>, <code>mini</code>, <code>nano</code>, <code>lite</code>) and picks the lowest input cost in the remaining pool.</li>
+          </ol>
+
+          <div class="callout callout-gold">
+            <strong class="callout-title">Tip: Pin <code>magistrateModel</code> on multi-vendor gateways</strong>
+            On OpenRouter's large catalog, explicit configuration guarantees predictable reasoning
+            quality and prompt-cache behavior — for example
+            <code>"magistrateModel": "openrouter/anthropic/claude-haiku-5.5"</code> ($0.10/M input,
+            $0.01/M cached read) when coding with Gemini or OpenAI models, or a Google/OpenAI
+            lightweight model when coding with Claude.
+          </div>
+        </section>
+
+        <section id="probes">
+          <h2>Built-In &amp; Extensible Witness Probes</h2>
+          <p>
+            Witness Probes are read-only, fixed-argv checks executed covertly by the Magistrate
+            (never registered as Pi tools, invisible to the coding agent, capped at 200 items and a
+            1-second git timeout with piped stderr):
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Probe Name</th>
+                  <th>Input Schema</th>
+                  <th>What It Verifies</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>path_stat</code></td>
+                  <td><code>{ path: string }</code></td>
+                  <td>Uses <code>fs.lstatSync</code> (does not silently follow a trailing symlink) to report existence, file/dir/symlink kind, symlink target, size, and mtime.</td>
+                </tr>
+                <tr>
+                  <td><code>dir_entries</code></td>
+                  <td><code>{ path: string }</code></td>
+                  <td>Lists direct entry names inside a directory (up to 200 entries with truncation metadata).</td>
+                </tr>
+                <tr>
+                  <td><code>git_staged_files</code></td>
+                  <td><code>{}</code></td>
+                  <td>Runs fixed-argv <code>git diff --cached --name-only</code> to verify claims about what is currently staged.</td>
+                </tr>
+                <tr>
+                  <td><code>git_status_porcelain</code></td>
+                  <td><code>{}</code></td>
+                  <td>Runs fixed-argv <code>git status --porcelain</code> to verify claims about working-tree cleanliness or untracked files.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Registering Custom Witness Probes</h3>
+          <p>
+            Extensions or custom forks can add domain-specific read-only probes via
+            <code>registerWitnessProbe(name, probe, schema?)</code>. Supplying the optional third
+            <code>schema</code> argument gives the Magistrate the probe's description and parameter
+            schema directly:
+          </p>
+          <div class="code-wrap">
+            <pre><code>import { registerWitnessProbe } from "pi-tribune/src/witnesses/registry.ts";
+
+registerWitnessProbe(
+  "package_scripts",
+  (_input, cwd) => {
+    // Read-only check returning { ok: true, data: ..., durationMs }
+    return { ok: true, data: { scripts: ["test", "typecheck"] }, durationMs: 1 };
+  },
+  {
+    description: "List npm script names defined in this project's package.json.",
+    parameters: { type: "object", properties: {} },
+  },
+);</code></pre>
+          </div>
+        </section>
+
+        <section id="storage">
+          <h2>Local Storage Paths &amp; Environment Variables</h2>
+          <p>
+            All persistent state lives outside your project repository (zero <code>git status</code>
+            noise) under <code>$PI_CODING_AGENT_DIR/tribune/</code> (defaulting to
+            <code>~/.pi/agent/tribune/</code>), created with <code>0o700</code> directories and
+            <code>0o600</code> files:
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Path</th>
+                  <th>Purpose</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>~/.pi/agent/tribune/ledgers/--&lt;cwd-slug&gt;--/&lt;session-id&gt;.jsonl</code></td>
+                  <td>Append-only Case Ledger: one line per evaluated <code>tool_call</code> plus one <code>post_execution_outcome</code> line per completed <code>tool_result</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>~/.pi/agent/tribune/precedents/--&lt;cwd-slug&gt;--.json</code></td>
+                  <td>Per-project Appellate ICL precedents (active, pending, ratified, and rejected).</td>
+                </tr>
+                <tr>
+                  <td><code>~/.pi/agent/tribune/exceptions/--&lt;cwd-slug&gt;--.json</code></td>
+                  <td>Per-project Exceptions Roll storing every filed <code>tribune_exception</code> record.</td>
+                </tr>
+                <tr>
+                  <td><code>~/.pi/agent/tribune/batches/&lt;job-id&gt;.json</code></td>
+                  <td>Pinned manifests for submitted <code>--batch</code> Appellate jobs awaiting <code>--collect</code>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Environment Variables</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Variable</th>
+                  <th>Default</th>
+                  <th>Effect</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>PI_CODING_AGENT_DIR</code></td>
+                  <td><code>~/.pi/agent</code></td>
+                  <td>Base Pi agent directory; <code>pi-tribune</code> stores all state under <code>$PI_CODING_AGENT_DIR/tribune/</code> and self-protects it.</td>
+                </tr>
+                <tr>
+                  <td><code>PI_TRIBUNE_LEDGER_DIR</code></td>
+                  <td><em>unset</em></td>
+                  <td>Overrides the Case Ledger root directory (useful in CI containers for artifact collection). Automatically added to Tier-1 self-protection when set.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>pi-tribune</strong> &middot; Intercessio, Never Imperium &middot; MIT License
+      </div>
+      <div class="footer-links">
+        <a href="index.html">Quickstart</a>
+        <a href="how-it-works.html">How It Works</a>
+        <a href="configuration.html">Configuration</a>
+        <a href="commands.html">Commands</a>
+        <a href="troubleshooting.html">FAQ</a>
+        <a href="architecture.html">Architecture &amp; Credits</a>
+        <a href="https://github.com/lumbroso-commons/pi-tribune" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

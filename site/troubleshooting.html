@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Troubleshooting &amp; FAQ — pi-tribune Documentation</title>
+  <meta name="description" content="Practical troubleshooting and frequently asked questions for pi-tribune: API keys, appellateModel, Edit vs Write rules, local development conflicts, headless stderr output, and batch fallbacks." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="nav-inner">
+      <a class="brand" href="index.html">
+        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <g stroke="#C9A227" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="5" x2="18" y2="29" />
+            <line x1="7" y1="11" x2="29" y2="11" />
+            <path d="M 7 11 L 3 21 A 5 5 0 0 0 11 21 Z" />
+            <path d="M 29 11 L 25 21 A 5 5 0 0 0 33 21 Z" />
+            <line x1="11" y1="30" x2="25" y2="30" />
+          </g>
+        </svg>
+        <span>pi-tribune</span>
+        <span class="brand-version">v0.1.0</span>
+      </a>
+
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
+
+      <nav aria-label="Primary">
+        <ul class="nav-links">
+          <li><a href="index.html">Quickstart</a></li>
+          <li><a href="how-it-works.html">How It Works</a></li>
+          <li><a href="configuration.html">Configuration</a></li>
+          <li><a href="commands.html">Commands</a></li>
+          <li><a href="troubleshooting.html" aria-current="page">FAQ</a></li>
+          <li><a href="architecture.html">Architecture &amp; Credits</a></li>
+        </ul>
+      </nav>
+
+      <div class="nav-ext">
+        <a class="nav-pill" href="https://github.com/lumbroso-commons/pi-tribune" target="_blank" rel="noopener">GitHub</a>
+        <a class="nav-pill" href="https://www.npmjs.com/package/pi-tribune" target="_blank" rel="noopener">npm</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="page-banner">
+    <div class="page-banner-inner">
+      <div class="eyebrow">Operations &amp; Support</div>
+      <h1>Troubleshooting &amp; FAQ</h1>
+      <p>
+        Concrete answers to the real setup, rule-matching, model-selection, and CLI questions that
+        come up when running <code>pi-tribune</code> day to day.
+      </p>
+    </div>
+  </section>
+
+  <main id="main" class="container">
+    <div class="search-bar">
+      <label for="faq-filter" class="skip-link">Filter FAQ entries</label>
+      <input
+        id="faq-filter"
+        class="search-input"
+        type="search"
+        placeholder="Filter questions (e.g. appellateModel, OpenRouter, Write, conflict, stderr, pi-gear)..."
+        data-filter-input
+        data-filter-target=".faq-item"
+      />
+      <p style="margin:6px 2px 0; font-size:0.84rem; color:var(--ink-500);" data-filter-count>10 entries</p>
+    </div>
+
+    <div class="faq-list">
+      <article class="faq-item">
+        <h3>Why do <code>write</code> calls still trigger the Magistrate when <code>.claude/settings.json</code> has <code>Edit(./src/**)</code>?</h3>
+        <p>
+          Claude Code consolidated <code>Write</code> into <code>Edit</code> in
+          <code>.claude/settings.json</code>, whereas Pi exposes <code>edit</code> (targeted
+          replacements) and <code>write</code> (creating or overwriting files) as two separate tools.
+          In <code>pi-tribune@0.1.0</code>, an <code>Edit(...)</code> rule matches only Pi's
+          <code>edit</code> tool.
+        </p>
+        <p>
+          <strong>Fix</strong>: Add matching <code>Write(...)</code> rules alongside
+          <code>Edit(...)</code> in <code>.pi/tribune.json</code> (for example,
+          <code>"allow": ["Write(./src/**)", "Write(./docs/**)"]</code>).
+        </p>
+      </article>
+
+      <article class="faq-item">
+        <h3><code>/tribune review</code> says <code>no tribune.appellateModel configured</code></h3>
+        <p>
+          Unlike the Magistrate bench, Tier-3 Appellate review deliberately has <strong>no
+          auto-select fallback</strong> — a cost-minimizing heuristic picks small models, which is
+          backwards for a frontier retrospective auditor.
+        </p>
+        <p><strong>Fix</strong>: Add an explicit authenticated <code>appellateModel</code> to <code>.pi/tribune.json</code>:</p>
+        <div class="code-wrap">
+          <pre><code>{
+  "appellateModel": "openrouter/anthropic/claude-opus-5.5"
+}</code></pre>
+        </div>
+      </article>
+
+      <article class="faq-item">
+        <h3>How do I know which Magistrate model is actually running (and whether my override worked)?</h3>
+        <p>
+          Run <code>/tribune status</code>. It resolves <code>selectBenchModel()</code> live and
+          prints the exact model ID and selection reason — and prints an explicit
+          <code>&#9888; configured magistrateModel "..." could not be resolved/authenticated</code>
+          warning if your configured string didn't match an authenticated model in Pi's registry.
+        </p>
+        <p>
+          Common pitfall: model IDs differ slightly between direct providers and OpenRouter (e.g.,
+          <code>anthropic/claude-haiku-5-5</code> vs.
+          <code>openrouter/anthropic/claude-haiku-5.5</code>).
+        </p>
+      </article>
+
+      <article class="faq-item">
+        <h3>What happens if I only have one API provider key (no cross-family models available)?</h3>
+        <p>
+          <code>pi-tribune</code> degrades safely in two steps:
+        </p>
+        <ol>
+          <li>If an eligible paid chat model exists in your single available family, auto-select uses it as a same-family fallback (noted in <code>/tribune status</code>).</li>
+          <li>If no eligible paid chat model is authenticated at all (remember <code>:free</code> and <code>:batch</code> endpoints are excluded from auto-select), Tier 2 degrades to Tier 1's interactive human confirmation dialog — <strong>never</strong> to a silent allow.</li>
+        </ol>
+      </article>
+
+      <article class="faq-item">
+        <h3>Why did a compound bash command or <code>echo "$(...)"</code> hit Tier 2 even though <code>Bash(echo:*)</code> is allowed?</h3>
+        <p>
+          That is intentional security behavior. <code>pi-tribune</code> splits compound shell
+          commands on unquoted <code>&amp;&amp;</code>, <code>||</code>, <code>;</code>,
+          <code>|</code>, <code>&amp;</code>, and newlines, requiring <em>every</em> sub-command to
+          match an <code>allow</code> rule. Commands containing <code>$(...)</code> or
+          <code>`...`</code> (unquoted or inside double quotes <code>"..."</code>) or unquoted
+          <code>&lt;(...)</code>/<code>&gt;(...)</code> are always forced to <code>ask</code> because
+          hidden nested commands cannot be statically checked.
+        </p>
+      </article>
+
+      <article class="faq-item">
+        <h3>Why did <code>Read(**/*)</code> not allow reading a file outside my project directory?</h3>
+        <p>
+          Project-relative path globs (such as <code>Read(**/*)</code> or <code>Read(./src/**)</code>)
+          are strictly confined inside your project directory (<code>cwd</code>) so a natural-looking
+          project allow rule can never accidentally fast-pass <code>/etc/passwd</code> or files in
+          <code>../</code>. If you deliberately want to allow a path outside the project, anchor the
+          pattern explicitly with <code>~/</code> or <code>/</code> (for example,
+          <code>Read(~/notes/**)</code>).
+        </p>
+      </article>
+
+      <article class="faq-item">
+        <h3>Local development error: <code>Tool "tribune_exception" conflicts with .../src/index.ts</code></h3>
+        <p>
+          If you already have <code>pi-tribune</code> installed globally in Pi (under
+          <code>~/.pi/agent/extensions/</code> or via <code>pi install</code>) and launch a local
+          checkout with <code>pi -e ./src/index.ts</code>, both copies try to register the
+          <code>tribune_exception</code> tool.
+        </p>
+        <p><strong>Fix</strong>: Pass <code>-ne</code> (<code>--no-extensions</code>) before <code>-e</code>:</p>
+        <div class="code-wrap">
+          <pre><code>pi -ne -e ./src/index.ts</code></pre>
+        </div>
+      </article>
+
+      <article class="faq-item">
+        <h3>Headless scripting: why was stdout empty when running <code>pi -p "/tribune status"</code> in a script?</h3>
+        <p>
+          In headless print mode (<code>pi -p</code>), Pi routes extension <code>console.log</code>
+          output to <strong><code>stderr</code></strong> rather than <code>stdout</code>. If you are
+          capturing <code>/tribune status</code> or <code>/tribune exceptions</code> programmatically,
+          read <code>stderr</code> (or redirect <code>2&gt;&amp;1</code>):
+        </p>
+        <div class="code-wrap">
+          <pre><code>pi --no-session -p "/tribune status" 2&gt;&amp;1</code></pre>
+        </div>
+      </article>
+
+      <article class="faq-item">
+        <h3>What happens if I run <code>/tribune review --batch</code> without <code>pi-gear</code> installed?</h3>
+        <p>
+          <code>pi-tribune</code> probes <code>pi-gear:batch:capabilities</code> with a 2-second
+          timeout. If <code>pi-gear</code> isn't loaded (or declines the batch due to data-retention
+          settings or unsupported provider surface), <code>pi-tribune</code> prints an explicit
+          disclosure line (<code>Batch unavailable (...) — running synchronous review at full 1× rate</code>)
+          and automatically completes the review synchronously. To unlock ~50%-off batch pricing,
+          install <code>pi-gear</code> alongside <code>pi-tribune</code>:
+        </p>
+        <div class="code-wrap">
+          <pre><code>pi install npm:pi-gear</code></pre>
+        </div>
+      </article>
+
+      <article class="faq-item">
+        <h3>How safe is <code>/tribune export</code> to share publicly?</h3>
+        <p>
+          <code>/tribune export</code> is <strong>best-effort sanitization, not a formal secret
+          audit</strong>. It drops all <code>write</code> and <code>edit</code> file payloads
+          unconditionally and pattern-redacts common secret shapes across inputs and Magistrate
+          fields, writing the file with <code>0o600</code> permissions — but custom secret formats
+          that don't match those patterns can still appear, and long hyphenated/slash paths or UUIDs
+          may also be redacted into <code>[REDACTED]</code>. Always skim exported JSON before posting
+          it publicly.
+        </p>
+      </article>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div>
+        <strong>pi-tribune</strong> &middot; Intercessio, Never Imperium &middot; MIT License
+      </div>
+      <div class="footer-links">
+        <a href="index.html">Quickstart</a>
+        <a href="how-it-works.html">How It Works</a>
+        <a href="configuration.html">Configuration</a>
+        <a href="commands.html">Commands</a>
+        <a href="troubleshooting.html">FAQ</a>
+        <a href="architecture.html">Architecture &amp; Credits</a>
+        <a href="https://github.com/lumbroso-commons/pi-tribune" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

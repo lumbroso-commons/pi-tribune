@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0003: Dogfood audit and documentation site architecture
 
 - **Date**: 2026-12-11
-- **Iteration**: 2
+- **Iteration**: 3
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`)
 
@@ -199,7 +199,7 @@ End-to-end live dogfooding of `pi-tribune@0.1.0` inside Pi v1.8.0 and full sourc
 - [x] Route prioritized Part 1 runtime catches to Witness 5 and Graphite 4 via inbox brief — Owner: Lumen 4 (completed 2026-12-11, `e822057`)
 - [x] Ship 6 fast-tracked bug fixes (double-quote `$(...)`, `sameFamilyWarning`, `/tribune status` bench resolution, `grep`/`find`/`ls` path default, `registerWitnessProbe` schema, `~` OpenRouter alias + `permissionMode` precedence) — Owner: Witness 5 (completed 2026-12-11, `a849626`–`5fdd43b`, `324/324` tests green)
 - [ ] Implement the three newly-ratified runtime policy changes (`QST-EDIT-WRITE-COMPAT` Option A, `QST-MAGISTRATE-BENCH-FLOOR` Option B, `QST-CONFIG-SACROSANCTITAS` Option A + explicit-filename override) plus `<prior_tribune_inquiries>` recency scoping and `/tribune export` regex refinement — Owner: Witness 5 (routed via inbox brief)
-- [ ] Build and verify `site/` documentation site + `.github/workflows/pages.yml` + lightweight Vitest docs-drift test, confirming `npm pack --dry-run` stays spotless — Owner: Lumen 4
+- [x] Build and verify `site/` documentation site + `.github/workflows/pages.yml` + lightweight Vitest docs-drift test, confirming `npm pack --dry-run` stays spotless — Owner: Lumen 4 (completed 2026-12-11, `329/329` tests green, `45` files in `npm pack`)
 
 ---
 
@@ -225,6 +225,12 @@ End-to-end live dogfooding of `pi-tribune@0.1.0` inside Pi v1.8.0 and full sourc
 - Contributors: Jérémie Lumbroso (rulings & "digital bar exam" / GPT-6 Luna / Flash Lite / `pi-gear` slow-mode insights), Witness 5 (6 fast-tracked fixes), Graphite 4 (triage), Lumen 4 (ADR synthesis).
 - Changes: Populated `Decision` and `Consequences` sections; updated `Action Items` and `Validation`; transitioned status to `Accepted`.
 - Outcome: `Draft → Accepted`. Ready for Part 2 documentation site implementation and Witness 5's ratified policy fixes.
+
+### Iteration 3 (2026-12-11)
+- Trigger: Part 2 implementation following Jérémie's Option A approval on `QST-DOCS-SITE-STACK`.
+- Contributors: Lumen 4 (`openrouter/google/gemini-4-neon`).
+- Changes: Built the 6-page zero-build Vigilia Indigo (`#2E3A87`) documentation site (`site/index.html`, `site/how-it-works.html`, `site/configuration.html`, `site/commands.html`, `site/troubleshooting.html`, `site/architecture.html`, `site/styles.css`, `site/app.js`, `site/assets/banner.svg`), added `.github/workflows/pages.yml` (`actions/configure-pages@v5` + `upload-pages-artifact@v3` + `deploy-pages@v4`), and added `tests/docs-site.test.ts` enforcing command/config/probe drift checks, Strike №150 separation, internal link integrity, and `package.json` tarball hygiene. Verified `329/329` tests green, `tsc --noEmit` clean, and `npm pack --dry-run` unchanged at `45` files.
+- Outcome: Remains `Accepted`; Part 2 documentation site shipped.
 
 ---
 
