@@ -495,7 +495,7 @@ describe("src/index.ts integration", () => {
       expect(confirmTitle).toBe("pi-tribune — escalated to you");
       expect(confirmMessage).toContain("Magistrate — observed: the command deletes a directory tree. Unverified: whether it is actually a build artifact.");
       expect(confirmMessage).not.toContain("No matching rule"); // the generic line is dropped, not shown alongside the specific one
-      expect(confirmMessage).toContain('Allow this "bash" call?');
+      expect(confirmMessage).toContain('Allow bash: "echo hi"?');
     });
 
     it("a headless escalate (no UI) also includes the Magistrate's findings in the block reason", async () => {
@@ -537,6 +537,80 @@ describe("src/index.ts integration", () => {
       const magistrateIdx = confirmMessage.indexOf("Magistrate — observed:");
       expect(observedIdx).toBeGreaterThanOrEqual(0);
       expect(magistrateIdx).toBeGreaterThan(observedIdx);
+    });
+
+    it("never double-punctuates the Magistrate line when observedFacts/unverifiedClaims already end with their own period (Jérémie's live screenshot, 2026-12-11)", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({
+        available: [bench],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "the command deletes a directory tree.", unverifiedClaims: "whether it is actually a build artifact.", wouldFlipIf: "a scoped path", verdict: "escalate" }) }])],
+      });
+      let confirmMessage = "";
+      const ctx = fakeContext(repo, "session-escalate-double-period", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-escalate-period", toolName: "bash", input: { command: "echo hi" } }, ctx);
+
+      expect(confirmMessage).not.toContain("..");
+      expect(confirmMessage).toContain("Magistrate — observed: the command deletes a directory tree. Unverified: whether it is actually a build artifact.");
+    });
+
+    it("the confirm question includes a compact target summary instead of a bare tool name (Jérémie's live screenshots, 2026-12-11)", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({
+        available: [bench],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "a new file in docs/inbox", unverifiedClaims: "whether it's the right filename", wouldFlipIf: "a different target", verdict: "escalate" }) }])],
+      });
+      let confirmMessage = "";
+      const ctx = fakeContext(repo, "session-escalate-target", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-escalate-write", toolName: "write", input: { path: "docs/inbox/2026-12-11-0009-lumen-completion.md", content: "hello" } }, ctx);
+
+      expect(confirmMessage).toContain('Allow write to "docs/inbox/2026-12-11-0009-lumen-completion.md"?');
+    });
+
+    it("a long bash command's target summary is truncated rather than overflowing the confirm card", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({
+        available: [bench],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "a long command", unverifiedClaims: "none", wouldFlipIf: "nothing", verdict: "escalate" }) }])],
+      });
+      let confirmMessage = "";
+      const ctx = fakeContext(repo, "session-escalate-truncate", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+      const longCommand = `pi -ne --no-session -e ./src/index.ts -p "${"x".repeat(200)}"`;
+
+      await toolCall({ type: "tool_call", toolCallId: "t-escalate-long", toolName: "bash", input: { command: longCommand } }, ctx);
+
+      expect(confirmMessage).toContain("…");
+      expect(confirmMessage).not.toContain(longCommand);
+    });
+
+    it("surfaces a quiet note on the card when the Magistrate was unavailable, explaining why no 'Magistrate — observed:' line appears", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      // No modelRegistry at all -- consultMagistrate has nothing to select from.
+      let confirmMessage = "";
+      const ctx = fakeContext(repo, "session-escalate-unavailable", { confirm: async (_title, message) => { confirmMessage = message; return true; } });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-escalate-unavailable", toolName: "bash", input: { command: "echo hi" } }, ctx);
+
+      expect(confirmMessage).toContain("Magistrate unavailable:");
+      expect(confirmMessage).not.toContain("Magistrate — observed:");
     });
 
     it("the deny-block hint supplies a clean sentence boundary and invites filing an exception via tribune_exception (Mint 5's structural fix, hub ledger №153)", async () => {

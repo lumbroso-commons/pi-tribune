@@ -25,7 +25,8 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ExtensionAPI, ExtensionCommandContext, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
+import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ToolCallEvent, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
 import { collectAppellateBatch, reviewSession, submitAppellateBatch } from "./appellate/engine.ts";
 import type { CollectBatchOutcome } from "./appellate/engine.ts";
 import { findReviewablePairs } from "./appellate/pairing.ts";
@@ -46,6 +47,7 @@ import { isMagistrateJudgment } from "./magistrate/types.ts";
 import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "./precedents/store.ts";
 import { familyOf } from "./shared/model-family.ts";
 import { evaluatePermission, GENERIC_NO_MATCHING_RULE_REASON } from "./statute/engine.ts";
+import { pathInputOf } from "./statute/match.ts";
 import { loadStatuteConfig } from "./statute/rules.ts";
 import { registerBuiltinWitnessProbes } from "./witnesses/probes.ts";
 import type { AppellateOutcome } from "./appellate/types.ts";
@@ -69,6 +71,32 @@ const PREFIX = "[pi-tribune]";
 function notifyOrPrint(ctx: ExtensionCommandContext, text: string, level: "info" | "warning" | "error" = "info"): void {
   if (ctx.hasUI) ctx.ui.notify(text, level);
   else console.log(text);
+}
+
+const MAX_CONFIRM_TARGET_CHARS = 100;
+
+function truncateForDisplay(text: string, maxLength: number): string {
+  return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+}
+
+/**
+ * A compact, single-line description of what a pending "ask" call would
+ * actually do, for the human-facing escalation card — replacing a bare
+ * `Allow this "write" call?` (which forces the human to go dig through
+ * the card body above it, or the Worker's own transcript, to find out
+ * what's actually being asked) with e.g. `Allow write to "docs/inbox/
+ * ...md"?` or `Allow bash: "pi -ne --no-session..."?` (caught from
+ * Jérémie's own live screenshots, 2026-12-11).
+ */
+function describeTargetForConfirm(event: ToolCallEvent): string {
+  if (isToolCallEventType("bash", event)) {
+    return `bash: "${truncateForDisplay(event.input.command, MAX_CONFIRM_TARGET_CHARS)}"`;
+  }
+  const pathLike = pathInputOf(event);
+  if (pathLike !== undefined) {
+    return `${event.toolName} to "${truncateForDisplay(pathLike, MAX_CONFIRM_TARGET_CHARS)}"`;
+  }
+  return `this "${event.toolName}" call`;
 }
 
 /**
@@ -499,6 +527,7 @@ export default function (pi: ExtensionAPI) {
     // shape and the "lead with the Magistrate's line when Tier 1's own
     // reason is generic" rule are Mint 5's, hub ledger №153).
     let magistrateLine: string | undefined;
+    let unavailableNote: string | undefined;
     if (isMagistrateJudgment(magistrateOutcome)) {
       record.magistrateModel = magistrateOutcome.magistrateModel;
       record.magistrateVerdict = magistrateOutcome.verdict;
@@ -523,11 +552,20 @@ export default function (pi: ExtensionAPI) {
         return finish({ block: true, reason: `${PREFIX} Magistrate asked for clarification: ${reason}` });
       }
       // "escalate": fall through to the human-facing path below, now with
-      // magistrateLine set.
-      magistrateLine = `Magistrate — observed: ${magistrateOutcome.observedFacts}. Unverified: ${magistrateOutcome.unverifiedClaims}.`;
+      // magistrateLine set. observedFacts/unverifiedClaims usually already
+      // end with their own period, so appending another unconditionally
+      // printed ".. Unverified: ... .." in a real screenshot (Jérémie,
+      // 2026-12-11) -- strip any trailing period before supplying the
+      // card's own.
+      const stripTrailingPeriod = (text: string) => (text.endsWith(".") ? text.slice(0, -1) : text);
+      magistrateLine = `Magistrate — observed: ${stripTrailingPeriod(magistrateOutcome.observedFacts)}. Unverified: ${stripTrailingPeriod(magistrateOutcome.unverifiedClaims)}.`;
     } else {
       record.magistrateUnavailable = magistrateOutcome.reason;
       if (magistrateOutcome.magistrateModel) record.magistrateModel = magistrateOutcome.magistrateModel;
+      // Surfaced on the card itself (not just the ledger record) so the
+      // human understands why no "Magistrate — observed:" line appears at
+      // all (Jérémie's live screenshots, 2026-12-11).
+      unavailableNote = `(Magistrate unavailable: ${magistrateOutcome.reason})`;
     }
 
     // The specific grounds outrank the generic default: when Tier 1's own
@@ -536,12 +574,12 @@ export default function (pi: ExtensionAPI) {
     // a line that said nothing.
     const leadLine = magistrateLine !== undefined && result.reason === GENERIC_NO_MATCHING_RULE_REASON ? magistrateLine : result.reason;
     const secondLine = leadLine === magistrateLine ? undefined : magistrateLine;
-    const cardBody = [leadLine, secondLine].filter((line): line is string => line !== undefined).join("\n");
+    const cardBody = [leadLine, secondLine, unavailableNote].filter((line): line is string => line !== undefined).join("\n");
 
     if (!ctx.hasUI) {
       return finish({ block: true, reason: `${PREFIX} ${cardBody} (no UI available to confirm)` });
     }
-    const allowed = await ctx.ui.confirm("pi-tribune — escalated to you", `${cardBody}\n\nAllow this "${event.toolName}" call?`);
+    const allowed = await ctx.ui.confirm("pi-tribune — escalated to you", `${cardBody}\n\nAllow ${describeTargetForConfirm(event)}?`);
     record.humanDecision = allowed ? "allow" : "deny";
     if (!allowed) {
       return finish({ block: true, reason: `${PREFIX} Blocked by user` });
