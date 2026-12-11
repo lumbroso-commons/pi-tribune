@@ -17,6 +17,27 @@
  *   `Bearer ...`, and a generic long-token catch-all), replaced with
  *   `[REDACTED]`. A secret that doesn't match one of those shapes can
  *   still slip through — this is pattern-matching, not secret detection.
+ * - The generic catch-all skips a match that looks like a benign path
+ *   segment or dated slug rather than redacting it unconditionally
+ *   (Lumen 4's live catch, 2026-12-11): `/tribune export`ing a real
+ *   133-record Case Ledger showed it redacting ordinary relative file
+ *   paths and inbox filenames (`docs/inbox/2026-12-11-...md`) into
+ *   `[REDACTED]`, since this project's own dated, dash-separated slugs
+ *   (no `/` required at all — the filename component alone is routinely
+ *   60-100+ characters) run past the 32-character minimum in the same
+ *   charset a long token does; merely excluding `/` from the character
+ *   class (tried first) does not fix this, since the offending run is a
+ *   single path *segment*, not something spanning a `/`. `isBenignSlugOrPath`
+ *   skips a match immediately preceded by `/` (a path segment), one
+ *   immediately followed by a recognized file extension (`.md`, `.ts`,
+ *   ...), one shaped like this project's own `YYYY-MM-DD-...` dated
+ *   filename convention, or a standard UUIDv4 — all identifiable from the
+ *   match's own text and surrounding context, with no secret shape in
+ *   common with any of them. Real secrets this pattern exists to catch
+ *   (bearer tokens, hex hashes, contiguous base64 blobs) don't fit any of
+ *   those shapes; the specific, prefix-anchored patterns above (`sk-...`,
+ *   `ghp_...`, ...) are untouched regardless and still catch a key that
+ *   happens to contain one of these same characters.
  * - The same pattern scan also runs over `tier1Reason`/`observedFacts`/
  *   `unverifiedClaims`/`wouldFlipIf`/`inquiry`/`witnessChecks` — not just
  *   `input`. Fixed after Graphite 4's cross-family catch (ADR-0001
@@ -28,21 +49,39 @@ import { readLedgerFile } from "./reader.ts";
 import type { PostExecutionOutcomeRecord, CaseLedgerRecord } from "./types.ts";
 import { isPostExecutionOutcomeRecord } from "./types.ts";
 
-const SECRET_PATTERNS: RegExp[] = [
+const SPECIFIC_SECRET_PATTERNS: RegExp[] = [
   /\bsk-[A-Za-z0-9_-]{10,}\b/g,
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
   /\bAKIA[0-9A-Z]{12,}\b/g,
   /\bAIza[0-9A-Za-z_-]{20,}\b/g,
   /\bBearer\s+\S+/gi,
   /\bAuthorization:\s*\S+/gi,
-  /\b[A-Za-z0-9+/_-]{32,}={0,2}\b/g,
 ];
+
+/** This project's own dated-filename/brief/ADR-slug convention (e.g. `2026-12-11-0009-lumen-completion-...`). */
+const DATED_SLUG_PATTERN = /^\d{4}-\d{2}-\d{2}-/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FILE_EXTENSION_PATTERN = /^\.(?:md|ts|tsx|js|jsx|json|ya?ml|svg|png|txt|mjs)\b/;
+const GENERIC_TOKEN_PATTERN = /\b[A-Za-z0-9+_-]{32,}={0,2}\b/g;
+
+/**
+ * True for a matched run that reads as a benign path segment or dated
+ * slug rather than a secret — see this module's header comment.
+ */
+function isBenignSlugOrPath(match: string, offset: number, full: string): boolean {
+  if (DATED_SLUG_PATTERN.test(match)) return true;
+  if (UUID_PATTERN.test(match)) return true;
+  if (full[offset - 1] === "/") return true;
+  const following = full.slice(offset + match.length, offset + match.length + 6);
+  return FILE_EXTENSION_PATTERN.test(following);
+}
 
 function redactSecrets(value: string): string {
   let result = value;
-  for (const pattern of SECRET_PATTERNS) {
+  for (const pattern of SPECIFIC_SECRET_PATTERNS) {
     result = result.replace(pattern, "[REDACTED]");
   }
+  result = result.replace(GENERIC_TOKEN_PATTERN, (match, offset: number, full: string) => (isBenignSlugOrPath(match, offset, full) ? match : "[REDACTED]"));
   return result;
 }
 

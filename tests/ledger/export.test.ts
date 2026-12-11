@@ -95,6 +95,27 @@ describe("sanitizeRecordForExport", () => {
       expect(sanitized.observedFacts).toBe("the command only echoes a literal string");
       expect(sanitized.wouldFlipIf).toBe("it actually wrote to disk");
     });
+
+    it("does not redact a long workspace-relative file path or inbox filename, even past the generic catch-all's 32-char minimum (Lumen 4's live catch, 2026-12-11)", () => {
+      // Bug: /tribune exporting a real 133-record Case Ledger showed the
+      // generic long-token catch-all redacting ordinary relative file
+      // paths and dated inbox filenames into [REDACTED] -- they're well
+      // over 32 characters in the exact charset (letters, digits, "/",
+      // "-", "_") a long token shares.
+      const longPath = "docs/inbox/2026-12-11-0009-lumen-completion-founding-consent-and-first-impressions";
+      const r = record({ tool: "read", input: { path: `${longPath}.md` } });
+      const sanitized = sanitizeRecordForExport(r);
+      expect(sanitized.input.secretsRedacted).toBe(false);
+      expect(sanitized.input.preview).toContain(longPath);
+      expect(sanitized.input.preview).not.toContain("[REDACTED]");
+    });
+
+    it("still redacts a real secret even when the generic catch-all can no longer match across a path separator", () => {
+      const r = record({ tool: "bash", input: { command: "echo x1234567890123456789012345678901234567890y" } });
+      const sanitized = sanitizeRecordForExport(r);
+      expect(sanitized.input.secretsRedacted).toBe(true);
+      expect(sanitized.input.preview).toContain("[REDACTED]");
+    });
   });
 });
 
