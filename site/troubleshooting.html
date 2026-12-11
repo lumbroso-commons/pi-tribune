@@ -13,17 +13,13 @@
   <header class="site-header">
     <div class="nav-inner">
       <a class="brand" href="index.html">
-        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-          <g stroke="#C9A227" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="5" x2="18" y2="29" />
-            <line x1="7" y1="11" x2="29" y2="11" />
-            <path d="M 7 11 L 3 21 A 5 5 0 0 0 11 21 Z" />
-            <path d="M 29 11 L 25 21 A 5 5 0 0 0 33 21 Z" />
-            <line x1="11" y1="30" x2="25" y2="30" />
-          </g>
+        <!-- Phosphor Icons (MIT): bank-duotone -->
+        <svg class="brand-mark" viewBox="0 0 256 256" fill="#C9A227" aria-hidden="true">
+          <path d="M232,96H24L128,32Z" opacity="0.28"/>
+          <path d="M24,104H48v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16H208V104h24a8,8,0,0,0,4.19-14.81l-104-64a8,8,0,0,0-8.38,0l-104,64A8,8,0,0,0,24,104Zm40,0H96v64H64Zm80,0v64H112V104Zm48,64H160V104h32ZM128,41.39,203.74,88H52.26ZM248,208a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H240A8,8,0,0,1,248,208Z"/>
         </svg>
         <span>pi-tribune</span>
-        <span class="brand-version">v0.1.0</span>
+        <span class="brand-version">v0.1.1</span>
       </a>
 
       <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
@@ -73,18 +69,20 @@
 
     <div class="faq-list">
       <article class="faq-item">
-        <h3>Why do <code>write</code> calls still trigger the Magistrate when <code>.claude/settings.json</code> has <code>Edit(./src/**)</code>?</h3>
+        <h3>How do <code>Edit(...)</code> vs. <code>Write(...)</code> rules work between <code>.claude/settings.json</code> and <code>.pi/tribune.json</code>?</h3>
         <p>
           Claude Code consolidated <code>Write</code> into <code>Edit</code> in
-          <code>.claude/settings.json</code>, whereas Pi exposes <code>edit</code> (targeted
-          replacements) and <code>write</code> (creating or overwriting files) as two separate tools.
-          In <code>pi-tribune@0.1.0</code>, an <code>Edit(...)</code> rule matches only Pi's
-          <code>edit</code> tool.
+          <code>.claude/settings.json</code>, whereas Pi separates <code>edit</code> and
+          <code>write</code>. By default (<code>"claudeEditImpliesWrite": true</code>),
+          <code>Edit(...)</code> rules loaded from <code>.claude/settings.json</code> automatically
+          match both <code>edit</code> and <code>write</code> across <code>allow</code>,
+          <code>ask</code>, and <code>deny</code>.
         </p>
         <p>
-          <strong>Fix</strong>: Add matching <code>Write(...)</code> rules alongside
-          <code>Edit(...)</code> in <code>.pi/tribune.json</code> (for example,
-          <code>"allow": ["Write(./src/**)", "Write(./docs/**)"]</code>).
+          Rules written directly in <code>.pi/tribune.json</code> stay surgical (<code>Edit</code>
+          matches only <code>edit</code>; <code>Write</code> matches only <code>write</code>). To
+          disable the <code>.claude/settings.json</code> expansion as well, set
+          <code>"claudeEditImpliesWrite": false</code> in <code>.pi/tribune.json</code>.
         </p>
       </article>
 

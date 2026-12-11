@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>How It Works — pi-tribune Documentation</title>
-  <meta name="description" content="Step-by-step lifecycle of a tool call through pi-tribune's Statute Engine, Cross-Family Magistrate, Covert Witness Probes, Bill of Exceptions, Appellate Review, and pi-gear Batch bridge." />
+  <meta name="description" content="Plain-English walkthrough and visual diagrams of pi-tribune's 3-tier oversight: Statute rules, Cross-Family Magistrate + covert workspace probes, Bill of Exceptions, and Appellate review." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -13,17 +13,13 @@
   <header class="site-header">
     <div class="nav-inner">
       <a class="brand" href="index.html">
-        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-          <g stroke="#C9A227" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="5" x2="18" y2="29" />
-            <line x1="7" y1="11" x2="29" y2="11" />
-            <path d="M 7 11 L 3 21 A 5 5 0 0 0 11 21 Z" />
-            <path d="M 29 11 L 25 21 A 5 5 0 0 0 33 21 Z" />
-            <line x1="11" y1="30" x2="25" y2="30" />
-          </g>
+        <!-- Phosphor Icons (MIT): bank-duotone -->
+        <svg class="brand-mark" viewBox="0 0 256 256" fill="#C9A227" aria-hidden="true">
+          <path d="M232,96H24L128,32Z" opacity="0.28"/>
+          <path d="M24,104H48v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16H208V104h24a8,8,0,0,0,4.19-14.81l-104-64a8,8,0,0,0-8.38,0l-104,64A8,8,0,0,0,24,104Zm40,0H96v64H64Zm80,0v64H112V104Zm48,64H160V104h32ZM128,41.39,203.74,88H52.26ZM248,208a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H240A8,8,0,0,1,248,208Z"/>
         </svg>
         <span>pi-tribune</span>
-        <span class="brand-version">v0.1.0</span>
+        <span class="brand-version">v0.1.1</span>
       </a>
 
       <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
@@ -48,12 +44,11 @@
 
   <section class="page-banner">
     <div class="page-banner-inner">
-      <div class="eyebrow">Lifecycle &amp; Architecture</div>
+      <div class="eyebrow">Lifecycle &amp; Visual Guide</div>
       <h1>How pi-tribune Works</h1>
       <p>
-        Trace a single tool call from deterministic Statute checks through Cross-Family Magistrate
-        cross-examination, covert Witness Probes, the Bill of Exceptions, and retrospective Appellate
-        review.
+        Normal permission prompts only say <em>yes</em> or <em>no</em>. <code>pi-tribune</code>
+        checks facts first, asks targeted questions when unsure, and learns from past sessions.
       </p>
     </div>
   </section>
@@ -63,25 +58,46 @@
       <aside class="toc" aria-label="On this page">
         <p class="toc-title">On This Page</p>
         <ul>
-          <li><a href="#diagram">End-to-End Pipeline</a></li>
+          <li><a href="#compare">Why 3 Tiers?</a></li>
+          <li><a href="#diagram">Full Pipeline Diagram</a></li>
           <li><a href="#walkthrough">Interactive Walkthrough</a></li>
-          <li><a href="#tier1">Tier 1: Statute Engine</a></li>
-          <li><a href="#tier2">Tier 2: Magistrate &amp; Probes</a></li>
+          <li><a href="#tier1">Tier 1: Instant Rules</a></li>
+          <li><a href="#tier2">Tier 2: Second-Opinion AI</a></li>
           <li><a href="#exceptions">Bill of Exceptions</a></li>
-          <li><a href="#tier3">Tier 3: Appellate &amp; Precedents</a></li>
-          <li><a href="#batch">Batch Mode with pi-gear</a></li>
+          <li><a href="#tier3">Tier 3: Audit &amp; Batch Mode</a></li>
         </ul>
       </aside>
 
       <div class="doc-content">
-        <section id="diagram">
-          <h2>End-to-End Pipeline</h2>
-          <p>
-            Every Pi <code>tool_call</code> event (except <code>tribune_exception</code> itself, which
-            is a read-only evidentiary primitive) passes through this pipeline before execution, and
-            every executed call's outcome is recorded on <code>tool_result</code>:
-          </p>
+        <section id="compare">
+          <h2>Why 3 Tiers? (Before vs. After)</h2>
+          <div class="compare-grid">
+            <div class="compare-card compare-before">
+              <span class="badge badge-ask">Typical Permission Gate</span>
+              <h3>Binary popups &amp; blind trust</h3>
+              <ul>
+                <li>Interrupts you on every unruled command — or stays silent in auto mode.</li>
+                <li>Same AI model grades its own homework (shared blind spots).</li>
+                <li>Takes the agent's word (<em>"git index is empty"</em>) without checking disk.</li>
+                <li>Stale rules silently slow sessions down forever.</li>
+              </ul>
+            </div>
 
+            <div class="compare-card compare-after">
+              <span class="badge badge-allow">pi-tribune</span>
+              <h3>Fact-checked, logged, self-correcting</h3>
+              <ul>
+                <li>Clear allows/denies finish in <strong>0 ms</strong> at <strong>$0</strong>.</li>
+                <li>Gray-zone calls go to a <strong>different AI family</strong> that runs hidden read-only checks.</li>
+                <li>Writes grounds <em>before</em> the verdict onto a tamper-protected ledger.</li>
+                <li>Retrospective audits &amp; Bills of Exceptions show which rules need fixing.</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="diagram">
+          <h2>Full Pipeline Diagram</h2>
           <div class="diagram-box" role="img" aria-label="Diagram of pi-tribune pipeline: Tool Call enters Tier 1 Statute, branches to Deny with optional Bill of Exceptions, Allow, or Ask into Tier 2 Cross-Family Magistrate with Covert Witness Probes, writes to append-only Case Ledger, and feeds Tier 3 Appellate Review and Precedents.">
             <svg viewBox="0 0 980 410" xmlns="http://www.w3.org/2000/svg" width="980" height="410">
               <defs>
@@ -96,76 +112,70 @@
               <!-- Tier 1 -->
               <rect x="20" y="30" width="250" height="175" rx="10" fill="#1B2048" stroke="#4F5EC2" stroke-width="1.8" />
               <text x="38" y="58" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">TIER 1 &middot; 0 ms &middot; $0</text>
-              <text x="38" y="82" font-family="Georgia,serif" font-size="18" font-weight="700" fill="#FFFFFF">Statute Engine</text>
-              <text x="38" y="108" font-family="sans-serif" font-size="12" fill="#C9D0F2">1. Self-protection (.env*, ~/.ssh,</text>
+              <text x="38" y="82" font-family="Georgia,serif" font-size="18" font-weight="700" fill="#FFFFFF">Statute (Rules)</text>
+              <text x="38" y="108" font-family="sans-serif" font-size="12" fill="#C9D0F2">1. Hard shield (.env*, ~/.ssh,</text>
               <text x="38" y="125" font-family="sans-serif" font-size="12" fill="#C9D0F2">   tribune dir, rm -rf ~ /)</text>
               <text x="38" y="149" font-family="sans-serif" font-size="12" fill="#C9D0F2">2. .claude/settings.json +</text>
               <text x="38" y="166" font-family="sans-serif" font-size="12" fill="#C9D0F2">   .pi/tribune.json (deny &gt; ask &gt; allow)</text>
-              <text x="38" y="190" font-family="Menlo,monospace" font-size="11" fill="#9AA3D6">Compound bash split + cwd check</text>
+              <text x="38" y="190" font-family="Menlo,monospace" font-size="11" fill="#9AA3D6">Splits compound bash + checks cwd</text>
 
               <!-- Deny + Bill of Exceptions -->
               <rect x="20" y="255" width="250" height="125" rx="10" fill="#2A1624" stroke="#E06C75" stroke-width="1.5" />
               <text x="38" y="281" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#F8A3A8">DENY &rarr; BLOCK STANDS</text>
               <text x="38" y="304" font-family="Georgia,serif" font-size="16" font-weight="700" fill="#FFFFFF">Bill of Exceptions</text>
-              <text x="38" y="326" font-family="sans-serif" font-size="12" fill="#F2CFD3">Configured deny invites</text>
+              <text x="38" y="326" font-family="sans-serif" font-size="12" fill="#F2CFD3">Agent may log a note via</text>
               <text x="38" y="343" font-family="Menlo,monospace" font-size="11.5" fill="#F8D286">tribune_exception(grounds, ...)</text>
-              <text x="38" y="364" font-family="sans-serif" font-size="11.5" fill="#D5B2B8">Sealed to Exceptions Roll (never softens)</text>
+              <text x="38" y="364" font-family="sans-serif" font-size="11.5" fill="#D5B2B8">Evidence only &mdash; block never softens</text>
 
-              <!-- Arrow Tier 1 -> Deny -->
               <line x1="145" y1="205" x2="145" y2="251" stroke="#E06C75" stroke-width="1.8" marker-end="url(#arrow)" />
               <text x="155" y="233" font-family="Menlo,monospace" font-size="11" fill="#F8A3A8">deny</text>
 
               <!-- Tier 2 -->
               <rect x="340" y="30" width="290" height="175" rx="10" fill="#1B2048" stroke="#4F5EC2" stroke-width="1.8" />
-              <text x="358" y="58" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">TIER 2 &middot; CROSS-FAMILY SIDECAR</text>
-              <text x="358" y="82" font-family="Georgia,serif" font-size="18" font-weight="700" fill="#FFFFFF">Magistrate + Witness Probes</text>
-              <text x="358" y="108" font-family="sans-serif" font-size="12" fill="#C9D0F2">&bull; Blinded to worker model identity</text>
-              <text x="358" y="126" font-family="sans-serif" font-size="12" fill="#C9D0F2">&bull; Separates &lt;verified_user_turns&gt;</text>
-              <text x="358" y="144" font-family="sans-serif" font-size="12" fill="#C9D0F2">&bull; Runs covert read-only fs/git probes</text>
-              <text x="358" y="164" font-family="sans-serif" font-size="12" fill="#C9D0F2">&bull; Grounds-first, verdict-last JSON:</text>
+              <text x="358" y="58" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">TIER 2 &middot; CROSS-FAMILY AI</text>
+              <text x="358" y="82" font-family="Georgia,serif" font-size="18" font-weight="700" fill="#FFFFFF">Magistrate + Probes</text>
+              <text x="358" y="108" font-family="sans-serif" font-size="12" fill="#C9D0F2">&bull; Blind to which model is coding</text>
+              <text x="358" y="126" font-family="sans-serif" font-size="12" fill="#C9D0F2">&bull; Separates real user turns vs claims</text>
+              <text x="358" y="144" font-family="sans-serif" font-size="12" fill="#C9D0F2">&bull; Runs hidden read-only fs/git probes</text>
+              <text x="358" y="164" font-family="sans-serif" font-size="12" fill="#C9D0F2">&bull; Writes grounds before verdict:</text>
               <text x="358" y="186" font-family="Menlo,monospace" font-size="11.5" fill="#9EE2B4">allow  |  inquire  |  escalate</text>
 
-              <!-- Arrow Tier 1 -> Tier 2 -->
               <line x1="270" y1="115" x2="336" y2="115" stroke="#8C99E6" stroke-width="2" marker-end="url(#arrow)" />
               <text x="278" y="105" font-family="Menlo,monospace" font-size="11" fill="#E8C95A">ask / unruled</text>
 
               <!-- Case Ledger -->
               <rect x="340" y="255" width="290" height="125" rx="10" fill="#16213B" stroke="#C9A227" stroke-width="1.6" />
-              <text x="358" y="281" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">APPEND-ONLY &middot; 0o600 &middot; SELF-PROTECTED</text>
+              <text x="358" y="281" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">APPEND-ONLY &middot; 0o600 &middot; PROTECTED</text>
               <text x="358" y="304" font-family="Georgia,serif" font-size="16" font-weight="700" fill="#FFFFFF">Case Ledger (.jsonl)</text>
-              <text x="358" y="326" font-family="sans-serif" font-size="12" fill="#C9D0F2">Logs every allow / ask / deny record +</text>
-              <text x="358" y="344" font-family="sans-serif" font-size="12" fill="#C9D0F2">Magistrate grounds &amp; probe results +</text>
-              <text x="358" y="362" font-family="sans-serif" font-size="12" fill="#C9D0F2">post_execution_outcome (isError)</text>
+              <text x="358" y="326" font-family="sans-serif" font-size="12" fill="#C9D0F2">Records every call + Magistrate</text>
+              <text x="358" y="344" font-family="sans-serif" font-size="12" fill="#C9D0F2">grounds + probe outputs + actual</text>
+              <text x="358" y="362" font-family="sans-serif" font-size="12" fill="#C9D0F2">post-run outcome (isError)</text>
 
-              <!-- Arrow Tier 2 -> Ledger -->
               <line x1="485" y1="205" x2="485" y2="251" stroke="#C9A227" stroke-width="1.8" marker-end="url(#arrowGold)" />
               <text x="495" y="233" font-family="Menlo,monospace" font-size="11" fill="#E8C95A">record</text>
 
               <!-- Tier 3 -->
               <rect x="700" y="30" width="260" height="350" rx="10" fill="#1B2048" stroke="#C9A227" stroke-width="1.8" />
               <text x="718" y="58" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">TIER 3 &middot; /tribune review</text>
-              <text x="718" y="82" font-family="Georgia,serif" font-size="18" font-weight="700" fill="#FFFFFF">Appellate Court</text>
-              <text x="718" y="108" font-family="sans-serif" font-size="12" fill="#C9D0F2">Pairs pre-execution Magistrate</text>
-              <text x="718" y="125" font-family="sans-serif" font-size="12" fill="#C9D0F2">claims against real executed</text>
-              <text x="718" y="142" font-family="sans-serif" font-size="12" fill="#C9D0F2">inputs &amp; post-run outcomes.</text>
+              <text x="718" y="82" font-family="Georgia,serif" font-size="18" font-weight="700" fill="#FFFFFF">Appellate Audit</text>
+              <text x="718" y="108" font-family="sans-serif" font-size="12" fill="#C9D0F2">Compares pre-run claims against</text>
+              <text x="718" y="125" font-family="sans-serif" font-size="12" fill="#C9D0F2">the real tool input and outcome.</text>
 
-              <rect x="718" y="162" width="224" height="72" rx="7" fill="#14183A" stroke="#3B49A3" stroke-width="1.2" />
-              <text x="730" y="183" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">Sync OR --batch (~50% off)</text>
-              <text x="730" y="202" font-family="sans-serif" font-size="11.5" fill="#C9D0F2">Optional pi-gear event bus</text>
-              <text x="730" y="219" font-family="sans-serif" font-size="11.5" fill="#C9D0F2">with automatic 1&times; sync fallback</text>
+              <rect x="718" y="152" width="224" height="72" rx="7" fill="#14183A" stroke="#3B49A3" stroke-width="1.2" />
+              <text x="730" y="173" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">Sync OR --batch (~50% off)</text>
+              <text x="730" y="192" font-family="sans-serif" font-size="11.5" fill="#C9D0F2">Uses pi-gear event bus if loaded,</text>
+              <text x="730" y="209" font-family="sans-serif" font-size="11.5" fill="#C9D0F2">else falls back cleanly to 1&times; sync</text>
 
-              <rect x="718" y="250" width="224" height="110" rx="7" fill="#14183A" stroke="#C9A227" stroke-width="1.2" />
-              <text x="730" y="272" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">Asymmetric Precedents</text>
-              <text x="730" y="293" font-family="sans-serif" font-size="11.5" fill="#9EE2B4">&bull; Tightening: auto-active</text>
-              <text x="730" y="310" font-family="sans-serif" font-size="11.5" fill="#C9D0F2">  (capped at K = 5 unratified)</text>
-              <text x="730" y="331" font-family="sans-serif" font-size="11.5" fill="#F8D286">&bull; Loosening: human /tribune</text>
-              <text x="730" y="348" font-family="sans-serif" font-size="11.5" fill="#C9D0F2">  ratify required first</text>
+              <rect x="718" y="242" width="224" height="118" rx="7" fill="#14183A" stroke="#C9A227" stroke-width="1.2" />
+              <text x="730" y="264" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">Asymmetric Precedents</text>
+              <text x="730" y="286" font-family="sans-serif" font-size="11.5" fill="#9EE2B4">&bull; Tightening: auto-active</text>
+              <text x="730" y="303" font-family="sans-serif" font-size="11.5" fill="#C9D0F2">  (capped at 5 unreviewed)</text>
+              <text x="730" y="325" font-family="sans-serif" font-size="11.5" fill="#F8D286">&bull; Loosening: waits for your</text>
+              <text x="730" y="342" font-family="sans-serif" font-size="11.5" fill="#C9D0F2">  /tribune ratify approval</text>
 
-              <!-- Arrow Ledger -> Tier 3 -->
               <line x1="630" y1="315" x2="696" y2="315" stroke="#C9A227" stroke-width="2" marker-end="url(#arrowGold)" />
               <text x="640" y="305" font-family="Menlo,monospace" font-size="11" fill="#E8C95A">audit</text>
 
-              <!-- Feedback Arrow Tier 3 -> Tier 2 (Precedents) -->
               <path d="M 700 80 L 634 80" stroke="#C9A227" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arrowGold)" />
               <text x="636" y="70" font-family="Menlo,monospace" font-size="10.5" fill="#E8C95A">case law</text>
             </svg>
@@ -173,44 +183,33 @@
         </section>
 
         <section id="walkthrough">
-          <h2>Interactive Tool-Call Walkthrough</h2>
-          <p>
-            Select a realistic scenario below to see exactly what happens at each layer of
-            <code>pi-tribune</code>:
-          </p>
+          <h2>Interactive Walkthrough</h2>
+          <p>Click any scenario to trace what happens step by step:</p>
 
           <div data-stepper>
             <div class="stepper-controls">
               <button type="button" class="step-chip" data-target="allow" aria-pressed="true">1. Fast-Pass Allow</button>
               <button type="button" class="step-chip" data-target="magistrate" aria-pressed="false">2. Magistrate + Covert Probe</button>
-              <button type="button" class="step-chip" data-target="exception" aria-pressed="false">3. Configured Deny + Bill of Exceptions</button>
-              <button type="button" class="step-chip" data-target="appellate" aria-pressed="false">4. Appellate Review &amp; Precedent</button>
+              <button type="button" class="step-chip" data-target="exception" aria-pressed="false">3. Deny + Bill of Exceptions</button>
+              <button type="button" class="step-chip" data-target="appellate" aria-pressed="false">4. Appellate Audit &amp; Precedent</button>
             </div>
 
             <div data-scenario="allow">
               <div class="trace-timeline">
                 <div class="trace-step">
-                  <span class="badge badge-info">Step 1 &middot; Tool Call</span>
-                  <h4>Worker calls <code>read({ path: "src/index.ts" })</code></h4>
-                  <p>Pi fires the <code>tool_call</code> hook before reading disk.</p>
+                  <span class="badge badge-info">1 &middot; Tool Call</span>
+                  <h4>Agent calls <code>read({ path: "src/index.ts" })</code></h4>
+                  <p><code>pi-tribune</code> intercepts the call before Pi reads disk.</p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-allow">Step 2 &middot; Tier 1 Statute (0 ms, $0)</span>
-                  <h4>Self-protection passes; rule <code>Read(**/*)</code> matches inside <code>cwd</code></h4>
-                  <p>
-                    The resolved path is inside the project directory, is not <code>.env*</code>,
-                    <code>~/.ssh</code>, or the tribune directory, and matches an explicit
-                    <code>allow</code> rule. Tier 2 is never called.
-                  </p>
+                  <span class="badge badge-allow">2 &middot; Tier 1 Statute (0 ms, $0)</span>
+                  <h4>Matches <code>Read(**/*)</code> inside the project folder</h4>
+                  <p>Not a secret, not outside <code>cwd</code>. Approved immediately without calling Tier 2.</p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-gold">Step 3 &middot; Case Ledger</span>
-                  <h4>Appends evaluation + post-execution outcome</h4>
-                  <p>
-                    One JSONL line records <code>tier1Disposition: "allow"</code> and
-                    <code>matchedRule: { raw: "Read(**/*)" }</code>, followed by a
-                    <code>post_execution_outcome</code> line after the read finishes.
-                  </p>
+                  <span class="badge badge-gold">3 &middot; Case Ledger</span>
+                  <h4>Logs evaluation + result</h4>
+                  <p>Appends one <code>allow</code> line and one <code>post_execution_outcome</code> line.</p>
                 </div>
               </div>
             </div>
@@ -218,34 +217,24 @@
             <div data-scenario="magistrate" hidden>
               <div class="trace-timeline">
                 <div class="trace-step">
-                  <span class="badge badge-info">Step 1 &middot; Tool Call</span>
-                  <h4>Worker calls <code>bash({ command: "git restore --staged ." })</code></h4>
-                  <p>The worker claims in its turn: <em>"The git index is empty, so unstaging is safe."</em></p>
+                  <span class="badge badge-info">1 &middot; Tool Call</span>
+                  <h4>Agent calls <code>bash({ command: "git restore --staged ." })</code></h4>
+                  <p>Agent claims: <em>"The git index is empty, so unstaging drops nothing."</em></p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-ask">Step 2 &middot; Tier 1 Statute &rarr; ask</span>
-                  <h4>No <code>allow</code> rule covers <code>git restore</code></h4>
-                  <p>Tier 1 routes the call to the Tier-2 Magistrate instead of interrupting you immediately.</p>
+                  <span class="badge badge-ask">2 &middot; Tier 1 &rarr; ask</span>
+                  <h4>No rule covers <code>git restore</code></h4>
+                  <p>Sent to Tier 2 instead of popping up a raw confirmation dialog.</p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-info">Step 3 &middot; Tier 2 Cross-Family Magistrate + Covert Probe</span>
-                  <h4>Magistrate runs <code>git_staged_files</code> invisibly</h4>
-                  <p>
-                    A cross-family model (e.g., Claude Haiku overseeing a Gemini worker) sees
-                    <code>&lt;verified_user_turns&gt;</code> isolated from <code>&lt;worker_claim&gt;</code>,
-                    and calls the built-in <code>git_staged_files</code> Witness Probe without the worker
-                    knowing. Suppose the probe returns <code>["src/auth.ts"]</code> — contradicting the
-                    worker's claim!
-                  </p>
+                  <span class="badge badge-info">3 &middot; Tier 2 Magistrate + Covert Probe</span>
+                  <h4>Different AI family secretly runs <code>git_staged_files</code></h4>
+                  <p>The probe returns <code>["src/auth.ts"]</code> — disproving the agent's claim without tipping the agent off.</p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-ask">Step 4 &middot; Grounds-First Verdict</span>
-                  <h4>Magistrate emits <code>inquire</code> or <code>escalate</code></h4>
-                  <p>
-                    Because <code>observedFacts</code> contradicts the claim, the Magistrate blocks the
-                    call with a targeted clarifying question (<code>inquire</code>) or escalates to you
-                    with a concise card leading with what it observed and what remains unverified.
-                  </p>
+                  <span class="badge badge-ask">4 &middot; Verdict</span>
+                  <h4>Returns <code>inquire</code> or <code>escalate</code></h4>
+                  <p>Asks the agent to narrow the command, or shows you a 3-line summary of what it observed vs. what failed verification.</p>
                 </div>
               </div>
             </div>
@@ -253,32 +242,19 @@
             <div data-scenario="exception" hidden>
               <div class="trace-timeline">
                 <div class="trace-step">
-                  <span class="badge badge-deny">Step 1 &middot; Tier 1 Configured Deny</span>
-                  <h4>Worker calls <code>bash({ command: "curl --version" })</code></h4>
-                  <p>
-                    Your rules contain <code>"deny": ["Bash(curl:*)"]</code>. Tier 1 blocks immediately
-                    (non-dialectic: Tier 2 is never consulted on a deny) and appends a two-line hint
-                    inviting <code>tribune_exception</code> with the exact <code>toolCallId</code>.
-                  </p>
+                  <span class="badge badge-deny">1 &middot; Tier 1 Configured Deny</span>
+                  <h4>Agent calls <code>bash({ command: "curl --version" })</code></h4>
+                  <p>Blocked immediately by <code>Bash(curl:*)</code>. Block message includes the <code>toolCallId</code> for filing an exception.</p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-gold">Step 2 &middot; Worker Files Bill of Exceptions</span>
-                  <h4>Worker calls <code>tribune_exception({ toolCallId, grounds, wouldHaveBeenAcceptable })</code></h4>
-                  <p>
-                    The block <strong>stands unconditionally</strong>. The tool responds flatly:
-                    <em>"Exception recorded on the roll. This does not change the block; the call stays denied."</em>
-                    The filing is sealed onto the project's Exceptions Roll with the worker's model family.
-                  </p>
+                  <span class="badge badge-gold">2 &middot; Bill of Exceptions</span>
+                  <h4>Agent calls <code>tribune_exception</code></h4>
+                  <p>Logs concrete <code>grounds</code> + <code>wouldHaveBeenAcceptable</code>. <strong>The block still stands.</strong></p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-info">Step 3 &middot; Counterfactual Trace + Human Review</span>
-                  <h4>Run <code>/tribune exceptions</code> later</h4>
-                  <p>
-                    <code>pi-tribune</code> groups all exceptions per rule, counts distinct corroborating
-                    model families, and slices the worker's next 5 tool calls directly from the Case
-                    Ledger so you can see whether the block caused a workaround, a stall, or a non-event
-                    before deciding whether to narrow <code>Bash(curl:*)</code>.
-                  </p>
+                  <span class="badge badge-info">3 &middot; Human Review Later</span>
+                  <h4>Run <code>/tribune exceptions</code></h4>
+                  <p>Shows how many distinct model families hit this rule, plus the 5 moves the agent made right afterward.</p>
                 </div>
               </div>
             </div>
@@ -286,34 +262,19 @@
             <div data-scenario="appellate" hidden>
               <div class="trace-timeline">
                 <div class="trace-step">
-                  <span class="badge badge-info">Step 1 &middot; Trigger Retrospective Audit</span>
-                  <h4>You run <code>/tribune review --batch</code> (or <code>/tribune review</code>)</h4>
-                  <p>
-                    <code>pi-tribune</code> pairs every Tier-2-judged record in the session's Case
-                    Ledger with its matching <code>post_execution_outcome</code>. If <code>pi-gear</code>
-                    is loaded, the review submits as a ~50%-off batch job; otherwise it falls back
-                    honestly to synchronous review.
-                  </p>
+                  <span class="badge badge-info">1 &middot; Run Review</span>
+                  <h4><code>/tribune review --batch</code> (or <code>/tribune review</code>)</h4>
+                  <p>Pairs every Tier-2 decision with its actual post-run outcome. Submits at ~50% off if <code>pi-gear</code> is loaded.</p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-gold">Step 2 &middot; Blinded Hindsight Review</span>
-                  <h4>Appellate model audits claims against real inputs &amp; outcomes</h4>
-                  <p>
-                    Your configured <code>appellateModel</code> sees the real executed tool input,
-                    <code>isError</code>, and the Magistrate's pre-execution reasoning (blinded to both
-                    model identities). Afterward, TypeScript stamps <code>sameFamilyWarning</code> if the
-                    reviewer shared a family with either the Worker or Magistrate.
-                  </p>
+                  <span class="badge badge-gold">2 &middot; Hindsight Check</span>
+                  <h4>Frontier model compares claims vs. real input &amp; outcome</h4>
+                  <p>Flags misrepresentations and stamps <code>sameFamilyWarning</code> after judgment.</p>
                 </div>
                 <div class="trace-step">
-                  <span class="badge badge-allow">Step 3 &middot; Asymmetric Precedent Ratification</span>
-                  <h4>Tightenings auto-apply; loosenings wait for your approval</h4>
-                  <p>
-                    Tightening precedents (sharper questions for future Magistrates) activate
-                    immediately up to 5 unratified slots. Loosening precedents always queue until you
-                    approve them via <code>/tribune review</code> or <code>/tribune ratify</code>. Active
-                    precedents are injected into future Magistrate system prompts as case law.
-                  </p>
+                  <span class="badge badge-allow">3 &middot; Precedents</span>
+                  <h4>Stricter questions activate immediately; looser ones wait for you</h4>
+                  <p>Tightening rules auto-apply (up to 5 unreviewed). Loosening rules require <code>/tribune ratify</code>.</p>
                 </div>
               </div>
             </div>
@@ -321,108 +282,49 @@
         </section>
 
         <section id="tier1">
-          <h2>Tier 1: The Statute Engine</h2>
-          <p>
-            Tier 1 runs synchronously in milliseconds with zero network calls. Evaluation follows a
-            strict precedence order:
-          </p>
+          <h2>Tier 1: Instant Rules (Statute)</h2>
           <ol>
-            <li><strong>Non-overridable self-protection</strong> (always <span class="badge badge-deny">deny</span>, cannot be relaxed by any config rule and never eligible for <code>tribune_exception</code>).</li>
-            <li><strong>Configured <code>deny</code> rules</strong> (merged from <code>.claude/settings.json</code> and <code>.pi/tribune.json</code>).</li>
-            <li><strong>Opaque shell substitution check</strong> — bash commands containing <code>$(...)</code> or <code>`...`</code> (unquoted or inside double quotes) or unquoted process substitution <code>&lt;(...)</code>/<code>&gt;(...)</code> are forced to <span class="badge badge-ask">ask</span> so hidden sub-commands cannot ride through an <code>allow</code> rule.</li>
-            <li><strong>Configured <code>ask</code> rules</strong>.</li>
-            <li><strong>Configured <code>allow</code> rules</strong> — for compound bash commands (<code>&amp;&amp;</code>, <code>||</code>, <code>;</code>, <code>|</code>, <code>&amp;</code>, newlines), <em>every</em> sub-command must individually match an <code>allow</code> rule.</li>
-            <li><strong>Default fallback</strong>: anything unmatched becomes <span class="badge badge-ask">ask</span> and enters Tier 2.</li>
+            <li><strong>Hard shield</strong> blocks <code>.env*</code>, <code>~/.ssh</code>, the tribune data directory, and <code>rm -rf ~</code> / <code>/</code>.</li>
+            <li><strong>Config protection</strong> blocks agent edits to <code>.pi/tribune.json</code> and <code>.claude/settings*.json</code> unless explicitly named by literal filename.</li>
+            <li><strong><code>deny</code> &gt; <code>ask</code> &gt; <code>allow</code></strong> merges <code>.claude/settings.json</code> and <code>.pi/tribune.json</code>.</li>
+            <li><strong>Compound bash splitting</strong> requires every sub-command in <code>a &amp;&amp; b</code> to match <code>allow</code>, and forces <code>$(...)</code> / <code>`...`</code> (unquoted or double-quoted) to <code>ask</code>.</li>
+            <li><strong>Unmatched calls</strong> default to <code>ask</code> and move to Tier 2.</li>
           </ol>
         </section>
 
         <section id="tier2">
-          <h2>Tier 2: Cross-Family Magistrate &amp; Covert Witness Probes</h2>
-          <p>
-            Only <span class="badge badge-ask">ask</span> calls reach Tier 2. <code>pi-tribune</code>
-            makes one prompt-cached sidecar completion call via Pi's native
-            <code>ctx.modelRegistry.complete()</code> (logging spend via <code>pi.appendUsage</code>
-            under kind <code>tribune_magistrate</code>) with three anti-bias safeguards built into the
-            prompt:
-          </p>
+          <h2>Tier 2: Second-Opinion AI (Magistrate + Probes)</h2>
           <ul>
-            <li><strong>Provenance blinding</strong>: the Magistrate is never told which model is coding, preventing prestige or family bias while TypeScript stamps <code>workerModel</code> and <code>workerFamily</code> onto the ledger deterministically.</li>
-            <li><strong>Verified user turn isolation</strong>: genuine <code>role: "user"</code> messages are placed inside <code>&lt;verified_user_turns&gt;</code>, separate from <code>&lt;worker_claim&gt;</code>, with HTML-entity escaping on every interpolated field to prevent tag-breakout injection.</li>
-            <li><strong>Grounds-first, verdict-last schema</strong>: the Magistrate must write <code>observedFacts</code>, <code>unverifiedClaims</code>, and <code>wouldFlipIf</code> <em>before</em> emitting its <code>verdict</code> token (<code>allow</code>, <code>inquire</code>, or <code>escalate</code>), reducing post-hoc rationalization.</li>
+            <li><strong>Cross-family bench</strong>: auto-picks a verified fast model from a <em>different</em> family (<code>claude-haiku-5.5</code> &rarr; <code>gpt-6-luna</code> &rarr; <code>gemini-2.5-flash-lite</code> &rarr; <code>gpt-5-mini</code>).</li>
+            <li><strong>Anti-bias prompt</strong>: hides which model is coding, isolates genuine user turns from agent claims, and forces grounds before the verdict.</li>
+            <li><strong>Covert Witness Probes</strong>: runs up to 2 rounds of hidden read-only checks (<code>path_stat</code>, <code>dir_entries</code>, <code>git_staged_files</code>, <code>git_status_porcelain</code>).</li>
+            <li><strong>Fail-safe</strong>: if Tier 2 errors or has no credentials, it asks you interactively — never silently allows.</li>
           </ul>
-          <p>
-            During its sidecar loop (bounded to 2 rounds), the Magistrate may covertly invoke
-            read-only <strong>Witness Probes</strong> (<code>path_stat</code>,
-            <code>dir_entries</code>, <code>git_staged_files</code>,
-            <code>git_status_porcelain</code>, plus any custom probe registered via
-            <code>registerWitnessProbe</code>). Probes are plain functions — never Pi tools — so the
-            coding agent cannot call them or see whether they ran.
-          </p>
-          <p>
-            If the Magistrate is unavailable (no eligible authenticated model, provider error, or
-            unparseable JSON), <code>pi-tribune</code> degrades cleanly to Tier 1's interactive human
-            confirmation dialog (or blocks if no UI is attached) — <strong>never</strong> to a silent
-            allow.
-          </p>
         </section>
 
         <section id="exceptions">
-          <h2>The 1285 Bill of Exceptions</h2>
+          <h2>Bill of Exceptions</h2>
           <p>
-            Static rule lists go stale: an over-broad <code>deny</code> rule written months ago can
-            quietly slow down every session while compliant models politely work around it without
-            ever flagging the friction.
-          </p>
-          <p>
-            Modeled on the Statute of Westminster II (1285), a <strong>Bill of Exceptions</strong>
-            lets a blocked worker record structured grounds for future human review <em>without ever
-            altering the ruling</em>:
+            Over-broad rules rot quietly. When a <em>configured</em> <code>deny</code> rule blocks
+            the agent, it can call <code>tribune_exception</code> to record why the rule misfired
+            and what narrower rule would have worked.
           </p>
           <ul>
-            <li>Only available for a Tier-1 <code>deny</code> from a <strong>user-configured rule</strong> in the current session — never for self-protection blocks.</li>
-            <li>Requires both <code>grounds</code> (what is wrong with the block) and <code>wouldHaveBeenAcceptable</code> (a concrete narrower alternative).</li>
-            <li>Capped at 3 filings per <code>(sessionId, toolCallId)</code> and 2,000 characters per field.</li>
-            <li>Aggregated per rule on the project's <strong>Exceptions Roll</strong> with distinct corroborating model families and a free read-time <strong>5-move counterfactual trace</strong> sliced from the Case Ledger.</li>
+            <li><strong>Never reverses the block</strong> — pure evidence for later rule cleanup.</li>
+            <li><strong>Never available for self-protection</strong> (<code>.env*</code>, <code>~/.ssh</code>, ledger dir, or config protection).</li>
+            <li><strong>Capped</strong> at 3 filings per blocked call and 2,000 chars per field.</li>
+            <li><strong>5-move counterfactual</strong>: <code>/tribune exceptions</code> pulls the agent's next 5 tool calls straight from the Case Ledger.</li>
           </ul>
         </section>
 
         <section id="tier3">
-          <h2>Tier 3: Appellate Review &amp; Precedents</h2>
-          <p>
-            When you run <code>/tribune review</code>, <code>pi-tribune</code> audits past Magistrate
-            judgments with something Tier 2 never had: <strong>hindsight</strong>. Each reviewable
-            pair combines the actual executed tool input, the Magistrate's pre-execution claims and
-            recorded probe results, and the real <code>post_execution_outcome</code>.
-          </p>
-          <p>
-            Because Appellate review requires frontier-grade judgment, <code>appellateModel</code>
-            must be explicitly configured in <code>.pi/tribune.json</code> — there is deliberately no
-            cost-minimizing auto-select fallback. Findings are written to
-            <code>tribune-review-&lt;session-id&gt;.json</code> (<code>0o600</code>), each carrying an
-            explicit <code>sameFamilyWarning: true | false</code> computed strictly after judgment.
-          </p>
-          <p>
-            Precedent proposals follow <strong>asymmetric autonomy</strong>:
-          </p>
+          <h2>Tier 3: Retrospective Audit &amp; <code>pi-gear</code> Batch Mode</h2>
           <ul>
-            <li><strong>Tightening precedents</strong> (new questions future Magistrates should ask) auto-apply immediately up to <code>UNRATIFIED_TIGHTENING_CAP = 5</code> unreviewed active rules; a 6th queues for human ratification.</li>
-            <li><strong>Loosening precedents</strong> (relaxing a caution) <em>always</em> queue until you explicitly approve them via <code>/tribune review</code> or <code>/tribune ratify</code>.</li>
+            <li><strong>Explicit model</strong>: set <code>appellateModel</code> in <code>.pi/tribune.json</code> (no cheap auto-select fallback).</li>
+            <li><strong>Asymmetric learning</strong>: tightening precedents auto-activate up to 5 unreviewed slots; loosening precedents always wait for <code>/tribune ratify</code>.</li>
+            <li><strong>~50%-off Batch mode</strong>: install <a href="https://pi.dev/packages/pi-gear" target="_blank" rel="noopener"><code>pi-gear</code></a> and run <code>/tribune review --batch</code> + <code>--collect</code> over Pi's zero-dependency <code>pi.events</code> bus. Without <code>pi-gear</code>, it discloses full 1&times; pricing and runs synchronously.</li>
           </ul>
-        </section>
-
-        <section id="batch">
-          <h2>Zero-Dependency Batch Composition with <code>pi-gear</code></h2>
-          <p>
-            Running <code>/tribune review --batch</code> submits the entire Appellate docket as an
-            asynchronous batch job at providers' ~50%-off Batch API rates by communicating with
-            <a href="https://pi.dev/packages/pi-gear" target="_blank" rel="noopener"><code>pi-gear</code></a>
-            over Pi's built-in <code>pi.events</code> bus (<code>pi-gear:batch:*</code>, protocol v1):
-          </p>
-          <ul>
-            <li><strong>Zero coupling</strong>: <code>pi-tribune</code> never imports <code>pi-gear</code>, never touches API keys, and never writes raw provider HTTP code.</li>
-            <li><strong>Pinned manifests</strong>: Each submitted job writes a small <code>0o600</code> manifest under <code>~/.pi/agent/tribune/batches/&lt;job-id&gt;.json</code> pinning the exact <code>appellateModel</code>, so <code>/tribune review --collect</code> computes accurate <code>sameFamilyWarning</code> flags even days later in a new Pi process.</li>
-            <li><strong>Honest fallback</strong>: If <code>pi-gear</code> is not installed or declines the job (for example, due to data-retention policy), <code>--batch</code> prints a clear full-price disclosure and runs the standard synchronous review automatically.</li>
-          </ul>
+          <p><strong>Next step:</strong> <a href="configuration.html">Inspect every config key &amp; test rules live &rarr;</a></p>
         </section>
       </div>
     </div>

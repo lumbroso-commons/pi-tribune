@@ -70,6 +70,26 @@
     });
   });
 
+  // 2b. Download starter template JSON buttons (Phosphor download-simple)
+  document.querySelectorAll("[data-download-target]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.getAttribute("data-download-target");
+      const filename = btn.getAttribute("data-download-filename") || "tribune.json";
+      const codeEl = targetId ? document.getElementById(targetId) : null;
+      if (!codeEl) return;
+      const content = (codeEl.textContent || "").trim() + "\n";
+      const blob = new Blob([content], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+  });
+
   // 3. Accessible Tab Switchers (Starter templates, etc.)
   document.querySelectorAll("[data-tabs]").forEach((group) => {
     const buttons = Array.from(group.querySelectorAll('[role="tab"]'));

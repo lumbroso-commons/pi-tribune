@@ -38,7 +38,6 @@ jobs:
           cp -r site/. _pages/
           mkdir -p _pages/assets
           cp assets/banner.png _pages/assets/banner.png
-          cp assets/banner.svg _pages/assets/banner.svg
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

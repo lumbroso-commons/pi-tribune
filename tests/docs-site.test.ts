@@ -62,6 +62,8 @@ describe("Documentation site (site/)", () => {
       "magistrateModel",
       "appellateModel",
       "permissionMode",
+      "claudeEditImpliesWrite",
+      "allowHarnessSettingRead",
       "permissions.allow",
       "permissions.ask",
       "permissions.deny",
@@ -123,5 +125,17 @@ describe("Documentation site (site/)", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as { files: string[] };
     expect(pkg.files.some((entry) => entry.startsWith("site"))).toBe(false);
     expect(pkg.files.some((entry) => entry.startsWith(".github"))).toBe(false);
+  });
+
+  it("retires the scales-of-justice mark and provides download buttons on starter templates", () => {
+    for (const page of ALL_PAGES) {
+      const html = readSiteFile(page);
+      expect(html, `site/${page} should not use the retired scales mark`).not.toContain("Scales-of-justice");
+      expect(html, `site/${page} should not use the retired scales SVG path`).not.toContain("M 7 11 L 3 21");
+    }
+    const indexHtml = readSiteFile("index.html");
+    expect(indexHtml).toContain("data-download-target=\"code-tpl-solo\"");
+    expect(indexHtml).toContain("data-download-target=\"code-tpl-strict\"");
+    expect(indexHtml).toContain("data-download-target=\"code-tpl-multi\"");
   });
 });

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>pi-tribune — Three-Tier Permission Oversight for Pi</title>
-  <meta name="description" content="Zero-dependency permission guardrails and three-tier Statute, Cross-Family Magistrate, and Appellate oversight for the Pi coding agent." />
+  <title>pi-tribune — A Second Pair of Eyes on Every Pi Tool Call</title>
+  <meta name="description" content="Zero-dependency permission guardrails for Pi: instant rules, a cross-family AI second opinion that checks your real files and git state, and a tamper-guarded audit log." />
   <meta property="og:title" content="pi-tribune — Permission Oversight for Pi" />
-  <meta property="og:description" content="Deterministic .claude/settings.json rules, a cross-family Magistrate with covert workspace probes, an append-only Case Ledger, and 50%-off Appellate batch review." />
+  <meta property="og:description" content="Safe calls run instantly. Risky calls get fact-checked by a second AI model before they run. Everything is logged." />
   <meta property="og:image" content="https://raw.githubusercontent.com/lumbroso-commons/pi-tribune/main/assets/banner.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -16,17 +16,13 @@
   <header class="site-header">
     <div class="nav-inner">
       <a class="brand" href="index.html">
-        <svg class="brand-mark" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-          <g stroke="#C9A227" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="5" x2="18" y2="29" />
-            <line x1="7" y1="11" x2="29" y2="11" />
-            <path d="M 7 11 L 3 21 A 5 5 0 0 0 11 21 Z" />
-            <path d="M 29 11 L 25 21 A 5 5 0 0 0 33 21 Z" />
-            <line x1="11" y1="30" x2="25" y2="30" />
-          </g>
+        <!-- Phosphor Icons (MIT): bank-duotone -->
+        <svg class="brand-mark" viewBox="0 0 256 256" fill="#C9A227" aria-hidden="true">
+          <path d="M232,96H24L128,32Z" opacity="0.28"/>
+          <path d="M24,104H48v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16H208V104h24a8,8,0,0,0,4.19-14.81l-104-64a8,8,0,0,0-8.38,0l-104,64A8,8,0,0,0,24,104Zm40,0H96v64H64Zm80,0v64H112V104Zm48,64H160V104h32ZM128,41.39,203.74,88H52.26ZM248,208a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H240A8,8,0,0,1,248,208Z"/>
         </svg>
         <span>pi-tribune</span>
-        <span class="brand-version">v0.1.0</span>
+        <span class="brand-version">v0.1.1</span>
       </a>
 
       <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
@@ -52,13 +48,12 @@
   <section class="hero">
     <div class="hero-inner">
       <div>
-        <div class="eyebrow">Intercessio, Never Imperium &middot; Pi Coding-Agent Extension</div>
-        <h1>Three-tier permission oversight that checks claims against reality.</h1>
+        <div class="eyebrow">Permission Guardrails for Pi &middot; Zero Dependencies</div>
+        <h1>A second pair of eyes on every Pi tool call.</h1>
         <p class="hero-lead">
-          <strong>pi-tribune</strong> guards every Pi tool call with fast deterministic rules
-          (compatible with <code>.claude/settings.json</code>), a cross-family Magistrate that verifies
-          workspace facts before trusting rhetoric, an append-only Case Ledger, and hindsight
-          Appellate review.
+          Safe calls run in <strong>0 ms</strong>. Unsure calls get fact-checked by a
+          <strong>different AI model</strong> against your real files and git state before running.
+          Every call is logged.
         </p>
 
         <div class="hero-actions">
@@ -73,11 +68,11 @@
       </div>
 
       <div class="hero-card">
-        <img src="assets/banner.svg" alt="pi-tribune three-tier oversight diagram: Statute, Cross-Family Magistrate, Appellate and Exceptions Roll" width="1200" height="630" />
+        <img src="assets/banner.svg" alt="pi-tribune three-tier oversight: Statute, Cross-Family Magistrate, Appellate and Exceptions Roll" width="1200" height="630" />
         <div class="hero-meta">
-          <span>Zero runtime dependencies</span>
+          <span>0 runtime deps</span>
+          <span>Reads .claude/settings.json</span>
           <span>MIT License</span>
-          <span>Node &ge; 22.19</span>
           <span>Pi v1.8+</span>
         </div>
       </div>
@@ -89,146 +84,143 @@
       <aside class="toc" aria-label="On this page">
         <p class="toc-title">On This Page</p>
         <ul>
-          <li><a href="#why">What pi-tribune Does</a></li>
-          <li><a href="#quickstart">60-Second Quickstart</a></li>
+          <li><a href="#at-a-glance">The Idea in 10 Seconds</a></li>
+          <li><a href="#quickstart">60-Second Setup</a></li>
           <li><a href="#templates">Starter Templates</a></li>
-          <li><a href="#verify">Verify With /tribune status</a></li>
-          <li><a href="#api-keys">Cross-Family API Keys</a></li>
-          <li><a href="#next-steps">Where to Go Next</a></li>
+          <li><a href="#verify">Check It Works</a></li>
+          <li><a href="#api-keys">API Keys</a></li>
         </ul>
       </aside>
 
       <div class="doc-content">
-        <section id="why">
-          <h2>What pi-tribune Does</h2>
+        <section id="at-a-glance">
+          <h2>The Idea in 10 Seconds</h2>
           <p>
-            Most permission gates stop at a binary allow/deny prompt — interrupting you on harmless
-            reads or silently waving through risky commands. <strong>pi-tribune</strong> separates
-            oversight into three cooperating layers plus a sealed evidentiary roll:
+            Whenever your Pi coding agent tries to run a command or touch a file,
+            <strong>pi-tribune</strong> puts the call on one of three tracks:
           </p>
 
-          <div class="grid-3">
-            <div class="card card-tier">
-              <span class="tier-tag">Tier 1 &middot; 0 ms &middot; $0</span>
-              <h3>Statute Engine</h3>
-              <p>
-                Evaluates every <code>read</code>, <code>write</code>, <code>edit</code>,
-                <code>bash</code>, <code>grep</code>, <code>find</code>, <code>ls</code>, and
-                <code>mcp__*</code> call against your <code>.claude/settings.json</code> and
-                <code>.pi/tribune.json</code> rules — behind a non-overridable self-protection shield
-                over <code>.env*</code>, <code>~/.ssh</code>, and pi-tribune's own ledger directory.
+          <div class="glance-grid">
+            <div class="glance-card" style="border-top:3px solid #15803D;">
+              <span class="badge badge-allow">1. Fast Pass &middot; 0 ms &middot; $0</span>
+              <h3>Obviously safe? Run it.</h3>
+              <div class="glance-example">read("src/app.ts")</div>
+              <div class="glance-arrow">&darr; Matches your allow rules</div>
+              <p style="margin:0;">Executes immediately. No LLM call. No popup interrupting you.</p>
+            </div>
+
+            <div class="glance-card" style="border-top:3px solid #2E3A87;">
+              <span class="badge badge-info">2. Gray Zone &middot; Cross-Family AI</span>
+              <h3>Unsure? Fact-check it first.</h3>
+              <div class="glance-example">bash("git restore --staged .")</div>
+              <div class="glance-arrow">&darr; Second AI checks git silently</div>
+              <p style="margin:0;">
+                A fast model from a <em>different</em> AI family verifies your files/git and picks:
+                <strong>allow</strong>, <strong>ask the agent</strong>, or <strong>ask you</strong>.
               </p>
             </div>
 
-            <div class="card card-tier">
-              <span class="tier-tag">Tier 2 &middot; Real-Time</span>
-              <h3>Cross-Family Magistrate</h3>
-              <p>
-                Handles the gray zone (calls that aren't clearly allowed or denied) using a fast model
-                from a <em>different</em> model family than your coding model. It can run covert
-                read-only workspace probes to check claims before rendering
-                <span class="badge badge-allow">allow</span>,
-                <span class="badge badge-info">inquire</span>, or
-                <span class="badge badge-ask">escalate</span>.
+            <div class="glance-card" style="border-top:3px solid #B91C1C;">
+              <span class="badge badge-deny">3. Hard Block &middot; 0 ms &middot; $0</span>
+              <h3>Secrets or wipe? Block it.</h3>
+              <div class="glance-example">read(".env") &middot; rm -rf ~</div>
+              <div class="glance-arrow">&darr; Non-overridable shield</div>
+              <p style="margin:0;">
+                Blocked unconditionally. No rule or persuasive prompt can talk past it.
               </p>
             </div>
+          </div>
 
-            <div class="card card-gold">
-              <span class="tier-tag">Tier 3 &middot; Retrospective</span>
-              <h3>Appellate &amp; Exceptions</h3>
-              <p>
-                Every decision is recorded on a tamper-guarded Case Ledger. Run
-                <code>/tribune review</code> (or <code>--batch</code> at ~50% off via
-                <code>pi-gear</code>) to audit judgments against real outcomes and distill precedents.
-                When a configured rule blocks a worker, it may file a non-reversing
-                <strong>Bill of Exceptions</strong> for later human review.
-              </p>
-            </div>
+          <div class="diagram-box" role="img" aria-label="Simple 4-step flow: Agent calls a tool, Tier 1 Rules handle clear allow or deny in 0ms, Tier 2 Second AI checks gray-zone calls using hidden read-only workspace probes, Everything logs to Case Ledger, and Tier 3 Review audits past sessions later.">
+            <svg viewBox="0 0 920 205" xmlns="http://www.w3.org/2000/svg" width="920" height="205">
+              <defs>
+                <marker id="arrLight" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#8C99E6" />
+                </marker>
+                <marker id="arrGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#C9A227" />
+                </marker>
+              </defs>
+
+              <!-- Box 1 -->
+              <rect x="14" y="34" width="188" height="126" rx="10" fill="#1B2048" stroke="#4F5EC2" stroke-width="1.6" />
+              <text x="30" y="60" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">1 &middot; INSTANT RULES</text>
+              <text x="30" y="84" font-family="Georgia,serif" font-size="17" font-weight="700" fill="#FFFFFF">Statute (0 ms)</text>
+              <text x="30" y="108" font-family="sans-serif" font-size="12.5" fill="#D2D8F5">Allow safe files.</text>
+              <text x="30" y="126" font-family="sans-serif" font-size="12.5" fill="#D2D8F5">Block .env &amp; ~/.ssh.</text>
+              <text x="30" y="144" font-family="sans-serif" font-size="12.5" fill="#9AA3D6">Send gray zone &rarr;</text>
+
+              <line x1="202" y1="97" x2="236" y2="97" stroke="#8C99E6" stroke-width="2" marker-end="url(#arrLight)" />
+
+              <!-- Box 2 -->
+              <rect x="242" y="34" width="212" height="126" rx="10" fill="#1B2048" stroke="#4F5EC2" stroke-width="1.6" />
+              <text x="258" y="60" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">2 &middot; SECOND OPINION</text>
+              <text x="258" y="84" font-family="Georgia,serif" font-size="17" font-weight="700" fill="#FFFFFF">Magistrate AI</text>
+              <text x="258" y="108" font-family="sans-serif" font-size="12.5" fill="#D2D8F5">Different model family.</text>
+              <text x="258" y="126" font-family="sans-serif" font-size="12.5" fill="#D2D8F5">Checks files/git silently.</text>
+              <text x="258" y="144" font-family="Menlo,monospace" font-size="11.5" fill="#9EE2B4">allow | ask agent | ask you</text>
+
+              <line x1="454" y1="97" x2="488" y2="97" stroke="#C9A227" stroke-width="2" marker-end="url(#arrGold)" />
+
+              <!-- Box 3 -->
+              <rect x="494" y="34" width="186" height="126" rx="10" fill="#16213B" stroke="#C9A227" stroke-width="1.6" />
+              <text x="510" y="60" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">3 &middot; HONEST RECORD</text>
+              <text x="510" y="84" font-family="Georgia,serif" font-size="17" font-weight="700" fill="#FFFFFF">Case Ledger</text>
+              <text x="510" y="108" font-family="sans-serif" font-size="12.5" fill="#D2D8F5">Tamper-protected log</text>
+              <text x="510" y="126" font-family="sans-serif" font-size="12.5" fill="#D2D8F5">of claims + real results</text>
+              <text x="510" y="144" font-family="sans-serif" font-size="12.5" fill="#9AA3D6">+ blocked-rule notes.</text>
+
+              <line x1="680" y1="97" x2="714" y2="97" stroke="#C9A227" stroke-width="2" marker-end="url(#arrGold)" />
+
+              <!-- Box 4 -->
+              <rect x="720" y="34" width="186" height="126" rx="10" fill="#1B2048" stroke="#C9A227" stroke-width="1.6" />
+              <text x="736" y="60" font-family="Menlo,monospace" font-size="11" font-weight="700" fill="#E8C95A">4 &middot; AFTER THE FACT</text>
+              <text x="736" y="84" font-family="Georgia,serif" font-size="17" font-weight="700" fill="#FFFFFF">Appellate Audit</text>
+              <text x="736" y="108" font-family="sans-serif" font-size="12.5" fill="#D2D8F5">Run /tribune review.</text>
+              <text x="736" y="126" font-family="sans-serif" font-size="12.5" fill="#D2D8F5">Spots bad claims &amp;</text>
+              <text x="736" y="144" font-family="sans-serif" font-size="12.5" fill="#F8D286">sharpens future checks.</text>
+
+              <!-- Feedback loop -->
+              <path d="M 813 160 L 813 186 L 348 186 L 348 164" fill="none" stroke="#C9A227" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrGold)" />
+              <text x="580" y="180" text-anchor="middle" font-family="Menlo,monospace" font-size="11" fill="#E8C95A">learned precedents feed back into step 2</text>
+            </svg>
           </div>
         </section>
 
         <section id="quickstart">
-          <h2>60-Second Quickstart</h2>
-          <p>
-            You need <a href="https://pi.dev" target="_blank" rel="noopener">Pi</a>
-            (<code>@earendil-works/pi-coding-agent</code>) and Node.js 22.19 or newer.
-          </p>
+          <h2>60-Second Setup</h2>
+          <p>Requires <a href="https://pi.dev" target="_blank" rel="noopener">Pi</a> and Node.js 22.19+.</p>
 
           <ol class="steps">
             <li>
-              <strong>Install the package in Pi.</strong>
+              <strong>Install the extension</strong> <span class="time-pill">10 sec</span>
               <div class="code-wrap">
                 <pre><code>pi install npm:pi-tribune</code></pre>
               </div>
+            </li>
+
+            <li>
+              <strong>Drop a starter config in <code>.pi/tribune.json</code></strong> <span class="time-pill">30 sec</span>
               <p>
-                Pi automatically loads <code>pi-tribune</code> on your next session. You don't need
-                to install any extra npm packages — <code>pi-tribune</code> has zero runtime
-                dependencies.
+                Already have a <code>.claude/settings.json</code>? <code>pi-tribune</code> reads it
+                automatically (including treating Claude Code's <code>Edit(...)</code> rules as
+                covering both <code>edit</code> and <code>write</code>). Download or copy a template
+                below to pick your models and custom rules.
               </p>
             </li>
 
             <li>
-              <strong>Add a starter configuration (or keep your existing <code>.claude/settings.json</code>).</strong>
-              <p>
-                If your repo already has a <code>.claude/settings.json</code>, <code>pi-tribune</code>
-                reads its <code>permissions.{allow,ask,deny}</code> immediately. To configure
-                <code>pi-tribune</code>-specific rules or pick your Magistrate and Appellate models,
-                create <code>.pi/tribune.json</code> at your project root:
-              </p>
+              <strong>Verify inside Pi</strong> <span class="time-pill">10 sec</span>
               <div class="code-wrap">
-                <span class="code-label">.pi/tribune.json</span>
-                <pre><code>{
-  "permissions": {
-    "allow": [
-      "Read(**/*)",
-      "Edit(./src/**)",
-      "Write(./src/**)",
-      "Edit(./tests/**)",
-      "Write(./tests/**)",
-      "Glob(*)",
-      "Grep(*)",
-      "Bash(git status)",
-      "Bash(git diff:*)",
-      "Bash(npm test)"
-    ],
-    "ask": [
-      "Bash(git push:*)",
-      "Bash(chmod:*)"
-    ],
-    "deny": [
-      "Bash(rm -rf:*)",
-      "Bash(sudo:*)",
-      "Bash(git push --force:*)"
-    ]
-  },
-  "magistrateModel": "openrouter/anthropic/claude-haiku-5.5",
-  "appellateModel": "openrouter/anthropic/claude-opus-5.5"
-}</code></pre>
+                <pre><code>/tribune status</code></pre>
               </div>
-            </li>
-
-            <li>
-              <strong>Launch Pi and verify everything with <code>/tribune status</code>.</strong>
-              <div class="code-wrap">
-                <pre><code>pi
-# Inside Pi:
-/tribune status</code></pre>
-              </div>
-              <p>
-                Confirm that your Statute mode, resolved Magistrate model, and Appellate model look
-                right. If a configured <code>magistrateModel</code> cannot be resolved or lacks API
-                credentials, <code>/tribune status</code> prints an explicit warning line.
-              </p>
             </li>
           </ol>
         </section>
 
         <section id="templates">
           <h2>Starter Templates</h2>
-          <p>
-            Pick the profile closest to your workflow and copy it into <code>.pi/tribune.json</code>.
-            Every template works alongside or without an existing <code>.claude/settings.json</code>.
-          </p>
+          <p>Pick a profile, click <strong>Download tribune.json</strong>, and move it into <code>.pi/tribune.json</code>.</p>
 
           <div class="tabs" data-tabs>
             <div class="tab-list" role="tablist" aria-label="Starter configuration templates">
@@ -238,15 +230,17 @@
             </div>
 
             <div class="tab-panel" role="tabpanel" id="tpl-solo" aria-labelledby="tab-solo">
-              <p>
-                Fast inner loop for everyday coding: lets the agent read anywhere in the project,
-                edit/write source and docs, and run tests and read-only git commands freely, while
-                routing network/install/push commands to the Magistrate and hard-blocking destructive
-                shell commands.
-              </p>
+              <div class="template-bar">
+                <p>Everyday coding: fast local reads/edits/tests, Magistrate checks on installs &amp; pushes, hard block on destructive commands.</p>
+                <button type="button" class="btn-download" data-download-target="code-tpl-solo" data-download-filename="tribune.json">
+                  <!-- Phosphor Icons (MIT): download-simple -->
+                  <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z"/></svg>
+                  Download tribune.json
+                </button>
+              </div>
               <div class="code-wrap">
                 <span class="code-label">.pi/tribune.json (Solo Developer)</span>
-                <pre><code>{
+                <pre><code id="code-tpl-solo">{
   "permissionMode": "careful",
   "permissions": {
     "allow": [
@@ -286,15 +280,16 @@
             </div>
 
             <div class="tab-panel" role="tabpanel" id="tpl-strict" aria-labelledby="tab-strict" hidden>
-              <p>
-                Zero-trust posture for unfamiliar repositories, security audits, or untrusted prompts:
-                allows only read-only inspection inside the workspace, blocks network exfiltration
-                and system tools outright, and sends every mutation through the Magistrate or human
-                confirmation.
-              </p>
+              <div class="template-bar">
+                <p>Zero-trust mode for unfamiliar repos or audits: read-only fast pass, network tools blocked, every file write checked.</p>
+                <button type="button" class="btn-download" data-download-target="code-tpl-strict" data-download-filename="tribune.json">
+                  <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z"/></svg>
+                  Download tribune.json
+                </button>
+              </div>
               <div class="code-wrap">
                 <span class="code-label">.pi/tribune.json (Strict Sandbox)</span>
-                <pre><code>{
+                <pre><code id="code-tpl-strict">{
   "permissionMode": "careful",
   "permissions": {
     "allow": [
@@ -333,15 +328,16 @@
             </div>
 
             <div class="tab-panel" role="tabpanel" id="tpl-multi" aria-labelledby="tab-multi" hidden>
-              <p>
-                Built for repositories with multiple autonomous or detached sessions sharing one
-                working tree: pairs <code>"permissionMode": "auto"</code> with narrow path-scoped
-                writes, explicit MCP allowlists, and strict protection against history-rewriting git
-                commands.
-              </p>
+              <div class="template-bar">
+                <p>Shared worktrees &amp; multiple agents: auto-selects a cross-family Magistrate per session and blocks blanket <code>git add -A</code> / force-pushes.</p>
+                <button type="button" class="btn-download" data-download-target="code-tpl-multi" data-download-filename="tribune.json">
+                  <svg viewBox="0 0 256 256" fill="currentColor" aria-hidden="true"><path d="M224,144v64a8,8,0,0,1-8,8H40a8,8,0,0,1-8-8V144a8,8,0,0,1,16,0v56H208V144a8,8,0,0,1,16,0Zm-101.66,5.66a8,8,0,0,0,11.32,0l40-40a8,8,0,0,0-11.32-11.32L136,124.69V32a8,8,0,0,0-16,0v92.69L93.66,98.34a8,8,0,0,0-11.32,11.32Z"/></svg>
+                  Download tribune.json
+                </button>
+              </div>
               <div class="code-wrap">
                 <span class="code-label">.pi/tribune.json (Multi-Agent Repo)</span>
-                <pre><code>{
+                <pre><code id="code-tpl-multi">{
   "permissionMode": "auto",
   "permissions": {
     "allow": [
@@ -379,27 +375,15 @@
   "appellateModel": "openrouter/anthropic/claude-opus-5.5"
 }</code></pre>
               </div>
-              <p>
-                Notice <code>magistrateModel</code> is omitted above so each session automatically
-                selects a <em>cross-family</em> Magistrate relative to whichever model is driving
-                that session (e.g., Anthropic Haiku when a Google or OpenAI model is coding).
-              </p>
             </div>
           </div>
         </section>
 
         <section id="verify">
-          <h2>Verify With <code>/tribune status</code></h2>
-          <p>
-            Run <code>/tribune</code> (or <code>/tribune status</code>) inside Pi at any time — it is
-            strictly read-only and has zero side effects. You can also check it headlessly from your
-            terminal:
-          </p>
+          <h2>Check It Works</h2>
+          <p>Run <code>/tribune status</code> inside Pi (or headlessly with <code>pi --no-session -p "/tribune status" 2&gt;&amp;1</code>):</p>
           <div class="code-wrap">
-            <pre><code>pi --no-session -p "/tribune status"</code></pre>
-          </div>
-          <p>Typical output:</p>
-          <div class="code-wrap">
+            <span class="code-label">Expected output</span>
             <pre data-no-copy="true"><code>[pi-tribune] Statute mode: careful.
 Magistrate model: anthropic/claude-haiku-5.5 (configured explicitly as "openrouter/anthropic/claude-haiku-5.5").
 Appellate model: openrouter/anthropic/claude-opus-5.5.
@@ -408,93 +392,21 @@ Precedents: 2 active, 0 unreviewed.
 Appellate batches: 0 uncollected.
 Exceptions Roll: 1 filed across 1 rule(s).</code></pre>
           </div>
-
-          <div class="callout callout-warn">
-            <strong class="callout-title">Watch for the fallback warning line</strong>
-            If you configured <code>magistrateModel</code> in <code>.pi/tribune.json</code> with a
-            typo or a provider that has no API key configured, <code>/tribune status</code> prints:
-            <code>&#9888; configured magistrateModel "..." could not be resolved/authenticated &mdash; fell back to the above.</code>
-            Verify the exact <code>&lt;provider&gt;/&lt;model-id&gt;</code> string and your Pi auth setup.
-          </div>
+          <p>
+            If your <code>magistrateModel</code> has a typo or missing API key,
+            <code>/tribune status</code> prints a clear <code>&#9888;</code> warning right underneath.
+          </p>
         </section>
 
         <section id="api-keys">
-          <h2>Configuring Cross-Family API Keys</h2>
-          <p>
-            <code>pi-tribune</code> never stores or reads its own secret files. It resolves every
-            Magistrate and Appellate model strictly through Pi's own model registry and configured
-            provider authentication (<code>~/.pi/agent/auth.json</code> or standard provider
-            environment variables).
-          </p>
-
-          <div class="grid-2">
-            <div class="card">
-              <h3>Fastest Path: One Multi-Vendor Gateway</h3>
-              <p>
-                Configuring a single <strong>OpenRouter</strong> key (<code>OPENROUTER_API_KEY</code>
-                or Pi's OpenRouter login) unlocks cross-family oversight immediately:
-              </p>
-              <ul>
-                <li>Coding with Claude &rarr; Google / OpenAI Magistrate &amp; Appellate</li>
-                <li>Coding with Gemini &rarr; Anthropic Haiku Magistrate &amp; Opus/GPT Appellate</li>
-                <li>Coding with GPT &rarr; Anthropic Haiku / Gemini Magistrate</li>
-              </ul>
-              <p>
-                Other multi-vendor gateways recognized automatically by Pi and
-                <code>pi-tribune</code>: <code>vercel-ai-gateway</code>,
-                <code>cloudflare-ai-gateway</code>, and <code>huggingface</code>.
-              </p>
-            </div>
-
-            <div class="card">
-              <h3>Direct Vendor Keys</h3>
-              <p>
-                If you prefer direct provider API keys (e.g., <code>ANTHROPIC_API_KEY</code> +
-                <code>GOOGLE_API_KEY</code> or <code>OPENAI_API_KEY</code>), configure at least two
-                families in Pi for true cross-family separation.
-              </p>
-              <p>
-                <strong>Single provider only?</strong> <code>pi-tribune</code> still works safely:
-                auto-select falls back to a small model in your available family, or degrades to
-                Tier 1's interactive human confirmation if no eligible paid chat model is available
-                &mdash; never to a silent allow.
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <section id="next-steps">
-          <h2>Where to Go Next</h2>
-          <div class="grid-2">
-            <div class="card">
-              <h3><a href="how-it-works.html">How It Works &rarr;</a></h3>
-              <p>
-                Trace a tool call step-by-step through Statute, Magistrate + Covert Witness Probes,
-                the Bill of Exceptions, Appellate Review, and <code>pi-gear</code> Batch mode.
-              </p>
-            </div>
-            <div class="card">
-              <h3><a href="configuration.html">Configuration Reference &rarr;</a></h3>
-              <p>
-                Every <code>.pi/tribune.json</code> field, rule pattern grammar with a live tester,
-                self-protection scope, Witness Probes, and local file paths.
-              </p>
-            </div>
-            <div class="card">
-              <h3><a href="commands.html">Commands &amp; CLI Reference &rarr;</a></h3>
-              <p>
-                Complete guide to all <code>/tribune</code> subcommands and the
-                <code>tribune_exception</code> tool schema.
-              </p>
-            </div>
-            <div class="card">
-              <h3><a href="troubleshooting.html">Troubleshooting &amp; FAQ &rarr;</a></h3>
-              <p>
-                Quick answers for API keys, <code>Edit</code> vs <code>Write</code> rules, headless
-                output, local development conflicts, and batch fallbacks.
-              </p>
-            </div>
-          </div>
+          <h2>API Keys (How Cross-Family Works)</h2>
+          <p><code>pi-tribune</code> uses Pi's own configured provider auth — zero separate key files.</p>
+          <ul>
+            <li><strong>Easiest (1 key)</strong>: Set <code>OPENROUTER_API_KEY</code> (or log in via Pi). One key gives automatic cross-family oversight across Anthropic, Google, and OpenAI.</li>
+            <li><strong>Direct vendor keys</strong>: Configure any two providers (e.g., <code>ANTHROPIC_API_KEY</code> + <code>GOOGLE_API_KEY</code> or <code>OPENAI_API_KEY</code>).</li>
+            <li><strong>Only 1 provider?</strong> Still safe: falls back to a small model in your family, or to interactive human confirmation — never to a silent allow.</li>
+          </ul>
+          <p><strong>Next step:</strong> <a href="how-it-works.html">See the interactive walkthrough of all 3 tiers &rarr;</a></p>
         </section>
       </div>
     </div>
