@@ -645,6 +645,61 @@ describe("src/index.ts integration", () => {
 
       expect(notified).toContain("Exceptions Roll: 1 filed across 1 rule(s).");
     });
+
+    it("/tribune status resolves and shows the actual auto-selected Magistrate model, not just the literal word 'auto-select' (Lumen 4's live catch, ADR-0003, 2026-12-11)", async () => {
+      const { tribune } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({ available: [bench], findResult: undefined, authedIds: [] });
+      const ctx = fakeContext(repo, "session-status-bench", { modelRegistry });
+      let notified: string | undefined;
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notified = m;
+      };
+
+      await tribune("status", ctx);
+
+      expect(notified).toContain("Magistrate model: claude-haiku-5-5 (auto-selected");
+    });
+
+    it("/tribune status warns when an explicitly configured magistrateModel can't be resolved/authenticated, instead of silently falling back with no signal", async () => {
+      const { tribune } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".pi"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ magistrateModel: "anthropic/claude-haiku-TYPO" }));
+      const bench = fakeModel({ provider: "google", id: "gemini-4-hydrogen", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({ available: [bench], findResult: undefined, authedIds: [] });
+      const ctx = fakeContext(repo, "session-status-bench-typo", { modelRegistry });
+      let notified: string | undefined;
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notified = m;
+      };
+
+      await tribune("status", ctx);
+
+      expect(notified).toContain('configured magistrateModel "anthropic/claude-haiku-TYPO" could not be resolved/authenticated');
+      expect(notified).toContain("Magistrate model: gemini-4-hydrogen (auto-selected");
+    });
+
+    it("/tribune status shows no warning when the configured magistrateModel resolves cleanly", async () => {
+      const { tribune } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".pi"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ magistrateModel: "anthropic/claude-haiku-5-5" }));
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({ available: [bench], findResult: bench, authedIds: ["claude-haiku-5-5"] });
+      const ctx = fakeContext(repo, "session-status-bench-ok", { modelRegistry });
+      let notified: string | undefined;
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notified = m;
+      };
+
+      await tribune("status", ctx);
+
+      expect(notified).toContain("Magistrate model: claude-haiku-5-5 (configured explicitly");
+      expect(notified).not.toContain("could not be resolved");
+    });
   });
 
   it("a real tool_result appends a correlated post_execution_outcome line alongside the tool_call record", async () => {

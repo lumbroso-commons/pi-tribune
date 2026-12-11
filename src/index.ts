@@ -41,6 +41,7 @@ import { isSafeSessionId, ledgerFilePath } from "./ledger/paths.ts";
 import { readLedgerFile } from "./ledger/reader.ts";
 import type { CaseLedgerRecord, PostExecutionOutcomeRecord } from "./ledger/types.ts";
 import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
+import { selectBenchModel } from "./magistrate/bench.ts";
 import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
@@ -138,9 +139,29 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
   const exceptionGroups = exceptionsByRule(ctx.cwd);
   const exceptionCount = exceptionGroups.reduce((sum, g) => sum + g.count, 0);
 
+  // Resolves what selectBenchModel() would *actually* pick right now,
+  // rather than just echoing "auto-select" or a configured ref string
+  // nobody verified — and flags when an explicitly configured
+  // magistrateModel couldn't be resolved/authenticated and silently fell
+  // back to auto-select instead (Lumen 4's live catch, ADR-0003,
+  // 2026-12-11): a typoed or unauthenticated magistrateModel previously
+  // gave zero signal that anything was wrong.
+  let benchSelection: ReturnType<typeof selectBenchModel>;
+  try {
+    benchSelection = selectBenchModel(ctx.modelRegistry, ctx.model, magistrateConfig.magistrateModel);
+  } catch {
+    // /tribune status is a read-only report and must never throw just
+    // because bench selection itself couldn't run (e.g. a registry not
+    // yet fully initialized) — degrade to "unavailable" instead.
+    benchSelection = undefined;
+  }
+  const magistrateLine = benchSelection ? `Magistrate model: ${benchSelection.model.id} (${benchSelection.reason}).` : "Magistrate model: unavailable (no eligible candidate).";
+  const configuredMagistrateUnresolved = magistrateConfig.magistrateModel !== undefined && (benchSelection === undefined || !benchSelection.reason.startsWith("configured explicitly"));
+
   const lines = [
     `${PREFIX} Statute mode: ${statuteConfig.mode}.`,
-    `Magistrate model: ${magistrateConfig.magistrateModel ?? "auto-select"}.`,
+    magistrateLine,
+    ...(configuredMagistrateUnresolved ? [`⚠ configured magistrateModel "${magistrateConfig.magistrateModel}" could not be resolved/authenticated — fell back to the above.`] : []),
     `Appellate model: ${magistrateConfig.appellateModel ?? "not configured (required for /tribune review)"}.`,
     `Case Ledger (this session): ${ledgerCount} record(s).`,
     `Precedents: ${activeCount} active, ${unreviewedCount} unreviewed.`,
