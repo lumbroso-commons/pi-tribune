@@ -20,5 +20,16 @@
     "history": [],
     "totalOccurrences": 1,
     "source": "panel"
+  },
+  {
+    "key": "jlumbroso-pi-tribune:3::07e8a7da9a7a::0",
+    "adrPath": "docs/adr/0003-dogfood-audit-and-documentation-site-architecture.md",
+    "adrNumber": 3,
+    "questionText": "Should `.pi/tribune.json` and `.claude/settings.json` be added to Tier-1 *sacrosanctitas* self-protection against writes and edits?",
+    "draftText": "Yes, Option A, but all rules need to be overridable by the human user. The human user may want to explicitly grant access to these files, so maybe the rules can be: These files cannot be granted read/write access other than explicitly (a specific rule for that file containing the file name needs to exist with a corresponding read or write rule for it to be available). Or we could have a `allowHarnessSettingRead: true` by default as a change to this override. But I agree that it makes sense to default to not providing write access exactly for the reasons described.",
+    "updatedAt": "2026-12-11T02:44:40.845Z",
+    "history": [],
+    "totalOccurrences": 1,
+    "source": "panel"
   }
 ]

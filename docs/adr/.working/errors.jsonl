@@ -1,0 +1,1 @@
+{"schema":"error-record/2","ts":"2026-12-10T23:52:24.711Z","source":"bellboard","kind":"unknown-state","message":"contract declares state RESTING — board has no row for it","extensionVersion":"0.0.13","payload":{"source":"roster-states-list","states":["CONTEXT-FULL","CREDITS","ERROR","IDLE","MISSING","OK","PERM-STALL","RESTING","STALE","WAITING","WAKE-QUEUED"]}}

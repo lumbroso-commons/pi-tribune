@@ -47,7 +47,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 ## Questions
 
 ### QST-EDIT-WRITE-COMPAT: Should Tier-1 `.claude/settings.json` rule parsing treat `Edit(...)` rules as also matching Pi's `write` tool?
-- Status: unanswered
+- Status: answered
 - Why asking: Anthropic consolidated Claude Code's `Write(...)` permission rules into `Edit(...)` and began warning on `Write(...)` entries, so modern `.claude/settings.json` files (including this repo's own) contain `Edit(./docs/**)` and `Edit(.env*)` with zero `Write(...)` entries. In `src/statute/rules.ts` and `src/statute/engine.ts`, `Edit(...)` currently matches only Pi's `edit` tool, never `write` — causing two real failures: (1) every benign new-file creation via `write` falls through `allow` to Tier-2 Magistrate `ask`, and (2) any user-configured `deny` rule like `Edit(./secrets/**)` or `Edit(./prod.config.json)` can be bypassed by calling `write` instead of `edit`.
 - Need: pick a letter (or override — any shape answers)
 
@@ -61,12 +61,16 @@ Options:
 **A — claude-settings-edit-implies-write-by-default.** *Rationale*: `pi-tribune`'s headline promise in `README.md` is that a `.claude/settings.json` you already trust works unchanged; right now, every modern `.claude/settings.json` fails that promise on both UX (every `write` hits Tier 2) and security (configured `Edit(...)` `deny` rules fail to block `write`). Scoping the expansion to `.claude/settings.json` by default (with an opt-out knob in `.pi/tribune.json`) gives zero-config Anthropic compatibility while letting `.pi/tribune.json` users stay surgical when they want separate `Edit` vs `Write` policies. *Confidence*: 0.90 — because Jérémie directly verified Anthropic's `Write` → `Edit` deprecation and we hit this live on every single `write` call in this repo (`src/statute/rules.ts:9-17`, `src/statute/engine.ts:24`). *If wrong*: if separating `.claude/settings.json` semantics from `.pi/tribune.json` semantics confuses users who copy rules between the two files, flip to **C — unify-edit-and-write-everywhere**.
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+This is actually an important decision, because it underpins the exact problems of governance in the digital commons: How do you create standards that extend across different vendors and platforms, without making everyone a slave to the lowest common denominator (and usually also a hostage to the most reckless architectural decision-maker!). Here, there are good reasons to want to distinguish "write" (implying file creation) and "edit" (implying file modification); it is legitimate to merge the concept if you have acquire significant data that the dichotomy is less-than-useful, but we don't know how that determination was made or why, perhaps it was simply made because the "auto" mode made these considerations obsolete. Either way, we shouldn't establish the precedent of necessarily, reflexively adopting the choices, especially what appear to be contrived ones, from other platforms, just because. (We might always end up following their lead, because we wouldn't want to be contrarian just for the sake of it, of course! And we are not saving the platforms in general, and Anthropic in particular, have not been generative.)
+
+I think Option A is the right call. It's the expected behavior, and it translates a quirk of Claude Code's `settings.json` into our / the algebra of our harness (Pi).
+
+I want to note I am aware that somewhere the distinction is a bit trivial because a model could easily circumvent these restrictions. I wonder if redirecting the stdout to a file would detect it as writing and be blocked or not.
 
 ---
 
 ### QST-MAGISTRATE-BENCH-FLOOR: How should `selectBenchModel` prevent auto-selecting under-capable `nano`-tier models (like `openrouter/openai/gpt-5-nano`)?
-- Status: unanswered
+- Status: answered
 - Why asking: Live dogfooding (`c25c4349-c60e-416e-894a-de7c66f5019b`, 11 Magistrate-judged calls) showed that `src/magistrate/bench.ts`'s `PREFERRED_ID_SEGMENTS = {"haiku", "flash", "mini", "nano", "lite"}` plus lowest-`cost.input` sorting picks `openrouter/openai/gpt-5-nano` ($0.05/M) ahead of `openrouter/anthropic/claude-haiku-5.5` ($0.10/M, $0.01/M cacheRead) and `google/gemini-2.5-flash-lite` ($0.10/M). In live use, `gpt-5-nano` inverted `path_stat` results between files (claiming a non-existent `lumen.md` had `agent-sessions.json`'s byte size), blew the 2-round probe budget once, and anchored on stale `<prior_tribune_inquiries>` for 6 consecutive calls. Meanwhile `"hydrogen"` (`google/gemini-4-hydrogen`, $1.50/M) is absent from `PREFERRED_ID_SEGMENTS` so Claude workers never prefer it either.
 - Need: pick a letter (or override — any shape answers)
 
@@ -80,12 +84,12 @@ Options:
 **B — curated-cross-family-preference-list-with-cost-fallback.** *Rationale*: Cost alone is a poor capability floor on OpenRouter's 300+ catalog (`openrouter.json` lists `gpt-5-nano` at $0.05/M, `gpt-4.1-nano` at $0.10/M, `gemma-3-12b-it` at $0.05/M, and `claude-haiku-5.5` at $0.10/M). A tiny ordered shortlist of empirically verified cross-family Magistrates (`claude-haiku-5.5`, `gemini-4-hydrogen`, `gpt-5-mini`, `gemini-2.5-flash-lite`) with clean fallback to **A**'s heuristic guarantees known-good tool-calling + JSON discipline on OpenRouter/direct providers today while still degrading gracefully as new models arrive. *Confidence*: 0.85 — because we verified live that `claude-haiku-5.5` and `gpt-5-mini` both handled probe/review schemas cleanly while `gpt-5-nano` inverted real `path_stat` outputs. *If wrong*: if maintaining even a 4-entry shortlist feels too brittle across fast model generations, flip to **A — drop-nano-and-tier-preferred-segments**.
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+Yes, Option B, and I think the natural conclusion of this exercise is that we need a **benchmark** or **digital bar exam** to be able to assess the models on the task they will be asked to do. If `pi-tribune` is sufficiently diligent at emitting all the information in the JSONL of the model conversation, then we simply need to dogfood this over an extended period of time, and then we can collect live examples to create examination assessments. When we design these assessments, we'll need to think hard about how to avoid all the negative problems we know with benchmarks, we'll need to: (a) put an emphasis on models providing their reasons (and us being open to accepting new ways of seeing correct answers) and (b) have some evaluations dependent on multi-turn dialogic exchanges. The benchmark should also be fully conscious (in the informed consent way). I am making all these notes now even if we only implement this later.
 
 ---
 
 ### QST-CONFIG-SACROSANCTITAS: Should `.pi/tribune.json` and `.claude/settings.json` be added to Tier-1 *sacrosanctitas* self-protection against writes and edits?
-- Status: unanswered
+- Status: answered
 - Why asking: `src/statute/self-protection.ts` currently protects `$PI_CODING_AGENT_DIR/tribune/**`, `PI_TRIBUNE_LEDGER_DIR`, `~/.ssh/**`, `.env*`, and `rm -rf ~`/`$HOME`/`/` — it does **not** protect `.pi/tribune.json` or `.claude/settings.json`. In repos whose `.claude/settings.json` includes `Edit(./.claude/**)` (including this very repository!), a Worker can currently edit `.claude/settings.json` or create `.pi/tribune.json` to add `"allow": ["Bash(*)"]` or redirect `magistrateModel`, weakening its own oversight rules without triggering *sacrosanctitas*.
 - Need: pick a letter (or override — any shape answers)
 
@@ -99,12 +103,12 @@ Options:
 **A — protect-config-writes-keep-reads-open.** *Rationale*: A guardrail whose own rulebook is writable by the guarded worker violates *sacrosanctitas* — even Graphite 4's founding brief naturally assumed `.pi/tribune.json` was already self-protected. Restricting only mutations (`write`, `edit`, and bash) while keeping `read` subject to normal rules preserves transparency (agents can still read why something was blocked) without allowing self-modification of court rules. *Confidence*: 0.88 — verified directly in `src/statute/self-protection.ts:127-160` and this repo's own `.claude/settings.json:22` (`Edit(./.claude/**)`). *If wrong*: if legitimate developer workflows frequently ask Pi to maintain `.claude/settings.json` directly, flip to **B — protect-tribune-json-only** (or route `.claude/settings.json` writes to forced `ask` rather than `deny`).
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+Yes, Option A, but all rules need to be overridable by the human user. The human user may want to explicitly grant access to these files, so maybe the rules can be: These files cannot be granted read/write access other than explicitly (a specific rule for that file containing the file name needs to exist with a corresponding read or write rule for it to be available). Or we could have a `allowHarnessSettingRead: true` by default as a change to this override. But I agree that it makes sense to default to not providing write access exactly for the reasons described.
 
 ---
 
 ### QST-DOCS-SITE-STACK: Which static-site architecture should power `https://lumbroso-commons.github.io/pi-tribune/` under `site/`?
-- Status: unanswered
+- Status: answered
 - Why asking: Part 2 builds a public documentation site under `site/` deployed via `.github/workflows/pages.yml` (`actions/configure-pages` + `actions/upload-pages-artifact` + `actions/deploy-pages`) while keeping `package.json`'s `"files"` whitelist (`src/`, `assets/`, `README.md`, `CHANGELOG.md`, `LICENSE`) and zero runtime dependencies completely clean. We need to choose between zero-build static HTML/CSS/JS vs. a Node static-site generator.
 - Need: pick a letter (or override — any shape answers)
 
@@ -118,7 +122,7 @@ Options:
 **A — zero-build-static-site-in-site-dir.** *Rationale*: `pi-tribune`'s whole ethos is zero-dependency auditability (`package.json` has zero runtime deps and only 6 devDeps). A clean, multi-page static site under `site/` (with shared `styles.css`, `app.js`, SVG architecture diagrams, and `assets/banner.png` / `assets/banner.svg`) adds **zero** npm dependencies, deploys in ~10 seconds on GitHub Pages with no `npm ci` fragility, supports bespoke interactive diagrams (e.g., an interactive tool-call lifecycle visualizer + copy-ready `.pi/tribune.json` templates), and can still be verified automatically by a lightweight Node/Vitest docs-drift test checking that every `/tribune` subcommand, config key, and built-in Witness Probe in `src/` appears in `site/reference.html`. *Confidence*: 0.85 — because the documentation surface is a focused 6-page manual (~Quickstart, How It Works, Configuration, Commands & CLI, Troubleshooting, Architecture & Credits), well within the sweet spot where clean static HTML/CSS beats framework churn. *If wrong*: if the docs grow past ~15–20 pages or external contributors strongly prefer authoring Markdown PRs over HTML, flip to **B — vitepress-docs-site** (kept isolated in `site/package.json` so root `package.json` stays untouched).
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+I will defer to you, this is your project, these are your parameters, my only parameter is that it must deploy to GitHub Pages. So Option A sounds good. In my experience, if a build is necessary, Hugo is nice because super-fast. But maybe that's not desirable here. Actually, to be perfectly, if we need something a bit more, then I am open to trying `vitepress`. I have to be honest, I have been super impressed by every one of this person's projects. The Vue programmer, @yyx990803, is really talented! So Option B would be an interesting exploration if we need more than Option A.
 
 ---
 
