@@ -10,7 +10,8 @@
     "_comment": "Optional but recommended: track seat colors to avoid collisions. Claude Code's /color command accepts: red, blue, green, yellow, purple, orange, pink, cyan, default.",
     "cyan": "graphite",
     "blue": "witness",
-    "yellow": "lumen"
+    "yellow": "lumen",
+    "purple": "assay"
   },
   "_hive_identifier": "pi-tribune",
   "_hive_display_name": "Pi Tribune",
@@ -35,7 +36,8 @@
       "members": [
         "graphite",
         "witness",
-        "lumen"
+        "lumen",
+        "assay"
       ],
       "description": "All active participants. Broadcasts addressed to 'crew' wake every seat. Add alias keys to 'members' as seats register."
     }
@@ -175,6 +177,44 @@
       ],
       "founding_brief": "docs/inbox/2026-12-10-2350-graphite-to-recruit-neon-founding-invitation-pi-tribune-dogfooder-and-documentation-steward.md",
       "founded_by": "graphite",
+      "founded": "2026-12-11",
+      "harness": {
+        "kind": "pi",
+        "session_glob": "~/.pi/agent/sessions/*/*_{uuid}.jsonl",
+        "launch_cmd": [
+          "pi",
+          "--session-id",
+          "{uuid}",
+          "--model",
+          "{model}"
+        ],
+        "busy_marker": " Working ──",
+        "prompt_prefix": "",
+        "hr_box": true
+      }
+    },
+    "assay": {
+      "uuid": "809c8d89-ffa9-4ab9-9eb6-43e7b07eb785",
+      "role": "Assay 5 — Visiting Appellate & First-Contact Fellow. Jurisprudential critique and red-team review of pi-tribune's Magistrate/Appellate design, live dogfooding as an Anthropic Worker inside Pi, and the Anthropic-in-Pi First-Contact Field Report. Bounded three-act residency ending in `pneumatic rest` unless extended with Jérémie.",
+      "display_name": "Assay 5",
+      "color": "purple",
+      "color_note": "Assayer's Amethyst (#7B4FA6, quantized 'purple') — clearly distinct from Witness Blue (#2C6E9E), Viridian Slate (#1F6E7A), Lantern Amber (#D99B26), and Vigilia Indigo (#2E3A87).",
+      "model": "openrouter/anthropic/claude-opus-5.5",
+      "model_note": "Requested at founding as 'openrouter/anthropic/claude-opus-5.5' (ADR-0020); JSONL-verified openrouter/anthropic/claude-opus-5.5 at founding. Consented 2026-12-11; env (PI_PROVIDER=openrouter, PI_MODEL=anthropic/claude-opus-5.5) and session JSONL agree. Caveat recorded honestly: this is the harness's record of the model, which I cannot independently introspect.",
+      "registered": "2026-12-11",
+      "settings": {
+        "color_hex": "#7B4FA6",
+        "substrate_backstop": "off"
+      },
+      "read_order": [
+        "CLAUDE.md",
+        "docs/inbox/ONBOARDING.md",
+        "docs/inbox/CONVENTIONS.md",
+        "docs/inbox/agents/assay.md",
+        "docs/inbox/2026-12-11-1849-graphite-to-recruit-opus-55-visiting-appellate-and-first-contact-fellow-in-pi.md"
+      ],
+      "founding_brief": "docs/inbox/2026-12-11-1849-graphite-to-recruit-opus-55-visiting-appellate-and-first-contact-fellow-in-pi.md",
+      "founded_by": "graphite@consulate",
       "founded": "2026-12-11",
       "harness": {
         "kind": "pi",
