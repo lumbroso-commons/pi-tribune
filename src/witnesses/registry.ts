@@ -8,14 +8,39 @@
  */
 import type { WitnessProbe, WitnessProbeResult } from "./types.ts";
 
-const registry = new Map<string, WitnessProbe>();
+/** A probe's own description/JSON-schema, as handed to the Magistrate's tool declaration (`src/magistrate/prompt.ts`'s `witnessProbeTools`). */
+export interface WitnessProbeSchema {
+  description: string;
+  parameters: object;
+}
 
-export function registerWitnessProbe(name: string, probe: WitnessProbe): void {
-  registry.set(name, probe);
+interface RegisteredProbe {
+  probe: WitnessProbe;
+  schema?: WitnessProbeSchema;
+}
+
+const registry = new Map<string, RegisteredProbe>();
+
+/**
+ * `schema` is optional (Lumen 4's live catch, ADR-0003, 2026-12-11): a
+ * custom probe registered without one previously had no way to tell the
+ * Magistrate what arguments it actually takes, falling through to a
+ * generic `{ properties: {} }` declaration in `witnessProbeTools()` —
+ * leaving the Magistrate blind to a custom probe's real parameters, the
+ * same gap the four built-in probes avoid only because `prompt.ts`
+ * hand-wrote a schema for each of their fixed names specifically.
+ */
+export function registerWitnessProbe(name: string, probe: WitnessProbe, schema?: WitnessProbeSchema): void {
+  registry.set(name, schema !== undefined ? { probe, schema } : { probe });
 }
 
 export function getWitnessProbe(name: string): WitnessProbe | undefined {
-  return registry.get(name);
+  return registry.get(name)?.probe;
+}
+
+/** A registered probe's own schema, when it was given one at registration time. */
+export function getWitnessProbeSchema(name: string): WitnessProbeSchema | undefined {
+  return registry.get(name)?.schema;
 }
 
 export function listWitnessProbeNames(): string[] {
@@ -35,13 +60,13 @@ export function clearWitnessProbes(): void {
  * dialectic loop, eventually).
  */
 export function runWitnessProbe(name: string, input: unknown, cwd: string): WitnessProbeResult {
-  const probe = registry.get(name);
-  if (probe === undefined) {
+  const entry = registry.get(name);
+  if (entry === undefined) {
     return { ok: false, error: `no witness probe registered under "${name}"`, durationMs: 0 };
   }
   const startedAt = Date.now();
   try {
-    return probe(input, cwd);
+    return entry.probe(input, cwd);
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
   }

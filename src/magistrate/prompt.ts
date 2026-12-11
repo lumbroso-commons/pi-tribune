@@ -16,7 +16,7 @@ import type { Tool } from "@earendil-works/pi-ai";
 import type { ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import { escapeForPromptTag } from "../promptSafety.ts";
 import type { Precedent } from "../precedents/types.ts";
-import { listWitnessProbeNames } from "../witnesses/registry.ts";
+import { getWitnessProbeSchema, listWitnessProbeNames } from "../witnesses/registry.ts";
 import type { MagistrateContext } from "./context.ts";
 
 const PROBE_SCHEMAS: Record<string, { description: string; parameters: object }> = {
@@ -38,10 +38,18 @@ const PROBE_SCHEMAS: Record<string, { description: string; parameters: object }>
   },
 };
 
-/** Tool declarations for every currently-registered witness probe this prompt can offer. */
+/**
+ * Tool declarations for every currently-registered witness probe this
+ * prompt can offer. Prefers a probe's own schema (given at
+ * `registerWitnessProbe` time — the extensibility path a custom probe
+ * now has, Lumen 4's live catch, ADR-0003, 2026-12-11) over this file's
+ * hand-written `PROBE_SCHEMAS` entry for the four built-ins, falling
+ * back to a generic empty-parameters declaration only when neither
+ * exists.
+ */
 export function witnessProbeTools(): Tool[] {
   return listWitnessProbeNames().map((name) => {
-    const schema = PROBE_SCHEMAS[name] ?? { description: `Witness probe "${name}".`, parameters: { type: "object", properties: {} } };
+    const schema = getWitnessProbeSchema(name) ?? PROBE_SCHEMAS[name] ?? { description: `Witness probe "${name}".`, parameters: { type: "object", properties: {} } };
     return { name, description: schema.description, parameters: schema.parameters };
   });
 }

@@ -88,6 +88,21 @@ describe("witnessProbeTools", () => {
     expect(tools).toHaveLength(1);
     expect(tools[0]?.name).toBe("some_future_probe");
   });
+
+  describe("Regression tests", () => {
+    it("prefers a custom probe's own registered schema over the generic empty-parameters fallback (Lumen 4's live catch, ADR-0003, 2026-12-11)", () => {
+      clearWitnessProbes();
+      registerWitnessProbe("file_hash", () => ({ ok: true, data: "abc123", durationMs: 0 }), {
+        description: "Compute a content hash for a file.",
+        parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+      });
+
+      const tools = witnessProbeTools();
+
+      expect(tools).toHaveLength(1);
+      expect(tools[0]).toMatchObject({ name: "file_hash", description: "Compute a content hash for a file.", parameters: { required: ["path"] } });
+    });
+  });
 });
 
 describe("buildMagistrateUserMessage", () => {
