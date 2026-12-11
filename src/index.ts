@@ -514,7 +514,13 @@ export default function (pi: ExtensionAPI) {
       if (magistrateOutcome.verdict === "inquire") {
         const reason = magistrateOutcome.inquiry ?? result.reason;
         if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Magistrate asked for clarification: ${reason}`, "warning");
-        return finish({ block: true, reason: `${PREFIX} ${reason}` });
+        // The "Magistrate asked for clarification:" marker is also what lets
+        // src/magistrate/context.ts's priorTribuneInquiries tell a genuine
+        // pending question apart from an ordinary deny/self-protection
+        // block or a human rejection -- all of which share the same
+        // "[pi-tribune] " prefix but are never a question awaiting an
+        // answer (Lumen 4's live catch, 2026-12-11).
+        return finish({ block: true, reason: `${PREFIX} Magistrate asked for clarification: ${reason}` });
       }
       // "escalate": fall through to the human-facing path below, now with
       // magistrateLine set.

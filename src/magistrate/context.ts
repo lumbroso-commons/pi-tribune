@@ -33,8 +33,17 @@ const MAX_ASSISTANT_TURNS = 3;
 const MAX_PRIOR_INQUIRIES = 3;
 const MAX_TURN_CHARS = 2000;
 
-/** The exact prefix `src/index.ts` puts on an `inquire` verdict's block reason — the only way to tell a real pi-tribune inquiry apart from an ordinary tool error. */
+/** The exact prefix `src/index.ts` puts on every pi-tribune block reason. */
 const TRIBUNE_PREFIX = "[pi-tribune] ";
+
+/**
+ * The exact marker `src/index.ts`'s `inquire` path puts on its own block
+ * reason — the only way to tell a genuine, still-pending Magistrate
+ * question apart from an ordinary Tier-1 deny, a self-protection block, or
+ * a human rejection, all of which share the identical `"[pi-tribune] "`
+ * prefix but are never a question awaiting an answer.
+ */
+const INQUIRE_MARKER = `${TRIBUNE_PREFIX}Magistrate asked for clarification:`;
 
 interface ContentBlock {
   type?: string;
@@ -80,25 +89,36 @@ function lastTextTurns(entries: SessionEntry[], role: "user" | "assistant", limi
 }
 
 /**
- * Last `limit` pi-tribune-blocked `toolResult` messages, oldest first — the
+ * Last `limit` still-pending `inquire` `toolResult`s, oldest first — the
  * only signal available (a plain session scan, not dedicated state) that
- * the Worker already saw a pi-tribune block before. Imprecise in one way,
- * harmlessly: Tier 1's own `deny` blocks use the identical `"[pi-tribune] "`
- * prefix (`src/index.ts`), so a prior hard deny on an unrelated earlier
- * call can show up here labeled as a "prior inquiry" even though it
- * wasn't a question. Distinguishing the two would need dedicated
- * in-session state this scan doesn't have; harmless because the
- * Magistrate is only ever asked not to repeat the *same pending intent*,
- * and an unrelated past deny doesn't read as the same intent regardless
- * of the label.
+ * the Worker already saw a Magistrate question before.
+ *
+ * Bounded to a *strictly consecutive, still-unresolved* run, walking
+ * backward from the most recent entry: it stops the instant it hits a
+ * `role: "user"` message (a new instruction landed), a successful
+ * `toolResult` (some call actually went through), or a `[pi-tribune] `
+ * block that *isn't* an inquiry (a deny, self-protection block, or human
+ * rejection — a different kind of resolution). Any of those means
+ * whatever inquiry came before it is resolved history, not an active
+ * pending question. Caught live (Lumen 4, 2026-12-11 — the
+ * "self-sustaining inquiry trap"): with no cutoff at all, a single Turn-1
+ * inquiry kept re-injecting into every later Magistrate call for the rest
+ * of the session — 15 turns later, long after the file it asked about had
+ * been edited, committed, and confirmed by the human — because the old
+ * scan had no notion of "this was already answered."
  */
 function priorTribuneInquiries(entries: SessionEntry[], limit: number): string[] {
   const found: string[] = [];
   for (let i = entries.length - 1; i >= 0 && found.length < limit; i--) {
     const entry = entries[i];
-    if (entry?.type !== "message" || entry.message?.role !== "toolResult" || entry.message.isError !== true) continue;
+    if (entry?.type !== "message") continue;
+    const role = entry.message?.role;
+    if (role === "user") break;
+    if (role !== "toolResult") continue;
+    if (entry.message?.isError !== true) break;
     const text = extractText(entry.message.content);
-    if (text.startsWith(TRIBUNE_PREFIX)) found.unshift(truncate(text));
+    if (!text.startsWith(INQUIRE_MARKER)) break;
+    found.unshift(truncate(text));
   }
   return found;
 }

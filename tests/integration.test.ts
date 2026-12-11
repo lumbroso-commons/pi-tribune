@@ -436,7 +436,7 @@ describe("src/index.ts integration", () => {
 
     const result = await toolCall({ type: "tool_call", toolCallId: "t6", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-    expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Which files exactly?" });
+    expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Magistrate asked for clarification: Which files exactly?" });
     expect(humanWasAsked).toBe(false);
     const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-6"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.magistrateVerdict).toBe("inquire");
