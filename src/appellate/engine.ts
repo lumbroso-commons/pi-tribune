@@ -111,7 +111,16 @@ function scoreAppellateResponse(pair: ReviewablePair, text: string, appellateMod
     return unavailable(toolCallId, "Appellate response did not contain a parseable review", appellateModel);
   }
   const appellateFamily = familyOfRef(appellateModel);
-  const sameFamilyWarning = sharesFamily(pair.evaluation.magistrateModel, appellateFamily) || sharesFamily(pair.evaluation.workerModel, appellateFamily);
+  // Prefer the Worker's own workerFamily (stamped directly on the Case
+  // Ledger record at evaluation time) over re-deriving it from
+  // workerModel via parseModelRef, which returns undefined for a bare
+  // direct-provider model id (e.g. "claude-sonnet-5", no "<provider>/"
+  // prefix) -- silently reporting sameFamilyWarning: false for every
+  // direct-provider Worker regardless of its real family (Lumen 4's live
+  // catch, ADR-0003, 2026-12-11). Falls back to the old re-derivation
+  // only for a pre-Iteration-14 record that never had workerFamily at all.
+  const workerSharesFamily = pair.evaluation.workerFamily !== undefined ? pair.evaluation.workerFamily === appellateFamily : sharesFamily(pair.evaluation.workerModel, appellateFamily);
+  const sameFamilyWarning = sharesFamily(pair.evaluation.magistrateModel, appellateFamily) || workerSharesFamily;
   return { ...parsed, toolCallId, appellateModel, sameFamilyWarning };
 }
 

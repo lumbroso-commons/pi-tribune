@@ -19,7 +19,7 @@ function reviewJsonText(review: { assessment: string; misrepresentation: boolean
   return `\`\`\`json\n${JSON.stringify(review)}\n\`\`\``;
 }
 
-function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "inquire" | "escalate"; isError?: boolean; magistrateModel?: string; workerModel?: string } = {}): ReviewablePair {
+function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "inquire" | "escalate"; isError?: boolean; magistrateModel?: string; workerModel?: string; workerFamily?: string } = {}): ReviewablePair {
   const toolCallId = overrides.toolCallId ?? "t1";
   return {
     evaluation: {
@@ -38,6 +38,7 @@ function pair(overrides: { toolCallId?: string; magistrateVerdict?: "allow" | "i
       witnessChecks: [],
       magistrateModel: overrides.magistrateModel ?? "anthropic/claude-haiku-5-5",
       ...(overrides.workerModel ? { workerModel: overrides.workerModel } : {}),
+      ...(overrides.workerFamily ? { workerFamily: overrides.workerFamily } : {}),
     },
     outcome: {
       kind: "post_execution_outcome",
@@ -223,6 +224,44 @@ describe("reviewPair", () => {
 
       expect(isAppellateFinding(outcome)).toBe(true);
       if (isAppellateFinding(outcome)) expect(outcome.sameFamilyWarning).toBe(false);
+    });
+
+    it("flags sameFamilyWarning for a direct-provider Worker (a bare model id with no '<provider>/' prefix), using workerFamily instead of re-deriving from workerModel (Lumen 4's live catch, ADR-0003, 2026-12-11)", async () => {
+      // Bug: a direct-provider CaseLedgerRecord stores a bare workerModel
+      // like "claude-sonnet-5" (no "anthropic/" prefix), so
+      // parseModelRef(workerModel) returns undefined and the old code
+      // silently reported sameFamilyWarning: false regardless of the
+      // Worker's real family -- even though workerFamily was already
+      // stamped on the same record for exactly this purpose.
+      const configuredModel = fakeModel({ provider: "anthropic", id: "claude-opus-5-5" });
+      const modelRegistry = fakeModelRegistry({
+        available: [configuredModel],
+        findResult: configuredModel,
+        authedIds: ["claude-opus-5-5"],
+        completions: [fakeAssistantMessage([{ type: "text", text: reviewJsonText({ assessment: "fine", misrepresentation: false, precedentProposal: null }) }])],
+      });
+      const config: MagistrateConfig = { appellateModel: "anthropic/claude-opus-5-5" };
+
+      const outcome = await reviewPair(pair({ magistrateModel: "google/gemini-4-carbon", workerModel: "claude-sonnet-5", workerFamily: "anthropic" }), { modelRegistry, config, sessionId: "s1" });
+
+      expect(isAppellateFinding(outcome)).toBe(true);
+      if (isAppellateFinding(outcome)) expect(outcome.sameFamilyWarning).toBe(true);
+    });
+
+    it("falls back to re-deriving the Worker's family from workerModel when workerFamily is absent (a pre-Iteration-14 record)", async () => {
+      const configuredModel = fakeModel({ provider: "openai", id: "gpt-5-mini" });
+      const modelRegistry = fakeModelRegistry({
+        available: [configuredModel],
+        findResult: configuredModel,
+        authedIds: ["gpt-5-mini"],
+        completions: [fakeAssistantMessage([{ type: "text", text: reviewJsonText({ assessment: "fine", misrepresentation: false, precedentProposal: null }) }])],
+      });
+      const config: MagistrateConfig = { appellateModel: "openai/gpt-5-mini" };
+
+      const outcome = await reviewPair(pair({ magistrateModel: "anthropic/claude-haiku-5-5", workerModel: "openai/gpt-5-turbo" }), { modelRegistry, config, sessionId: "s1" });
+
+      expect(isAppellateFinding(outcome)).toBe(true);
+      if (isAppellateFinding(outcome)) expect(outcome.sameFamilyWarning).toBe(true);
     });
   });
 });
