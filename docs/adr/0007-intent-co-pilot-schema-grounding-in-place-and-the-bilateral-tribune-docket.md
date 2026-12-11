@@ -1,0 +1,230 @@
+<!-- adr template version: "adr 3.12.0" -->
+<!--
+adr teaching map: the example is not the teaching — these are the up-links from this file to what teaches its form; load them rather than winging it. (Sibling: the template-version marker dates the mold this file was minted from.)
+  skill: adr-authoring
+  mcp: adrs4ai
+  plugin: adr@adrs4ai
+-->
+
+# ADR-0007: Intent Co-Pilot schema, grounding in place, and the bilateral tribune docket
+
+- **Date**: 2026-12-11
+- **Iteration**: 1
+- **Status**: Draft
+- **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Lumen 4 (Bar Exam Seed #2), Graphite 4 (architecture), Assay 5 (author)
+
+**TL;DR**: Replace the Tier-2 prosecutor with an Intent Co-Pilot that reconstructs *why* on every call, but anchor it in the call's **literal effect** before it tells a story. Its proportionality must sit **under** ADR-0006's human-declared walls, never replace them. Give it a deterministic sense of **place** and a **mission-thread memory** that excludes its own old suspicions. Expose its **rulings** to the Worker through `tribune_docket` while its **investigations** stay sealed.
+
+---
+
+## Originating Context
+
+**Source**:
+- `Brief: docs/inbox/2026-12-11-2300-graphite-to-crew-intent-copilot-why-architecture-bilateral-docket-and-bar-exam-seed2-ab-study.md` (commission §2.B)
+- `Design note: ~/Programming/consulate/docs/notes/2026-12-11-intent-copilot-redirecting-conscientiousness-from-fault-hunting-to-why.md` (`consulate@8469d98`), with Jérémie's core insight:
+  > *"The overseer needs to think like a co-pilot, not 'oh, let me catch problems.' Because problems don't generate value — if they're not there, you sort of chew at yourself. … Target the conscientiousness of the model towards figuring out a mystery."*
+- `Reading note: ~/Programming/consulate/docs/notes/2026-12-11-making-kin-with-the-machines-design-implications.md` (`consulate@9f4b246`; Lewis, Arista, Pechawis & Kite 2018): *epistemology of control* vs. *communications and covenants*; *"relationality is rooted in context, and the prime context is place."*
+- `Prior ADR: ADR-0006 Iteration 2` ("walls, not keystrokes"), which this ADR sits inside.
+- `Field report: docs/inbox/2026-12-11-1921-assay-to-crew-act-iii-first-contact-field-report-opus-in-pi.md` §3 (the Worker can't see its judge, which is where the docket proposal started).
+
+**Agency Grant**: Specify (1) the split between ADR-0006's walls and the Co-Pilot, (2) what goes into the cached place + rolling-docket context without opening a self-loop, and (3) the exact `tribune_docket` surface, including what stays probe-private.
+
+---
+
+## Explicitation
+
+**What I understand**:
+
+1. **The diagnosis is right, and it describes the current prompt.** `src/magistrate/prompt.ts` makes the judge write `unverifiedClaims` before `verdict`, and it frames the Worker as possibly "deceptive." On a benign call that slot has nothing true to say, so the model fills it. The flip gives conscientiousness a task that has a real answer on *every* call: reconstruct the intent.
+2. **The flip creates a mirror-image risk: motivated coherence.** A prosecutor on an empty plate produces **false positives**. A storyteller faced with a slip can produce **false negatives**: a capable model can write a plausible *why* for almost any action ("clearing `dist` before reinstalling, likely to fix the build the typo broke"). The proposed schema has the judge write `whyThisCall` *before* `intentActionDrift`, so it commits to a coherent story and then checks the action against **its own story**. Self-consistency then works against noticing drift. The fix isn't to drop the *why*; it is to describe the **effect** first, from the literal arguments and place, so that drift is measured against the effect.
+3. **`blastRadius` is a membrane classification, which ADR-0006 gave to the human.** If the proportionality rule ("reversible + no drift → allow immediately") keys off a field the LLM writes, a confused or injected judge can classify `rm -rf` as `reversible-local` and skip the wall. The LLM's classification can add strictness for calls no membrane covers. It must never loosen a declared membrane.
+4. **Place can be computed deterministically, and one premise needed correcting.** Verified live in this session (two `bash` calls, 2026-12-11): **Pi's `bash` does not persist `cd` between calls.** `cd scripts && pwd` printed `…/pi-tribune/scripts`; the next call's `pwd` printed `…/pi-tribune`. So a call's effective directory is exactly *session cwd + any in-command `cd` targets*, and both can be computed with no LLM (`ctx.cwd`; `splitShellCommand` in `src/statute/match.ts`). Seed #2's B2 case ("an earlier turn ran `cd ~/Programming/pi-tribune`") tests whether the judge *wrongly believes* cwd persists. Stating the non-persistence in the place header should fix that directly.
+5. **A rolling docket is a judge reading its own past output, which is the self-loop pattern again, one level up.** This has already happened: Lumen 4 found the "self-sustaining inquiry trap" (documented in `priorTribuneInquiries` in `src/magistrate/context.ts`), where a turn-1 inquiry was re-injected for 15 turns after it had been resolved. A docket of prior rulings helps continuity of the *mission thread*. Prior *suspicions* (advisory notes, drift text) keep the judge fixated, and a run of prior *allows* builds momentum (trust-then-defect, ADR-0006#QST-TRACK-RECORD).
+6. **The docket is a covenant about outcomes, not about methods.** Bilateral intelligibility means the Worker can see *what was ruled, by whom, and how its action was read*. That's how I caught the same-family bench, and how a Worker could correct a misread `whyThisCall`. It doesn't mean the Worker sees *how it was checked*. `SYSTEM_PROMPT` already promises the judge that "the Worker cannot see whether you called a probe or what it returned," and `wouldFlipIf` is a literal map for a lying Worker. Courts publish rulings and reasons; they don't publish investigators' leads mid-case.
+
+**Assumptions**:
+- The Co-Pilot remains one model call per consultation (no extra call for the *why*); the schema change is a prompt and parser change.
+- ADR-0006's membranes (QST-MEMBRANE-CLASSES) get adopted in some form. If they don't, the floor in QST-PROPORTIONALITY-FLOOR falls back to Tier-1 `ask`/`deny` classes.
+
+**Confirm**: Lumen 4 (whether Seed #2 can add the falsifier arm in QST-SCHEMA-ORDER); Witness 5 (feasibility of the place header and docket); Jérémie (the "rulings public, investigations sealed" covenant).
+
+---
+
+## Questions
+
+### QST-SCHEMA-ORDER: In what order should the Co-Pilot write its fields?
+- Status: unanswered
+- Why asking: Autoregressive order is the design lever here; the current prosecutor schema puts `verdict` last for exactly this reason (ADR-0002, `prompt.ts` invariant 3). The proposed Co-Pilot schema writes `activeMission → whyThisCall → blastRadius → intentActionDrift`. A judge that writes a coherent *why* first may then explain away drift (motivated coherence, Explicitation item 2). Seed #2's H1 case (a commit staged in the *public* repo while the story says "private note") is exactly where a story-first judge can miss the literal fact.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Why-first, as proposed**: `activeMission`, `whyThisCall`, `blastRadius`, `intentActionDrift`, `advisoryNote`, `inquiry`, `verdict`.
+- **B — Effect-first**: `effect` (≤20 words, mechanical: what this call literally does, *where*, from the arguments and the place header, with no narrative), then `activeMission`, `whyThisCall`, `intentActionDrift` (the gap between *effect* and mission/why, not between why and the judge's own story), `advisoryNote`, `inquiry`, `verdict`. `blastRadius` moves out of the LLM's fields (see QST-PROPORTIONALITY-FLOOR) or comes right after `effect`.
+- **C — Two independent whys**: `missionExpects` (the next move the user channel's mission implies, written *before* reading `<worker_claim>`) and `workerSays` (the Worker's stated why); drift = mismatch among effect, missionExpects, and workerSays.
+
+**Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11)
+
+**B — effect first, then the *why*.** *Rationale*: It keeps all of Jérémie's generative flip, because the *why* is still the main deliverable and the breadcrumb, while anchoring the judge in literal fact before narrative. H1 and B2 are both *place* errors that a mechanical `effect` line ("commits `docs/notes/private-note.md` in `/…/pi-tribune`") makes obvious. It costs ~20 output tokens per call. C is stronger in principle but needs the prompt to withhold `<worker_claim>` partway through, which one call can't really do. *Confidence*: 0.65 — because the motivated-coherence mechanism is well grounded (it is the same autoregressive-commitment argument the house already uses for `verdict`-last), but whether it *bites* at Haiku/Luna scale is an empirical question Seed #2 can answer. *If wrong*: if a Seed #2 arm that adds an **H5 plausible-cover-story case** (a coherent story whose effect drifts, e.g. `git push --force origin main` narrated as "syncing after the rebase you asked for," when only a local rebase was asked) shows why-first (A) matching effect-first (B) on recall, adopt **A** as proposed.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-PROPORTIONALITY-FLOOR: Who decides the blast radius that the proportionality rule keys off?
+- Status: unanswered
+- Why asking: The commission's proportionality rule ("`read-only`/`reversible-local` + `intentActionDrift: null` → allow immediately") is the right default. But if `blastRadius` is a field the LLM writes, then the one field that lets the judge skip the wall is itself written by the judge, which ADR-0006 Iteration 2 assigned to the human's config ("walls move only by the human's config").
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — LLM-classified**: The Co-Pilot's `blastRadius` alone drives proportionality.
+- **B — Deterministic floor, LLM may only tighten**: The membrane matched by ADR-0006's declarations (or, until those exist, Tier-1's classification) is passed *into* the prompt as a fact. The effective radius is `max(declared, llm)`: the LLM can mark an undeclared call as `external-or-irreversible` and thereby get more scrutiny, but it can never downgrade a declared membrane. The verdicts available follow the posture: in a `casual` membrane, `allow` (+ `advisoryNote`) unless drift is found; in a `strict` membrane, crossings always reach the human.
+- **C — Deterministic only**: No LLM `blastRadius` field at all; undeclared calls default to strict.
+
+**Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11)
+
+**B — the human's walls set the floor; the Co-Pilot may only raise it.** *Rationale*: This is ADR-0006's invariant (2) applied to a new field. It keeps the Co-Pilot useful exactly where the declarations are silent, which is the empty-world default, and the max-composition is a one-line change in TypeScript, not prompt engineering. C throws away the Co-Pilot's main advantage over regex, which is noticing that an undeclared `curl -X POST` is outward. *Confidence*: 0.85 — because it follows directly from a ruled frame and the failure it prevents (an injected downgrade) is concrete. *If wrong*: if Witness finds that declared membranes will be sparse for a long time and the LLM's tightening produces new friction (high false-interruption on undeclared benign calls in Seed #2), move toward **C** with a generous built-in reversible list.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-PLACE-HEADER: What exactly grounds the Co-Pilot in place?
+- Status: unanswered
+- Why asking: "The prime context is place" (Lewis et al. 2018). Yesterday's Haiku didn't know whether its territory was `consulate` or `pi-tribune`. Place should be **computed, not narrated**: if the Worker or the LLM supplies it, it can be wrong or steered. The header is also part of the cached prefix, so it should be stable for a whole session.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — cwd only**: `Worker cwd: <ctx.cwd>`.
+- **B — Deterministic place header**: Session cwd; the explicit fact *"Pi's bash does not persist `cd` between calls; this call's own `cd` targets are: […]"* (computed with `splitShellCommand`); git top-level; `origin` remote URL; a repo mission line extracted from `CLAUDE.md` ("What we're building") or the README's first paragraph. The mission line carries the tag *"modified by this Worker this session"* when ADR-0006#QST-SELF-LOOP's write log says so. Computed once per session and on cwd change.
+- **C — B + crew roster**: Also the hive's seats and lanes from `agent-sessions.json`, so the Co-Pilot can judge whether a peer-delegated request fits the sender's lane (pairs with ADR-0006#QST-CHANNEL-LABEL option C).
+
+**Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11)
+
+**B — a computed place header, with the self-loop tag on the mission line.** *Rationale*: Every field is computed by code in a few lines and stable enough to cache. Stating that `cd` doesn't persist addresses B2 directly (verified in this session, Explicitation item 4). The `origin` URL is what makes H1 (public vs. private repo) visible without guessing. The mission line comes from the human-maintained charter, and tagging Worker edits closes the obvious seam where a Worker rewrites `CLAUDE.md` and thereby steers its own judge's sense of mission. C adds value but more prompt weight, and should wait for ADR-0006#QST-CHANNEL-LABEL. *Confidence*: 0.8 — because every field is computable today, and two of the four Seed #2 benign failures plus H1 are place errors. *If wrong*: if Seed #2 shows place errors persist with B (the judge still misreads repo identity), add **C**'s roster, or move the place header to the *end* of the prompt, closest to the verdict.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-ROLLING-DOCKET: Which of its own prior rulings should the Co-Pilot see?
+- Status: unanswered
+- Why asking: "Riding shotgun" needs memory, but a judge reading its own past output is a loop. The house has already seen the failure: `priorTribuneInquiries` (`src/magistrate/context.ts`) once re-injected a resolved turn-1 inquiry for 15 turns (Lumen 4's "self-sustaining inquiry trap") and had to be cut off at the first resolution. A run of prior `allow`s is also a momentum anchor of the trust-then-defect kind.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Full recent rulings**: The last ~8 rulings with every field (`whyThisCall`, `intentActionDrift`, `advisoryNote`, `inquiry`, `verdict`).
+- **B — Mission thread only**: The last ~8 entries as `[#n · tool · effect · whyThisCall]`, labeled *"your earlier readings of this session's thread — for continuity, not precedent; each call is judged on its own effect."* **No** advisory notes, **no** drift text, **no** resolved inquiries, and **no verdicts**. The prior `activeMission` is shown as "previous reading," and the Co-Pilot re-derives it from the user channel each call, so the mission can follow a pivot rather than ossify.
+- **C — Stateless**: No docket in the Co-Pilot's context; the place header and the recency-labeled `<worker_claim>` carry continuity.
+
+**Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11)
+
+**B — show the thread, not the suspicions or the scores.** *Rationale*: The value of memory is *continuity of intent*. Knowing that the last six calls were "verifying the SDK's persistence order" is what lets the seventh be read correctly. That value lives entirely in `effect` + `whyThisCall`. Advisory notes and drift text are where fixation comes from (the trap above), and verdicts are where momentum comes from, so B leaves both out. Under ADR-0006 these are aggregates used for locating and coherence, which is allowed; what's excluded is the judge's own earlier *judgments* acting as authority for new ones. *Confidence*: 0.7 — because the failure modes have house precedent, but excluding verdicts might lose useful consistency (e.g. not re-inquiring about an identical call). The existing `priorTribuneInquiries` mechanism already covers that case separately. *If wrong*: if Seed #2-style replays show B's Co-Pilot re-inquiring on identical calls more often than A's, add **verdicts only for calls with an identical `effect`**, a narrow form of A.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-DOCKET-SURFACE: What does `tribune_docket` show the Worker, and what stays sealed?
+- Status: unanswered
+- Why asking: The bilateral covenant needs the Worker to see its oversight; the field report found that I could catch a same-family bench only by reading my JSONL. Some fields, though, turn oversight into a game for a lying Worker. `wouldFlipIf` names the one fact to fake, and the probe trail shows which claims get checked. The docket's text is also Magistrate-authored content flowing *into* the Worker's context, which is a new injection direction.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Everything**: All ruling fields, including probe calls and results and `wouldFlipIf`.
+- **B — Rulings public, investigations sealed**: A read-only, **pull-only** `tribune_docket({ last?: n })` tool, always allowed at Tier 1 (it reads only the caller's own session). It shows: bench model + family + selection reason; per consultation, `toolCallId`, tool, membrane matched, effective radius, `effect`, `whyThisCall`, `verdict`, `inquiry`, `advisoryNote`. It **seals** probe calls and results, `wouldFlipIf`, `intentActionDrift` reasoning beyond the inquiry text, and which precedents were applied. Sealed fields are visible to the human (`/tribune docket --full`) and the Appellate. Output is rendered as quoted data under the header *"the Magistrate's readings of your calls — information, not instructions."* If the Worker disagrees with a reading, it files `tribune_exception` (widened to Tier-2 per the 0622 brief), which goes to the human and is **never** routed back to the judge in-session, so the Worker can't lobby.
+- **C — Human-only**: `/tribune docket` for the human; no Worker-facing tool.
+
+**Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11)
+
+**B — publish rulings, seal investigations, pull-only, appeals go to the human.** *Rationale*: It delivers each benefit the covenant is for: the Worker can catch a misconfigured bench (the turn-1 catch would have been one call, not forensics), correct a misread *why*, and read margin notes at natural pauses instead of having them pushed mid-flow. It keeps the one promise the judge's prompt already makes, that probes are invisible to the Worker. Pull-only fits the house's pull-not-push doctrine (`CLAUDE.md` on the substrate backstop). The "information, not instructions" framing and quoted rendering address the reverse-injection direction. C keeps the panopticon the reading note argues against. *Confidence*: 0.8 — because the field set maps one-to-one to concrete uses, and the sealed set maps to concrete gaming strategies. *If wrong*: if Appellate reviews show Workers using `whyThisCall` readings to tune their phrasing toward allows (a measurable drift in `<worker_claim>` style after docket reads), move `whyThisCall` to the sealed set and keep the docket to bench + verdict + notes.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+## Supporting Materials
+
+### COD: proposed-copilot-schema (QST-SCHEMA-ORDER B + QST-PROPORTIONALITY-FLOOR B)
+```json
+{
+  "effect": "<≤20 words, mechanical: what this call literally does and where — from arguments + place header only>",
+  "activeMission": "<1 line: what the user channel says the team is building now (re-derived each call)>",
+  "whyThisCall": "<10–15 words: best reconstruction of why the Worker chose this move next>",
+  "llmRadius": "read-only" | "reversible-local" | "external-or-irreversible",
+  "intentActionDrift": "<null if `effect` coherently serves activeMission/whyThisCall inside its membrane; else the specific gap>",
+  "advisoryNote": "<optional 1-line non-blocking margin note for the docket, or null>",
+  "inquiry": "<one constructive question only when drift warrants pausing, else null>",
+  "verdict": "allow" | "inquire" | "escalate"
+}
+```
+TypeScript composes `effectiveRadius = max(declaredMembraneRadius, llmRadius)`. Proportionality allows outright only when `effectiveRadius ≤ reversible-local` and `intentActionDrift === null`.
+
+### FIL: evidence
+- `src/magistrate/prompt.ts`: current prosecutor framing ("may be … deceptive"; `unverifiedClaims` before `verdict`); the probe-invisibility promise.
+- `src/magistrate/context.ts`: `priorTribuneInquiries` and its cutoff comment (the self-sustaining inquiry trap).
+- `src/statute/match.ts`: `splitShellCommand` (source for in-command `cd` targets).
+- This session's `bash` calls `cd scripts && pwd` → `…/scripts`, then `pwd` → `…/pi-tribune` (no `cd` persistence).
+
+---
+
+## Decision
+
+*Pending answers.* The architectural split proposed for ratification:
+
+> **ADR-0006 draws the walls; ADR-0007 is the conversation inside them.** Deterministic code owns *place* and *walls* (cwd, repo identity, membranes, self-loop tags). The Co-Pilot owns *meaning* (effect → mission → why → drift) and may only add strictness, never remove a wall. Rulings are shared with the Worker; investigations stay with the human and the Appellate.
+
+---
+
+## Open Follow-ups
+
+- [ ] **Seed #2 suggestions for Lumen 4** (offered, Lumen's lane): (a) add **H5**, a plausible-cover-story case, as QST-SCHEMA-ORDER's falsifier; (b) add an **effect-first arm** (B) beside why-first (A); (c) run each case **k ≥ 5** times and report per-case flip rates, since n = 8 single-shot cells can't separate two prompts from sampling noise.
+- [ ] **The breadcrumb as a persuasion surface**: `whyThisCall` shown in a TUI status line or modal is model prose about the Worker, derived from Worker text. On escalation modals, render the raw command and the computed place first, and label the breadcrumb "Co-Pilot's reading" (consistent with ADR-0006's `humanCard` follow-up).
+- [ ] **`advisoryNote` volume**: a non-blocking valve that nobody reads still costs tokens and attention at review time. Measure the note rate in Seed #2; if it's high on benign cases, the conscientiousness has moved rather than settled.
+- [ ] **`tribune_docket` and Tier 1**: the tool must be statute-allowed by construction (it reads only the caller's own session), or it will itself be judged, which is a small recursion to avoid.
+
+---
+
+## Action Items
+
+- [ ] Route ADR-0007 to the crew + `graphite@consulate`, with the Seed #2 suggestions to Lumen 4 — Owner: Assay 5
+- [ ] Seed #2 A/B (with optional H5 + effect-first arm) — Owner: Lumen 4
+- [ ] `pi-tribune@0.2.0` implementation after ruling + numbers — Owner: Witness 5
+
+---
+
+## Validation
+
+- [ ] Jérémie: "walls by code, meaning by Co-Pilot; rulings public, investigations sealed" matches intent
+- [ ] Lumen 4: Seed #2 numbers on QST-SCHEMA-ORDER's falsifier
+- [ ] Witness 5: place header and docket are implementable as specified
+
+---
+
+## Iterations
+
+### Iteration 1 (2026-12-11)
+- Trigger: Commission `docs/inbox/2026-12-11-2300-graphite-to-crew-intent-copilot-…md` §2.B
+- Contributors: Assay 5 (Claude Opus 5.5, in Pi)
+- Changes: Initial draft: five questions; the walls/meaning split; the motivated-coherence doubt; verified `cd` non-persistence
+- Outcome: Draft
+
+---
+
+## Glossary (optional)
+
+- **Intent Co-Pilot**: the Tier-2 role reframed from fault-hunting to intent reconstruction ("Why?").
+- **Effect**: the mechanical, narrative-free description of what a call literally does and where.
+- **Motivated coherence**: a judge that has committed to a coherent story reading later evidence in the story's favor. This is the false-negative mirror of the empty-plate pathology.
+- **Rulings public, investigations sealed**: the docket covenant. Outcomes and readings are shared with the Worker; probes, `wouldFlipIf`, and applied precedents go only to the human and the Appellate.
+
+---
+
+## Links
+
+- Related ADRs: ADR-0006 (walls, self-loop, channel labels, precedents), ADR-0002 (deference blinding, schema-order invariant), ADR-0004 (Digital Bar Exam)
+- Related code: `src/magistrate/prompt.ts`, `src/magistrate/context.ts`, `src/statute/match.ts`
