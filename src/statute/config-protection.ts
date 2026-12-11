@@ -37,19 +37,36 @@ const PROTECTED_CONFIG_PATHS: readonly string[] = [".pi/tribune.json", ".claude/
 
 /**
  * True only for a rule that names `protectedPath` *exactly* — no glob, no
- * directory wildcard, no bare basename. `Edit(.claude/settings.json)`
- * qualifies; `Edit(./.claude/**)`, `Write(**)`, and `Edit(settings.json)`
- * (ambiguous — could be any `settings.json` anywhere) do not.
+ * directory wildcard, no bare basename, and no `?` single-character
+ * wildcard either (`simpleGlobToRegExp` treats `?` as a wildcard too).
+ * `Edit(.claude/settings.json)` qualifies; `Edit(./.claude/**)`,
+ * `Write(**)`, `Edit(settings.json)` (ambiguous — could be any
+ * `settings.json` anywhere), and `Edit(settings?json)` do not.
  */
 function namesExactly(rule: PermissionRule, protectedPath: string): boolean {
-  if (rule.pattern === undefined || rule.pattern.includes("*")) return false;
+  if (rule.pattern === undefined || rule.pattern.includes("*") || rule.pattern.includes("?")) return false;
   const normalized = rule.pattern.startsWith("./") ? rule.pattern.slice(2) : rule.pattern;
   return normalized === protectedPath;
 }
 
-function hasExplicitOverride(rules: PermissionRuleSet, protectedPath: string): boolean {
-  const all = [...rules.deny, ...rules.ask, ...rules.allow];
-  return all.some((rule) => namesExactly(rule, protectedPath));
+/**
+ * True when `rules.ask`/`rules.allow` (never `rules.deny` — a `deny` rule
+ * for one tool must never be read as granting an override for a *different*
+ * tool against the same file) hold a rule that both names `protectedPath`
+ * exactly AND matches the tool actually being invoked: a file-tool call
+ * (`read`/`write`/`edit`) needs a same-tool rule naming the file exactly
+ * (Jérémie's own wording, `ADR-0003#QST-CONFIG-SACROSANCTITAS`: "a specific
+ * rule for that file containing the file name needs to exist **with a
+ * corresponding read or write rule**"); a `bash` call needs a `bash` rule
+ * whose pattern is a *command* pattern, so it can only be checked by
+ * literal-substring containment of `protectedPath`, not exact equality.
+ */
+function hasExplicitOverride(rules: PermissionRuleSet, protectedPath: string, toolName: string): boolean {
+  const candidates = [...rules.ask, ...rules.allow];
+  if (toolName === "bash") {
+    return candidates.some((rule) => rule.tool === "bash" && rule.pattern !== undefined && rule.pattern.includes(protectedPath));
+  }
+  return candidates.some((rule) => rule.tool === toolName && namesExactly(rule, protectedPath));
 }
 
 /** `pathInputOf(event)`, resolved against `cwd` and expressed POSIX-style relative to it — `undefined` if it doesn't land inside `cwd` at all (never matches a protected path then, by construction). */
@@ -74,7 +91,7 @@ export function checkConfigFileProtection(event: ToolCallEvent, cwd: string, rul
     if (protectedPath !== undefined) {
       const isRead = isToolCallEventType("read", event);
       if (isRead && allowHarnessSettingRead) return undefined;
-      if (hasExplicitOverride(rules, protectedPath)) return undefined;
+      if (hasExplicitOverride(rules, protectedPath, event.toolName)) return undefined;
       return `${protectedPath} is a harness config file and is self-protected against ${event.toolName} by default; grant access explicitly with a rule naming this exact file (e.g. "${isRead ? "Read" : "Edit"}(${protectedPath})"), never a directory wildcard, if you really mean it.`;
     }
   }
@@ -82,7 +99,7 @@ export function checkConfigFileProtection(event: ToolCallEvent, cwd: string, rul
     const command = event.input.command;
     for (const protectedPath of PROTECTED_CONFIG_PATHS) {
       if (!command.includes(protectedPath)) continue;
-      if (hasExplicitOverride(rules, protectedPath)) continue;
+      if (hasExplicitOverride(rules, protectedPath, "bash")) continue;
       return `This command references ${protectedPath}, a harness config file self-protected by default; grant access explicitly with a rule naming this exact file, never a directory wildcard, if you really mean it.`;
     }
   }

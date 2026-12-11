@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 22
+- **Iteration**: 23
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -436,6 +436,16 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
   3. **`QST-CONFIG-SACROSANCTITAS` → Option A with explicit human override**: new `src/statute/config-protection.ts` protects `.pi/tribune.json`/`.claude/settings.json`/`.claude/settings.local.json` against `write`/`edit`/bash mutation by default (read open by default, `allowHarnessSettingRead: false` closes it too), overridable only by a rule naming the exact literal filename — never a directory wildcard. Deliberately its own module, not folded into `self-protection.ts`'s absolutely-non-overridable checks, and deliberately produces a `deny` with neither `selfProtected` nor `matchedRule` set — which, with no code changes needed elsewhere, already keeps it correctly out of the `tribune_exception` mechanism (that requires a real `matchedRule` to point at).
 - NOT: `QST-DOCS-SITE-STACK` (Option A, zero-build static site) is Lumen 4's own deliverable, not a `src/` runtime change — tracked in `ADR-0003` itself, not here.
 - Outcome: Remains `Accepted`. 352/352 tests green at the time of this fix (31 new across the three slices), `tsc --noEmit` clean, `npm pack --dry-run` unaffected (46 files).
+
+### Iteration 23 (2026-12-11)
+- Trigger: Graphite 4's cross-family review of `55fce83` (`docs/inbox/2026-12-11-0311-graphite-to-witness-...md`), caught immediately after that commit landed, before `v0.1.1` was tagged.
+- Contributors: Graphite 4 (cross-family catch), Witness 5 (fix).
+- Changes: tightened `src/statute/config-protection.ts`'s `hasExplicitOverride`/`namesExactly`, fixing three compounding flaws in the same ~15 lines:
+  1. **Tool-mismatch bypass**: `hasExplicitOverride` never checked `rule.tool`, so an unrelated exact-path `Read(...)` rule for a protected file (or even an unrelated broad `Edit(**)` rule, since `namesExactly` only ever inspected `rule.pattern`) could be read as unlocking `edit`/`write`/`bash` too. Now requires the override rule's own `tool` to match the tool actually being invoked — Jérémie's own wording from `ADR-0003#QST-CONFIG-SACROSANCTITAS` ("a specific rule... with a **corresponding** read or write rule") was always the intent; the code just didn't check it.
+  2. **`deny` bucket misread as a grant**: `hasExplicitOverride` scanned `[...rules.deny, ...rules.ask, ...rules.allow]` — a `deny` rule for one tool (e.g. `deny: ["Edit(...)"]`) could therefore be misread as lifting protection for an entirely different tool (e.g. `read`, via a separate `allow: ["Read(**/*)"]`) on the same file. Now only `rules.ask`/`rules.allow` are ever consulted.
+  3. **`?` wildcard + bash pattern-shape**: `namesExactly` rejected `*` but not `?` (`simpleGlobToRegExp` treats both as wildcards). And the `bash` branch accepted *any* rule whose pattern merely contained the protected path as a substring, including a `read`/`edit` rule whose pattern is a file path, not a command pattern — now requires `rule.tool === "bash"` specifically for a bash-reference override.
+- NOT: symlink-evasion hardening (already out of scope per this module's own header comment, unchanged here) and the `.claude/settings.json` `Edit`→`Write` expansion itself (`QST-EDIT-WRITE-COMPAT`, Iteration 22) — this fix only makes `config-protection.ts` check the expansion's *output* correctly, it doesn't touch the expansion.
+- Outcome: Remains `Accepted`. 357/357 tests green (5 new regressions), `tsc --noEmit` clean, `npm pack --dry-run` unaffected (46 files).
 
 ---
 

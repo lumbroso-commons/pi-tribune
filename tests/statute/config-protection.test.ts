@@ -36,8 +36,14 @@ describe("checkConfigFileProtection", () => {
     expect(reason).toContain(".claude/settings.json");
   });
 
-  it("lifts the block when an explicit rule names the exact file", () => {
-    const rules = rulesWith({ allow: [parseRule("Edit(.claude/settings.json)")] });
+  it("lifts the block when an explicit rule names the exact file, for the matching tool", () => {
+    // parseRuleList's own Edit-implies-Write expansion (QST-EDIT-WRITE-COMPAT)
+    // is what makes a single `Edit(...)` line in .claude/settings.json cover
+    // both edit and write in practice; here we build the ruleset the way
+    // that expansion actually leaves it, rather than relying on bare
+    // parseRule (which produces only `tool: "edit"`, on purpose -- see the
+    // tool-mismatch regression below).
+    const rules = rulesWith({ allow: [parseRule("Edit(.claude/settings.json)"), parseRule("Write(.claude/settings.json)")] });
     expect(checkConfigFileProtection(writeCall("/repo/.claude/settings.json"), CWD, rules, true)).toBeUndefined();
     expect(checkConfigFileProtection(editCall("/repo/.claude/settings.json"), CWD, rules, true)).toBeUndefined();
   });
@@ -54,7 +60,7 @@ describe("checkConfigFileProtection", () => {
     expect(reason).toContain(".claude/settings.json");
   });
 
-  it("an override rule in any disposition bucket (deny/ask/allow) counts, not just allow", () => {
+  it("an override rule in the ask bucket counts too, not just allow", () => {
     const rules = rulesWith({ ask: [parseRule("Write(.pi/tribune.json)")] });
     expect(checkConfigFileProtection(writeCall("/repo/.pi/tribune.json"), CWD, rules, true)).toBeUndefined();
   });
@@ -68,12 +74,58 @@ describe("checkConfigFileProtection", () => {
     expect(reason).toContain(".claude/settings.json");
   });
 
-  it("lifts the bash-reference block too, given the same explicit override rule", () => {
-    const rules = rulesWith({ allow: [parseRule("Edit(.claude/settings.json)")] });
+  it("lifts the bash-reference block too, given an explicit bash override rule", () => {
+    const rules = rulesWith({ allow: [parseRule("Bash(cat .claude/settings.json)")] });
     expect(checkConfigFileProtection(bashCall("cat .claude/settings.json"), CWD, rules, true)).toBeUndefined();
   });
 
   it("an ordinary bash command with no reference to a protected file is untouched", () => {
     expect(checkConfigFileProtection(bashCall("echo hello"), CWD, rulesWith(), true)).toBeUndefined();
+  });
+
+  describe("Regression tests", () => {
+    // Bug: hasExplicitOverride ignored rule.tool, so an exact-path Read(...)
+    // rule unlocked edit/write/bash too (an unrelated Edit(**) rule on the
+    // same config would then "count" as naming the path exactly via
+    // namesExactly, since that check never looked at which tool it fired
+    // for). Caught by Graphite 4's cross-family review of 55fce83.
+    it("a Read(...) override does not also unlock edit/write/bash for the same file", () => {
+      const rules = rulesWith({ allow: [parseRule("Read(.pi/tribune.json)"), parseRule("Edit(**)")] });
+      expect(checkConfigFileProtection(readCall("/repo/.pi/tribune.json"), CWD, rules, false)).toBeUndefined();
+      const editReason = checkConfigFileProtection(editCall("/repo/.pi/tribune.json"), CWD, rules, true);
+      expect(editReason).toContain(".pi/tribune.json");
+      const writeReason = checkConfigFileProtection(writeCall("/repo/.pi/tribune.json"), CWD, rules, true);
+      expect(writeReason).toContain(".pi/tribune.json");
+    });
+
+    // Bug: hasExplicitOverride scanned rules.deny alongside ask/allow, so a
+    // deny rule for one tool (e.g. deny: ["Edit(...)"]) was misread as an
+    // override that could lift protection against a completely different
+    // tool (e.g. read, via allow: ["Read(**/*)"]) on the same file.
+    it("a deny rule for one tool never lifts protection for a different tool", () => {
+      const rules = rulesWith({ deny: [parseRule("Edit(.claude/settings.json)")], allow: [parseRule("Read(**/*)")] });
+      const reason = checkConfigFileProtection(readCall("/repo/.claude/settings.json"), CWD, rules, false);
+      expect(reason).toContain(".claude/settings.json");
+    });
+
+    // Bug: namesExactly only rejected `*`, not `?` -- simpleGlobToRegExp
+    // treats `?` as a single-character wildcard too, so a rule written as
+    // Edit(settings?json) would (a) never match the literal pattern anyway
+    // but (b) was wrongly treated as "exact" by namesExactly's own check.
+    it("a `?`-wildcard pattern is never treated as naming the file exactly", () => {
+      const rules = rulesWith({ allow: [parseRule("Edit(.claude/settings?json)")] });
+      const reason = checkConfigFileProtection(writeCall("/repo/.claude/settings.json"), CWD, rules, true);
+      expect(reason).toContain(".claude/settings.json");
+    });
+
+    // Bug: the bash branch accepted *any* rule whose pattern happened to
+    // contain the protected path as a substring, even a Read(...) rule --
+    // whose pattern is a file path, not a command pattern. Only a bash rule
+    // (whose pattern is itself a command string) should count here.
+    it("a non-bash rule naming the file does not lift the bash-reference block", () => {
+      const rules = rulesWith({ allow: [parseRule("Read(.claude/settings.json)")] });
+      const reason = checkConfigFileProtection(bashCall("cat .claude/settings.json"), CWD, rules, true);
+      expect(reason).toContain(".claude/settings.json");
+    });
   });
 });
