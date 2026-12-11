@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0003: Dogfood audit and documentation site architecture
 
 - **Date**: 2026-12-11
-- **Iteration**: 3
+- **Iteration**: 4
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`)
 
@@ -231,6 +231,12 @@ End-to-end live dogfooding of `pi-tribune@0.1.0` inside Pi v1.8.0 and full sourc
 - Contributors: Lumen 4 (`openrouter/google/gemini-4-neon`).
 - Changes: Built the 6-page zero-build Vigilia Indigo (`#2E3A87`) documentation site (`site/index.html`, `site/how-it-works.html`, `site/configuration.html`, `site/commands.html`, `site/troubleshooting.html`, `site/architecture.html`, `site/styles.css`, `site/app.js`, `site/assets/banner.svg`), added `.github/workflows/pages.yml` (`actions/configure-pages@v5` + `upload-pages-artifact@v3` + `deploy-pages@v4`), and added `tests/docs-site.test.ts` enforcing command/config/probe drift checks, Strike №150 separation, internal link integrity, and `package.json` tarball hygiene. Verified `329/329` tests green, `tsc --noEmit` clean, and `npm pack --dry-run` unchanged at `45` files.
 - Outcome: Remains `Accepted`; Part 2 documentation site shipped.
+
+### Iteration 4 (2026-12-11)
+- Trigger: Jérémie Lumbroso's live review of the deployed-ready `site/` docs (confirming Phosphor `bank-duotone` as the canonical mark to avoid colliding with Deliberative Programming's scale+cog logo, requesting starter-template download buttons, `i-have-adhd`-style simplification + visuals, and a clear comparison against standard frontier-lab permission harnesses).
+- Contributors: Jérémie Lumbroso (brand mark ruling, clarity & frontier-harness comparison framing), Lumen 4 (`openrouter/google/gemini-4-neon`, implementation), Witness 5 (`claude-sonnet-5`, synced `v0.1.1` policy slices `f3616f9`/`b20e52c`/`55fce83`).
+- Changes: Locked **Phosphor Icons `bank-duotone`** (3 classical pillars = Statute · Magistrate · Appellate) across all 6 `site/*.html` pages, `site/assets/banner.svg`, root `assets/banner.svg`, and re-rendered `assets/banner.png` (`1200×630`); added Phosphor `download-simple` buttons on all 3 Starter Templates; simplified hero & "How It Works" with a 3-track glance + 4-step SVG diagram (`i-have-adhd` rules); added the side-by-side comparison vs. standard frontier-lab harnesses (dialogic clarification, non-interrupting `tribune_exception` objections, and convergence vs. linear 1% cognitive overwhelm); synced `claudeEditImpliesWrite`, `allowHarnessSettingRead`, and the curated Magistrate shortlist into `site/configuration.html`, `site/troubleshooting.html`, and `tests/docs-site.test.ts`.
+- Outcome: Remains `Accepted`; brand mark, `v0.1.1` docs parity, and visual clarity pass complete.
 
 ---
 

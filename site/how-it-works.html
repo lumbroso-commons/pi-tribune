@@ -58,7 +58,7 @@
       <aside class="toc" aria-label="On this page">
         <p class="toc-title">On This Page</p>
         <ul>
-          <li><a href="#compare">Why 3 Tiers?</a></li>
+          <li><a href="#compare">vs. Frontier-Lab Harnesses</a></li>
           <li><a href="#diagram">Full Pipeline Diagram</a></li>
           <li><a href="#walkthrough">Interactive Walkthrough</a></li>
           <li><a href="#tier1">Tier 1: Instant Rules</a></li>
@@ -70,29 +70,56 @@
 
       <div class="doc-content">
         <section id="compare">
-          <h2>Why 3 Tiers? (Before vs. After)</h2>
-          <div class="compare-grid">
-            <div class="compare-card compare-before">
-              <span class="badge badge-ask">Typical Permission Gate</span>
-              <h3>Binary popups &amp; blind trust</h3>
-              <ul>
-                <li>Interrupts you on every unruled command — or stays silent in auto mode.</li>
-                <li>Same AI model grades its own homework (shared blind spots).</li>
-                <li>Takes the agent's word (<em>"git index is empty"</em>) without checking disk.</li>
-                <li>Stale rules silently slow sessions down forever.</li>
-              </ul>
-            </div>
+          <h2>How Is This Different From Leading Frontier-Lab Permission Systems?</h2>
+          <p>
+            Most frontier-lab coding harnesses already ship static allow/deny lists or a fast
+            safety classifier. <code>pi-tribune</code> differs in two structural ways &mdash; and
+            targets a specific failure mode those systems don't solve:
+          </p>
 
-            <div class="compare-card compare-after">
-              <span class="badge badge-allow">pi-tribune</span>
-              <h3>Fact-checked, logged, self-correcting</h3>
-              <ul>
-                <li>Clear allows/denies finish in <strong>0 ms</strong> at <strong>$0</strong>.</li>
-                <li>Gray-zone calls go to a <strong>different AI family</strong> that runs hidden read-only checks.</li>
-                <li>Writes grounds <em>before</em> the verdict onto a tamper-protected ledger.</li>
-                <li>Retrospective audits &amp; Bills of Exceptions show which rules need fixing.</li>
-              </ul>
-            </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Dimension</th>
+                  <th>Standard Frontier-Lab Harnesses</th>
+                  <th><code>pi-tribune</code></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. When a call is unclear</strong></td>
+                  <td>One-shot block (<em>"Denied"</em>). The coding model blindly retries or guesses workarounds from a vague hint.</td>
+                  <td><strong>Dialogic</strong>: the Magistrate silently verifies workspace facts first, then asks one concrete question (<code>inquire</code>) so the agent can answer or narrow scope in one turn.</td>
+                </tr>
+                <tr>
+                  <td><strong>2. When a rule is wrong</strong></td>
+                  <td>Polite models quietly work around bad rules. Humans never see which rules are stale or over-broad.</td>
+                  <td><strong>Structured objections without interrupting flow</strong>: the block stands, work continues, and <code>tribune_exception</code> records multi-model evidence + 5-move counterfactuals to tune rules later.</td>
+                </tr>
+                <tr>
+                  <td><strong>3. Oversight independence</strong></td>
+                  <td>One vendor family checks its own calls and trusts the agent's text claims without disk probes.</td>
+                  <td><strong>Cross-family &amp; fact-checked</strong>: a different AI family runs hidden read-only fs/git probes and writes grounds before its verdict.</td>
+                </tr>
+                <tr>
+                  <td><strong>4. Cost over 100 sessions</strong></td>
+                  <td><strong>Linear cognitive overwhelm</strong>: even 99%-accurate rules still misfire on 1% of calls, multiplying across sessions forever.</td>
+                  <td><strong>Designed to converge</strong>: dialogic clarification, Appellate precedents, and the Exceptions Roll shrink repeated friction over time.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout callout-gold">
+            <strong class="callout-title">Why the 1% error rate matters</strong>
+            Even a very good static permission system that flags falsely just <strong>1% of the
+            time</strong> imposes a linear tax that compounds across long sessions and multiple
+            repos until you experience permission fatigue. Giving the agent a dialogic channel
+            <em>and</em> a non-interrupting way to log rule objections turns repeated friction into
+            structured evidence &mdash; aiming for convergence rather than endless noise. Building
+            a real multi-turn benchmark from live session logs to test that convergence empirically
+            is our next milestone.
           </div>
         </section>
 
