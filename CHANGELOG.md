@@ -4,6 +4,32 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
+### Added
+
+- **Public documentation site** ([`https://lumbroso-commons.github.io/pi-tribune/`](https://lumbroso-commons.github.io/pi-tribune/)): six-page zero-build static site under `site/` (Quickstart with one-click Download starter templates, How It Works with interactive walkthroughs and frontier-harness comparison, Configuration Reference with live Rule Grammar Tester, Commands & Tool Reference, Troubleshooting FAQ, and Architecture & Credits), deployed via `.github/workflows/pages.yml` without polluting the npm tarball, plus a Vitest docs-drift & Strike №150 guard (`tests/docs-site.test.ts`).
+- **Anthropic `.claude/settings.json` `Edit(...)` → `edit` + `write` compatibility** (`QST-EDIT-WRITE-COMPAT` → Option A, `ADR-0003`): `Edit(...)` rules imported from `.claude/settings.json` now match both Pi's `edit` and `write` tools across `allow`, `ask`, and `deny` by default, while `.pi/tribune.json` keeps `Edit` and `Write` surgical; opt out with `"claudeEditImpliesWrite": false` in `.pi/tribune.json`.
+- **Human-overridable harness-config protection** (`src/statute/config-protection.ts`, `QST-CONFIG-SACROSANCTITAS` → Option A): `.pi/tribune.json`, `.claude/settings.json`, and `.claude/settings.local.json` are protected against agent `write`/`edit`/bash mutation by default (broad globs like `Edit(./.claude/**)` cannot override; only an explicit rule naming the literal filename can). Reads remain open by default; set `"allowHarnessSettingRead": false` in `.pi/tribune.json` to close reads too.
+- **Custom Witness Probe schemas** (`src/witnesses/registry.ts`): `registerWitnessProbe(name, probe, schema?)` now accepts an optional `{ description, parameters }` schema so custom probes expose full argument schemas to the Magistrate.
+
+### Changed
+
+- **Curated cross-family Magistrate bench shortlist & Tier A/B floor** (`src/magistrate/bench.ts`, `QST-MAGISTRATE-BENCH-FLOOR` → Option B): auto-select now checks an empirically vetted cross-family shortlist (`claude-haiku-5.5` → `gpt-6-luna` → `gemini-2.5-flash-lite` → `gpt-5-mini`) ahead of a tiered Tier-A/Tier-B cost fallback so under-capable `nano` endpoints no longer win purely on price.
+- **Three-pillar brand mark**: replaced the scales emblem across `assets/banner.{svg,png}` and `site/` with MIT-licensed Phosphor Icons `bank-duotone` (three classical pillars representing Statute, Magistrate, and Appellate).
+- **`permissionMode` precedence**: `.pi/tribune.json`'s `permissionMode` now takes precedence over `.claude/settings.json` instead of the reverse.
+
+### Fixed
+
+- **Security — double-quoted shell command substitution bypass** (`src/statute/match.ts`): `splitShellCommand()` now detects `$(...)` and `` `...` `` inside double-quoted strings `"..."` and forces `ask`, preventing `echo "$(...)"` from fast-passing `Bash(echo:*)`.
+- **Stale `<prior_tribune_inquiries>` session loop & Magistrate mandate boundary** (`src/magistrate/context.ts`, `src/magistrate/prompt.ts`): `priorTribuneInquiries()` now bounds strictly to consecutive, unresolved `[pi-tribune] Magistrate asked for clarification:` blocks since the last user turn or successful tool call, preventing old inquiries from permanently poisoning later unrelated calls.
+- **`/tribune status` resolved bench & config diagnostics** (`src/index.ts`): `/tribune status` now resolves and prints the actual selected Magistrate model (or `unavailable`) and surfaces an explicit warning if a configured `magistrateModel` fails to resolve or authenticate.
+- **Human escalation modal clarity** (`src/index.ts`): escalation cards now include the concrete target path/command summary and disclose when Tier-2 Magistrate was unavailable rather than only showing Tier 1's generic confirmation text.
+- **`sameFamilyWarning` for direct-provider Workers** (`src/appellate/engine.ts`): now checks `CaseLedgerRecord.workerFamily` first instead of relying solely on `parseModelRef(workerModel)` (which failed on bare direct-provider IDs like `"claude-sonnet-5"`).
+- **`/tribune export` path & UUID preservation** (`src/ledger/export.ts`): tightened secret redaction so ordinary file paths, slugs, and UUIDs are no longer obliterated into `[REDACTED]`.
+- **Omitted `path` on `grep`/`find`/`ls`** (`src/statute/match.ts`): `pathInputOf()` now defaults omitted `path` arguments to `"."` (matching Pi's built-in tools) so `Glob(*)` / `Grep(*)` match properly.
+- **OpenRouter `~`-prefixed aliases** (`src/shared/model-family.ts`): `familyOf()` strips a leading `~` (e.g. `~anthropic/claude-haiku-latest`) so trusted-family and cross-family checks recognize aliased catalog entries.
+
 ## [0.1.0] - 2026-12-10
 
 ### Added
@@ -28,5 +54,6 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 - `/tribune status` now reports the Exceptions Roll alongside the Case Ledger and Precedents, so all three persistence stores are visible in one place.
 - A workspace-relative glob pattern (e.g. `Read(**/*)`) could silently match a path outside the project (`../`-escaping or absolute), defeating the point of scoping a rule to the workspace. An explicitly home- or root-anchored pattern (`~/...`, `/...`) is unaffected and now genuinely works, rather than being inert.
 
-[Unreleased]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/lumbroso-commons/pi-tribune/releases/tag/v0.1.0

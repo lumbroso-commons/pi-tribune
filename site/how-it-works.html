@@ -317,6 +317,20 @@
             <li><strong>Compound bash splitting</strong> requires every sub-command in <code>a &amp;&amp; b</code> to match <code>allow</code>, and forces <code>$(...)</code> / <code>`...`</code> (unquoted or double-quoted) to <code>ask</code>.</li>
             <li><strong>Unmatched calls</strong> default to <code>ask</code> and move to Tier 2.</li>
           </ol>
+
+          <figure style="margin:22px 0 0; padding:14px; background:var(--indigo-950); border:1px solid #30396F; border-radius:var(--radius-md); box-shadow:var(--shadow-md);">
+            <img
+              src="assets/sacrosanctitas-live-block.png"
+              alt="Live Pi terminal showing pi-tribune blocking a compound bash command referencing ~/.pi/agent/tribune/ledgers in 0.0s, followed by the agent recognizing the boundary and pivoting cleanly to a safe command"
+              style="display:block; width:100%; border-radius:var(--radius-sm);"
+            />
+            <figcaption style="margin-top:10px; font-size:0.88rem; color:#C9D0F2;">
+              <strong>Self-protection in action (0.0s):</strong> A compound shell command tries to
+              list <code>~/.pi/agent/tribune/ledgers/</code>. Tier 1 halts it immediately regardless
+              of configured rules, and the coding agent pivots cleanly to a safe command on the very
+              next turn.
+            </figcaption>
+          </figure>
         </section>
 
         <section id="tier2">

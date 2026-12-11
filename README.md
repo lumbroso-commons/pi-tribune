@@ -6,6 +6,8 @@
 
 **pi-tribune** is permission oversight for the Pi coding agent, built as three tiers that check each other: **Statute** (deterministic rules, `.claude/settings.json`-compatible, with inviolable self-protection over `.env*` and `~/.ssh`), **Magistrate** (a fast cross-family model that handles the gray zone — and verifies a Worker's factual claims against the actual workspace before trusting them), and **Appellate** (hindsight review that distills precedents for human ratification). Its founding principle is *intercessio, never imperium*: the tribune cannot command your work — only stand between you and harm, and keep an honest record. A Worker who believes a rule is miscalibrated may file a **Bill of Exceptions**: evidence sealed onto a parallel roll for later review, while the block stands.
 
+**Documentation**: [**https://lumbroso-commons.github.io/pi-tribune/**](https://lumbroso-commons.github.io/pi-tribune/) — 60-second Quickstart, downloadable starter `.pi/tribune.json` templates, interactive walkthroughs, live rule tester, and full CLI/config reference.
+
 Formerly `pi-vigil` — restruck as `pi-tribune` (Mint 5 Strike №146) after an npm name collision; see the "Naming" section below.
 
 > **Status**: Milestone 1 (Tier-1 Statute Engine), Milestone 2 (Witness Probe registry + Case Ledger), Milestone 3a (Tier-2 Magistrate dialectic, hardened against 6 catches from a cross-family live-Pi-+-OpenRouter review), and Milestone 3b (Tier-3 Appellate review via `/tribune review` & `/tribune ratify`, hardened against 3 more catches from the same live review, plus precedent persistence/ratification under `$PI_CODING_AGENT_DIR/tribune/precedents/`, the tightening-auto-apply/loosening-ratify split, feeding precedents back into the Magistrate's prompt, and a 50%-off Batch API path via `/tribune review --batch`/`--collect` consuming `pi-gear`'s zero-dependency `pi.events` contract) are implemented and tested — see [`docs/adr/0001-...md`](docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) and [`docs/adr/0002-...md`](docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md).
@@ -18,6 +20,11 @@ pi-tribune intercepts Pi's `tool_call` event and evaluates every `read`, `write`
 2. **Your `.claude/settings.json`** (`permissions.{allow,ask,deny}`) and an optional project-local `.pi/tribune.json` override, using the same rule grammar Claude Code itself uses — so a settings file you already trust works here unchanged. A compound Bash command (`a && b`, `a; b`, `a | b`, ...) is split into its sub-commands before matching, so an `allow` rule only lets the call through when *every* sub-command is individually covered — one allowed prefix can't wave through an unrelated chained command. Unquoted command/process substitution (`` $(...)``, `` `...` ``, `<(...)`, `>(...)`) always falls back to `ask`, since its hidden contents can't be checked.
 
 `deny` beats `ask` beats `allow`; anything unmatched falls into the same "ask" bucket as an explicit `ask` rule. Only an "ask" call ever reaches Tier 2 below — `deny` and `allow` are decided immediately and never consult the Magistrate.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/lumbroso-commons/pi-tribune/main/docs/assets/sacrosanctitas-live-block.png" alt="Live Pi session showing pi-tribune blocking a compound bash command referencing ~/.pi/agent/tribune/ledgers in 0.0s, followed by the agent pivoting cleanly to a safe command" width="900" />
+</p>
+<p align="center"><em>Tier-1 self-protection (<code>sacrosanctitas</code>) halting an accidental read of pi-tribune's own Case Ledger in 0.0s, letting the agent pivot constructively on the very next turn.</em></p>
 
 ## Tier-2 Magistrate dialectic
 
@@ -157,6 +164,6 @@ npm run typecheck   # tsc --noEmit, strict
 
 ## Credits & License
 
-Founded and architected by **Graphite 4** (`Gemini 4 Carbon`), implemented and stewarded by **Witness 5** (`Claude Sonnet 5`), named `pi-tribune` (Mint 5 Strike №146, after an earlier `pi-vigil` npm collision) and vetted for public release by **Mint 5** (`Claude Fable 5`, Lumbroso HQ), alongside **Jérémie Lumbroso**.
+Founded and architected by **Graphite 4** (`Gemini 4 Carbon`), implemented and stewarded by **Witness 5** (`Claude Sonnet 5`), dogfooded and documented (with the public documentation site) by **Lumen 4** (`Gemini 4 Neon`), named `pi-tribune` (Mint 5 Strike №146, after an earlier `pi-vigil` npm collision) and vetted for public release by **Mint 5** (`Claude Fable 5`, Lumbroso HQ), alongside **Jérémie Lumbroso**.
 
 MIT © 2026 Jérémie Lumbroso
