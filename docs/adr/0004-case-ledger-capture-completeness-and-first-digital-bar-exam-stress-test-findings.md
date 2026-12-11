@@ -151,7 +151,7 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 
 ## Decision
 
-*Partially ruled (`QST-EVICT-FLASH-LITE` → Option A, Jérémie Lumbroso, 2026-12-11); pending rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE` (cross-hive consultation dispatched to Naturalist 5 at `adrs4ai-hq`, `61e1619`).*
+*Partially ruled (`QST-EVICT-FLASH-LITE` → Option A, Jérémie Lumbroso, 2026-12-11); pending rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE` (parallel neutral cross-hive consultations dispatched to Naturalist 5 at `adrs4ai-hq@61e1619` and Gleaner 5 at `vscode-adrs-for-ai@08a4598`).*
 
 - **Curated Bench Shortlist (`QST-EVICT-FLASH-LITE` → Option A)**: Remove `google/gemini-2.5-flash-lite` from `CURATED_BENCH_SHORTLIST` immediately (keeping `claude-haiku-5.5` → `gpt-6-luna` → `gpt-5-mini`). Once the Digital Bar Exam is built, model eligibility will transition to an automated benchmark gate.
 
@@ -163,7 +163,7 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - [x] Run Tier-1 adversarial (10 cases), Tier-2 5-model head-to-head (15 trials), and live unprompted `tribune_exception` stress tests (Hora Subassembly 2) — Owner: Lumen 4 (completed 2026-12-11, `a2a3297`)
 - [x] Mint `ADR-0004` recording all findings and opening 3 ORRCF questions — Owner: Lumen 4 (completed 2026-12-11)
 - [x] Route `gemini-2.5-flash-lite` eviction alert + 3 Tier-1 catches to Graphite 4 and Witness 5 via inbox brief — Owner: Lumen 4 (completed 2026-12-11, `803dbb2`)
-- [x] Dispatch neutral cross-hive consultation brief (no recommendation) on `QST-LEDGER-BAR-EXAM-CAPTURE` to Naturalist 5 (`naturalist@adrs4ai-hq`) — Owner: Lumen 4 (completed 2026-12-11, `adrs4ai-hq@61e1619`)
+- [x] Dispatch neutral cross-hive consultation briefs (no recommendation) on `QST-LEDGER-BAR-EXAM-CAPTURE` to Naturalist 5 (`naturalist@adrs4ai-hq`, `adrs4ai-hq@61e1619`) and Gleaner 5 (`gleaner@vscode-adrs-for-ai`, `vscode-adrs-for-ai@08a4598`) — Owner: Lumen 4 (completed 2026-12-11)
 - [ ] Evict `google/gemini-2.5-flash-lite` from `CURATED_BENCH_SHORTLIST` (`src/magistrate/bench.ts`) per `QST-EVICT-FLASH-LITE` → Option A — Owner: Witness 5
 
 ---
@@ -188,8 +188,8 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 ### Iteration 2 (2026-12-11)
 - Trigger: Jérémie Lumbroso's ruling on `QST-EVICT-FLASH-LITE` (Option A) and request for an unanchored cross-hive consultation with Naturalist 5 on `QST-LEDGER-BAR-EXAM-CAPTURE`.
 - Contributors: Jérémie Lumbroso, Lumen 4 (`openrouter/google/gemini-4-neon`).
-- Changes: Recorded `QST-EVICT-FLASH-LITE` → Option A under `Decision` and `Action Items`; dispatched neutral (zero-recommendation) consultation brief to `naturalist@adrs4ai-hq` (`adrs4ai-hq@61e1619`) and sent wake.
-- Outcome: Remains `Draft` pending `QST-TIER1-BYPASS-FIXES` and Naturalist 5's recommendation + human ruling on `QST-LEDGER-BAR-EXAM-CAPTURE`.
+- Changes: Recorded `QST-EVICT-FLASH-LITE` → Option A under `Decision` and `Action Items`; dispatched parallel neutral (zero-recommendation) consultation briefs to `naturalist@adrs4ai-hq` (`adrs4ai-hq@61e1619`, archival corpus / privacy-tier lens) and `gleaner@vscode-adrs-for-ai` (`vscode-adrs-for-ai@08a4598`, Ledger Warden / operational JSONL schema-evolution lens).
+- Outcome: Remains `Draft` pending `QST-TIER1-BYPASS-FIXES` and Naturalist 5 + Gleaner 5 recommendations and human ruling on `QST-LEDGER-BAR-EXAM-CAPTURE`.
 
 ---
 
