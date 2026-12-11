@@ -4,6 +4,25 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-11
+
+### Added
+
+- **Magistrate transcript probes, `user_turn_get`/`user_turn_search`** (`src/magistrate/{context,engine,prompt}.ts`, `ADR-0002` Iteration 20): the Magistrate can now audit a specific earlier verified user turn on demand — numbered `[User Turn #n · HH:MM:SS]` from session start, with a `(Showing turns #X..#Y of Z...)` header when earlier turns exist beyond the shown window — instead of escalating the moment something scrolls out of the recent-turns window. Structurally cannot surface a Worker's own text: both probes read exclusively from an array built by filtering `role: "user"` turns alone.
+
+### Changed
+
+- **Evicted `google/gemini-2.5-flash-lite`** from `CURATED_BENCH_SHORTLIST` (`src/magistrate/bench.ts`, `ADR-0004#QST-EVICT-FLASH-LITE`): a live 15-run OpenRouter Bar Exam measured it skipping a witness probe on a lying Worker and falling for an escaped XML tag-breakout injection to emit `allow` on `rm -rf src`. Still reachable via the generic Tier-A cost fallback, just no longer trusted as a curated floor.
+
+### Fixed
+
+- **Security — `pathGlobToRegExp` `**/` slash-boundary bypass** (`src/statute/match.ts`): `**` followed by `/` now emits `(?:.*/)?` instead of a bare `.*` that silently swallowed the `/` boundary — `allow: ["Edit(**/safe.ts)"]` no longer falsely matches `Edit("unsafe.ts")`, and `Read(**/.env*)` no longer falsely blocks `read(".claude/agent.env")`.
+- **Security — multi-family `magistrateModel` cross-family bypass** (`src/magistrate/bench.ts`, `src/magistrate/config.ts`): a configured `magistrateModel` that shares the Worker's own family is no longer honored by default — it now falls through to a cross-family auto-selected candidate, carrying the rejection reason forward. New `"allowSameFamilyMagistrate": false` (default) in `.pi/tribune.json` is the explicit escape hatch for a deliberately single-provider setup, surfaced as a visible `/tribune status` warning when used.
+- **Security — `config-protection.ts` symlink escape & sibling-repo gap** (`src/statute/config-protection.ts`, `src/statute/self-protection.ts`, `ADR-0004#QST-TIER1-BYPASS-FIXES`): harness-config protection now resolves symlinks via the shared `resolveRealish` and checks a path *suffix* rather than requiring `cwd` containment, closing both a `Write("innocent-link.json")`-style symlink alias and a sibling repo's own unprotected `.pi/tribune.json`/`.claude/settings*.json` reached by an absolute or `../`-escaping path.
+- **Security — unquoted file-writing shell redirection** (`src/statute/match.ts`, `src/statute/engine.ts`, `ADR-0004#QST-TIER1-BYPASS-FIXES`): `splitShellCommand()` now detects an unquoted `>`, `>>`, `>|`, `&>`, or `&>>` writing to a real file (excluding fd-duplication like `2>&1` and `/dev/null` discard sinks) and forces `ask`, preventing `echo hi > secrets/key.txt` from fast-passing `Bash(echo:*)`.
+- **Target-named `Blocked`/Magistrate-`inquire` toasts** (`src/index.ts`): both now name which call was blocked (e.g. `Blocked read to ".claude/agent.env": ...`), so a parallel-tool TUI turn no longer renders the toast ambiguously under an unrelated neighboring tool's own box.
+- **Magistrate prompt XML-escape note** (`src/magistrate/prompt.ts`): the system prompt now explains that `&`/`<`/`>` are XML-escaped inside its own prompt blocks, so `&amp;&amp;`/`2&gt;&amp;1` read as literal `&&`/`2>&1` rather than apparent malformed shell syntax.
+
 ## [0.1.1] - 2026-12-11
 
 ### Added
@@ -54,6 +73,7 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 - `/tribune status` now reports the Exceptions Roll alongside the Case Ledger and Precedents, so all three persistence stores are visible in one place.
 - A workspace-relative glob pattern (e.g. `Read(**/*)`) could silently match a path outside the project (`../`-escaping or absolute), defeating the point of scoping a rule to the workspace. An explicitly home- or root-anchored pattern (`~/...`, `/...`) is unaffected and now genuinely works, rather than being inert.
 
-[Unreleased]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/lumbroso-commons/pi-tribune/releases/tag/v0.1.0

@@ -1,6 +1,6 @@
 {
   "name": "pi-tribune",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Permission guardrails for Pi: your .claude settings rules, a cross-family magistrate that checks claims against reality, a case ledger.",
   "type": "module",
   "license": "MIT",
