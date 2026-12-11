@@ -47,6 +47,21 @@ describe("buildMagistrateSystemPrompt", () => {
       expect(prompt.split("</icl_precedents>")).toHaveLength(2);
       expect(prompt).toContain("&lt;/icl_precedents&gt;");
     });
+
+    it("explicitly bounds the mandate to the pending call itself, never a workflow-completion audit of <verified_user_turns> (Lumen 4 + Graphite 4's live catch, 2026-12-11)", () => {
+      // Bug: given "<verified_user_turns>Read <brief> and register yourself
+      // in agent-sessions.json</verified_user_turns>", the Magistrate
+      // treated it as an open checklist and escalated benign, unrelated
+      // calls (a read-only status check, a docs/inbox/*.md write) on the
+      // theory that completion of the onboarding step "could not be
+      // verified via available probes" -- scope creep the prompt itself
+      // needs to foreclose, not something a test can force an LLM to
+      // avoid after the fact.
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("Your mandate is strictly bounded to the one pending tool call in front of you");
+      expect(prompt).toContain('never use "inquire" or "escalate" to check whether some earlier task, onboarding step, or instruction');
+      expect(prompt).toContain("not, by itself, grounds to inquire or escalate an otherwise-benign call");
+    });
   });
 });
 
