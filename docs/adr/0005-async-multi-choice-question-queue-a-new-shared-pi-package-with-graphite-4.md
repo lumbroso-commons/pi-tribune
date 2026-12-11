@@ -77,9 +77,11 @@ Options:
 **Recommendation**: (by Witness 5, Claude Sonnet 5, 2026-12-11)
 
 **B — build inside `pi-tribune` first, extract once proven; staged Hora-style as three independently-useful subassemblies.** *Rationale*: "build the smallest real thing against a real need, extract once the shape is proven" is a pattern this repo has already validated on itself (`src/appellate/bench.ts`'s extraction). The three subassemblies, each shippable and useful on its own, none requiring the next to exist:
-  1. **Subassembly 1 — single pending question, synchronous**: wrap `ctx.ui.input()` directly for an optional note at confirm-time. This alone fully answers `ADR-0002#QST-HUMAN-DECISION-NOTE` Option A — no queue, no new package, ships this week if ruled on.
+  1. **Subassembly 1 — single pending question, synchronous**: fold the note option directly into the decision prompt via `ctx.ui.select()` (`Allow` / `Allow, with a note` / `Deny` / `Deny, with a note`), only calling `ctx.ui.input()` when a `", with a note"` pick is made — Jérémie's own refinement, catching that the originally-drafted "always call `ctx.ui.input()` after confirm" design would have added friction to every routine decision for no reason. This alone fully answers `ADR-0002#QST-HUMAN-DECISION-NOTE` Option A — no queue, no new package, ships this week if ruled on.
   2. **Subassembly 2 — persisted queue, asynchronous answering, still no live navigation UI**: a file-backed queue (peer to `src/precedents/`/`src/exceptions/`'s own storage pattern) of pending questions; a `/tribune questions` (or the new package's own command) to list and answer them whenever, fully decoupled from any blocking turn. This is the actual "async" piece Jérémie asked for, and it's buildable today with primitives already verified to exist.
   3. **Subassembly 3 — live navigable widget**: `ctx.ui.setWidget()` + custom keybindings for jumping between pending questions, draft state, batch submission — the full vision, built last, once 1 and 2 have real usage to design against.
+
+  **Jérémie's own framing of the staging (2026-12-11), preserved**: Subassembly 2/3's async, navigable queue is "the gold standard" — the actual long-term goal — but Subassembly 1's `select()`-based note option is a *blocking* stand-in that reaches the same underlying goal (a human's full reasoning survives on the record, not just allow/deny) immediately, with zero new package. Subassembly 1 should never be read later as "the async queue problem is solved" — it solves `QST-HUMAN-DECISION-NOTE` specifically, and nothing about the queue.
 *Confidence*: 0.65 — because "prove it inside the first real consumer, extract later" is a pattern this project trusts, but *where a shared, cross-repo package should permanently live* is explicitly Jérémie's and Graphite's call, not mine alone — Graphite may have context (an existing `consulate` need, a naming convention, a preferred org) that would change this. *If wrong*: if Graphite already has a concrete, independent need for this (Option C's premise), building inside `pi-tribune` first risks a real extraction cost later and designing around only `pi-tribune`'s two call sites — worth checking with Graphite *before* writing subassembly 1, not after.
 
 **ANS:** (by Jérémie Lumbroso)
@@ -117,7 +119,7 @@ See `QST-PRIOR-ART-SURVEY` and `QST-QUEUE-SCOPE-AND-STAGING` above — not dupli
 
 - [ ] Reach out to Graphite 4 with this ADR's draft, proposing joint design — Owner: Witness 5 (pending Jérémie's go-ahead on timing, since Agency Grant above withholds unilateral cross-seat outreach until scope is confirmed)
 - [ ] If `QST-PRIOR-ART-SURVEY` → A: run the bounded survey — Owner: whoever picks it up once ruled
-- [ ] If `QST-QUEUE-SCOPE-AND-STAGING` → B: implement Subassembly 1 (`ctx.ui.input()` note at confirm-time) directly against `ADR-0002#QST-HUMAN-DECISION-NOTE` — Owner: Witness 5
+- [ ] If `QST-QUEUE-SCOPE-AND-STAGING` → B: implement Subassembly 1 (`ctx.ui.select()`-based note option at confirm-time) directly against `ADR-0002#QST-HUMAN-DECISION-NOTE` — Owner: Witness 5
 
 ---
 
