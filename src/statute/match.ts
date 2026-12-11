@@ -203,14 +203,23 @@ export function matchBashPattern(pattern: string, command: string): boolean {
  * every literal case label, so a direct `switch`/`===` narrow does not
  * actually exclude it (the Pi SDK documents this caveat on the type guard
  * itself).
+ *
+ * `grep`/`find`/`ls`'s own `path` is optional (`Type.TOptional<Type.TString>`
+ * in Pi's own schemas) — when omitted, Pi's real implementation defaults it
+ * to `"."` relative to `cwd` (verified directly: `grep.js`/`find.js`/
+ * `ls.js`'s `resolveToCwd(searchDir ?? path ?? ".", ...)`), not "no path at
+ * all." Returning `undefined` here instead made a bare `Glob(*)`/`Grep(*)`/
+ * `Ls(*)` rule fail to match a worker's own default-`cwd` call and route it
+ * to Tier 2 needlessly (Lumen 4's live catch, ADR-0003, 2026-12-11); `read`/
+ * `write`/`edit` have no such default and keep their real optionality.
  */
 export function pathInputOf(event: ToolCallEvent): string | undefined {
   if (isToolCallEventType("read", event)) return event.input.path;
   if (isToolCallEventType("write", event)) return event.input.path;
   if (isToolCallEventType("edit", event)) return event.input.path;
-  if (isToolCallEventType("grep", event)) return event.input.path;
-  if (isToolCallEventType("find", event)) return event.input.path;
-  if (isToolCallEventType("ls", event)) return event.input.path;
+  if (isToolCallEventType("grep", event)) return event.input.path ?? ".";
+  if (isToolCallEventType("find", event)) return event.input.path ?? ".";
+  if (isToolCallEventType("ls", event)) return event.input.path ?? ".";
   return undefined;
 }
 

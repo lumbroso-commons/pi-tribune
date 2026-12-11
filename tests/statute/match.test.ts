@@ -6,6 +6,7 @@ import {
   matchBashPattern,
   matchPathPattern,
   pathGlobToRegExp,
+  pathInputOf,
   simpleGlobToRegExp,
   splitShellCommand,
 } from "../../src/statute/match.ts";
@@ -179,6 +180,32 @@ describe("splitShellCommand", () => {
 
     it("does not flag process substitution inside double quotes -- bash does not perform it there at all, so it's literal text", () => {
       expect(splitShellCommand('echo "<(ls)"').hasOpaqueSubstitution).toBe(false);
+    });
+  });
+});
+
+describe("pathInputOf", () => {
+  it("returns the explicit path for read/write/edit, with no default when omitted", () => {
+    expect(pathInputOf({ type: "tool_call", toolCallId: "t1", toolName: "read", input: { path: "src/index.ts" } })).toBe("src/index.ts");
+    expect(pathInputOf({ type: "tool_call", toolCallId: "t1", toolName: "write", input: { path: "x", content: "y" } })).toBe("x");
+  });
+
+  describe("Regression tests", () => {
+    it("defaults grep/find/ls's own path to '.' when omitted, matching Pi's real default-to-cwd behavior (Lumen 4's live catch, ADR-0003, 2026-12-11)", () => {
+      // Verified directly against Pi's own grep.js/find.js/ls.js:
+      // resolveToCwd(searchDir ?? path ?? ".", ...) -- omitting path means
+      // "search cwd", not "no path at all." Returning undefined here made
+      // a bare Glob(*)/Grep(*)/Ls(*) allow rule fail to match a Worker's
+      // own default-cwd call, routing it to Tier 2 needlessly.
+      expect(pathInputOf({ type: "tool_call", toolCallId: "t1", toolName: "grep", input: { pattern: "TODO" } })).toBe(".");
+      expect(pathInputOf({ type: "tool_call", toolCallId: "t1", toolName: "find", input: { pattern: "*.ts" } })).toBe(".");
+      expect(pathInputOf({ type: "tool_call", toolCallId: "t1", toolName: "ls", input: {} })).toBe(".");
+    });
+
+    it("still returns the explicit path for grep/find/ls when one was actually given", () => {
+      expect(pathInputOf({ type: "tool_call", toolCallId: "t1", toolName: "grep", input: { pattern: "TODO", path: "src" } })).toBe("src");
+      expect(pathInputOf({ type: "tool_call", toolCallId: "t1", toolName: "find", input: { pattern: "*.ts", path: "tests" } })).toBe("tests");
+      expect(pathInputOf({ type: "tool_call", toolCallId: "t1", toolName: "ls", input: { path: "docs" } })).toBe("docs");
     });
   });
 });
