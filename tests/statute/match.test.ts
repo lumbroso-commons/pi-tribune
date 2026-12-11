@@ -29,6 +29,50 @@ describe("pathGlobToRegExp", () => {
     expect(re.test("id_rsa")).toBe(true);
     expect(re.test(".ssh/id_rsa.pub")).toBe(true);
   });
+
+  describe("Regression tests", () => {
+    it("**/.env* requires a full directory-segment boundary, not just any prefix ending near the suffix (Facet 6's live catch, 2026-12-11)", () => {
+      // Bug: the old compiler emitted ".*" for "**" and then silently
+      // skipped the following "/" without emitting it at all, so
+      // "**/.env*" compiled to /^.*\.env[^/]*$/ -- "." matches "/" too in
+      // JS regex, so ".*" could eat straight through ".claude/agent" and
+      // only the ".env" suffix needed to match. Live symptom: Facet 6's
+      // read(".claude/agent.env") -- this repo's own committed asdf PATH
+      // shim -- was falsely hard-blocked as "Denied by rule: Read(**/.env*)".
+      const re = pathGlobToRegExp("**/.env*");
+      expect(re.test(".env")).toBe(true);
+      expect(re.test(".env.local")).toBe(true);
+      expect(re.test("a/b/.env.prod")).toBe(true);
+      expect(re.test(".claude/agent.env")).toBe(false);
+      expect(re.test("my.env.ts")).toBe(false);
+    });
+
+    it("**/safe.ts does not let an allow rule spoof an unrelated file merely ending in the same suffix -- the other half of the same bug, a security bypass not just a false deny", () => {
+      // Worse half of the same root cause: an allow: ["Edit(**/safe.ts)"]
+      // rule meant "only safe.ts anywhere in the tree" but the buggy regex
+      // (^.*safe\.ts$) matched ANY path merely ending in "safe.ts" --
+      // falsely allowing Edit("unsafe.ts") or Edit("src/not-safe.ts").
+      const re = pathGlobToRegExp("**/safe.ts");
+      expect(re.test("safe.ts")).toBe(true);
+      expect(re.test("a/b/safe.ts")).toBe(true);
+      expect(re.test("unsafe.ts")).toBe(false);
+      expect(re.test("a/not-safe.ts")).toBe(false);
+    });
+
+    it("a mid-pattern **/ (not just a leading one) gets the same segment-boundary fix", () => {
+      const re = pathGlobToRegExp("docs/**/index.md");
+      expect(re.test("docs/index.md")).toBe(true);
+      expect(re.test("docs/a/b/index.md")).toBe(true);
+      expect(re.test("docs/reindex.md")).toBe(false);
+    });
+
+    it("a trailing ** with no following slash (already correct before this fix) is unaffected by the **/ -specific branch", () => {
+      const re = pathGlobToRegExp("docs/**");
+      expect(re.test("docs/x")).toBe(true);
+      expect(re.test("docs/a/b")).toBe(true);
+      expect(re.test("docs-other/x")).toBe(false);
+    });
+  });
 });
 
 describe("simpleGlobToRegExp", () => {
@@ -115,6 +159,12 @@ describe("matchPathPattern", () => {
     it("the cwd-escape guard does not affect a bare single-segment pattern, which is still meant to catch its file anywhere in the tree, outside cwd included", () => {
       expect(matchPathPattern("id_rsa*", "~/.ssh/id_rsa", cwd)).toBe(true);
       expect(matchPathPattern(".env*", "/some/other/project/.env", cwd)).toBe(true);
+    });
+
+    it("a Read(**/.env*) deny rule does not falsely catch .claude/agent.env, this repo's own committed asdf PATH shim (Facet 6's live catch, 2026-12-11)", () => {
+      expect(matchPathPattern("**/.env*", "/repo/.claude/agent.env", cwd)).toBe(false);
+      expect(matchPathPattern("**/.env*", "/repo/.env", cwd)).toBe(true);
+      expect(matchPathPattern("**/.env*", "/repo/a/b/.env.prod", cwd)).toBe(true);
     });
   });
 });

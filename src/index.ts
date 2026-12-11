@@ -527,7 +527,17 @@ export default function (pi: ExtensionAPI) {
     }
 
     if (result.disposition === "deny") {
-      if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Blocked: ${result.reason}`, "error");
+      // Names which call was blocked (e.g. `Blocked read to ".claude/agent.env"`)
+      // -- without it, a parallel-tool TUI turn renders this toast right
+      // below an unrelated neighboring tool's own box (Pi doesn't render a
+      // box at all for a call blocked before execution), making it look
+      // like pi-tribune blocked the WRONG call (Jérémie's live confusion,
+      // Facet 6 dogfooding, 2026-12-11: a blocked `read` toast rendered
+      // right under a `bash("npm view ...")` box, reading as if `npm view`
+      // itself had been blocked). Only this toast changes -- the `reason`
+      // returned to the Worker below is untouched, since the Worker
+      // already knows which of its own calls this response answers.
+      if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Blocked ${describeTargetForConfirm(event)}: ${result.reason}`, "error");
       // Exceptionable only for a configured rule, never pi-tribune's own
       // non-overridable self-protection (ADR-0002 QST-APPEALS-DOCKET,
       // Option B+, Slice 4) -- the same isExceptionable predicate
@@ -582,7 +592,12 @@ export default function (pi: ExtensionAPI) {
       }
       if (magistrateOutcome.verdict === "inquire") {
         const reason = magistrateOutcome.inquiry ?? result.reason;
-        if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Magistrate asked for clarification: ${reason}`, "warning");
+        // Same target-naming fix as the deny toast above, for the same
+        // parallel-tool-turn ambiguity -- the exact block-reason text
+        // returned to the Worker just below is untouched (its
+        // "Magistrate asked for clarification:" prefix is load-bearing:
+        // src/magistrate/context.ts's INQUIRE_MARKER matches it exactly).
+        if (ctx.hasUI) ctx.ui.notify(`${PREFIX} Magistrate asked for clarification about ${describeTargetForConfirm(event)}: ${reason}`, "warning");
         // The "Magistrate asked for clarification:" marker is also what lets
         // src/magistrate/context.ts's priorTribuneInquiries tell a genuine
         // pending question apart from an ordinary deny/self-protection

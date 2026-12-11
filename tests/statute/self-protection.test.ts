@@ -155,6 +155,10 @@ describe("Regression tests", () => {
     expect(checkSelfProtection(bashCall("cat $PI_TRIBUNE_LEDGER_DIR/session-1.jsonl"), CWD)).toBeDefined();
   });
 
+  it("does not block reading .claude/agent.env by path either -- isProtectedEnvFile's basename check requires .env to start the basename, not just appear in it (bonus check alongside Facet 6's pathGlobToRegExp catch, 2026-12-11)", () => {
+    expect(checkSelfProtection(readCall("/repo/.claude/agent.env"), CWD)).toBeUndefined();
+  });
+
   it("does not block `source .claude/agent.env`, matching CLAUDE.md's own asdf-shim instruction (Catch 1)", () => {
     // Bug: `command.includes(".env")` is a raw substring test, so it also
     // matched "agent.env" (and would match "environment.sh" too) — a

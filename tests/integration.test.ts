@@ -433,11 +433,20 @@ describe("src/index.ts integration", () => {
     });
     let humanWasAsked = false;
     const ctx = fakeContext(repo, "session-6", { modelRegistry, confirm: async () => { humanWasAsked = true; return true; } });
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
 
     const result = await toolCall({ type: "tool_call", toolCallId: "t6", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
     expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Magistrate asked for clarification: Which files exactly?" });
     expect(humanWasAsked).toBe(false);
+    // The in-band block reason the Worker sees is untouched (INQUIRE_MARKER
+    // is load-bearing, above); only the ctx.ui.notify toast names the call
+    // (Facet 6's live catch, 2026-12-11 -- same parallel-tool ambiguity as
+    // the deny toast).
+    expect(notified).toContain('Magistrate asked for clarification about bash: "echo hi"');
     const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-6"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.magistrateVerdict).toBe("inquire");
     expect(record.inquiry).toBe("Which files exactly?");
@@ -625,6 +634,23 @@ describe("src/index.ts integration", () => {
       const reason = (result as { reason: string }).reason;
       expect(reason).toContain("Denied by rule: Bash(rm -rf:*).");
       expect(reason).toContain('The block stands. To contest the rule for the record: file an exception via tribune_exception (toolCallId: "t-punct").');
+    });
+
+    it("names which call was blocked in the deny toast, not just the rule -- a parallel-tool turn otherwise renders this red toast right under an unrelated neighboring tool's own box (Facet 6's live catch, 2026-12-11)", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(path.join(repo, ".claude"), { recursive: true });
+      fs.writeFileSync(path.join(repo, ".claude", "settings.json"), JSON.stringify({ permissions: { deny: ["Write(secret.ts)"] } }));
+      const ctx = fakeContext(repo, "session-deny-toast-target");
+      let notified: string | undefined;
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        notified = m;
+      };
+
+      await toolCall({ type: "tool_call", toolCallId: "t-deny-toast", toolName: "write", input: { path: "secret.ts", content: "x" } }, ctx);
+
+      expect(notified).toContain('Blocked write to "secret.ts"');
+      expect(notified).toContain("Denied by rule: Write(secret.ts)");
     });
 
     it("/tribune status reports the Exceptions Roll alongside the Case Ledger and Precedents (Graphite 4's catch, 2026-12-10)", async () => {

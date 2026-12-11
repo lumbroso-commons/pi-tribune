@@ -39,10 +39,24 @@ export function pathGlobToRegExp(pattern: string): RegExp {
   let i = 0;
   while (i < pattern.length) {
     const c = pattern[i];
+    if (c === "*" && pattern[i + 1] === "*" && pattern[i + 2] === "/") {
+      // "**/" -- zero or more *complete* directory segments, each one
+      // ending in a literal "/". Emitting a bare ".*" and silently
+      // skipping past the "/" (the old behavior) dropped the segment
+      // boundary entirely: "**/.env*" compiled to /^.*\.env[^/]*$/, and
+      // since JS regex "." matches "/" too, ".*" could eat straight
+      // through ".claude/agent" and let only the ".env" suffix match --
+      // falsely blocking a `read(".claude/agent.env")` as "**/.env*", and
+      // (far worse) falsely *allowing* e.g. `Edit("unsafe.ts")` through an
+      // `allow: ["Edit(**/safe.ts)"]` rule, since ".*safe\.ts$" matches any
+      // path merely ending in "safe.ts" (Facet 6's live catch, 2026-12-11).
+      out += "(?:.*/)?";
+      i += 3;
+      continue;
+    }
     if (c === "*" && pattern[i + 1] === "*") {
       out += ".*";
       i += 2;
-      if (pattern[i] === "/") i++;
       continue;
     }
     if (c === "*") {
