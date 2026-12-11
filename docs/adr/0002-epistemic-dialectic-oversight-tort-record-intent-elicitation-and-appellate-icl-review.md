@@ -3,7 +3,7 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 18
+- **Iteration**: 21
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -349,6 +349,7 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Every non-trivial `auto`-mode approval carries `ground` + `would_flip_if` on a tamper-guarded ledger, satisfying FSS-26 §4's perturbation-auditability criterion.
 - Deceptive or prompt-injected workers lose plausible deniability during `inquire` cross-examination, while cooperative workers clarify benign house idioms without blind syntax mutation.
 - **Threat model, made explicit (`QST-CODEMODE-FLOOD`, ruled 2026-12-07)**: all three tiers assume a single, trusted-but-fallible worker and *localized* failure — a worker going wrong on its own — not a coordinated or adversarial multi-model attack. Tier 2's bounded one-question dialectic and Tier 3's after-the-fact batch review are sized for that threat model; they are not designed to resist a worker deliberately flooding the dialectic or ledger with volume to evade review. `QST-CODEMODE-FLOOD`'s answer stays on the record specifically so this assumption gets revisited explicitly — not silently inherited — the day pi-vigil is deployed somewhere it no longer holds (untrusted/adversarial models, multi-agent coordination).
+  - **Refined 2026-12-11 (Jérémie; recorded in ADR-0007 Iteration 2):** the Magistrate's *detection target* is **drift of the Worker's actions from the known goals**, and in particular **adversarial drift caused by prompt injection**. The Worker is trustworthy but steerable (by hostile content it reads), prone to slips (wrong repo, scope creep), and capable of overclaiming. It is not hostile. This decision's wording elsewhere ("deceptive or prompt-injected worker") should be read with *prompt-injected* as the operative case. "Claims are claims" survives because of injection and overclaiming, not malice. The Co-Pilot prompt (ADR-0007) drops "possibly deceptive".
 
 ---
 
@@ -534,6 +535,11 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Human: Jérémie Lumbroso (architectural direction, relayed by Graphite 4)
 - AI: Graphite 4 (relay + design elaboration), Witness 5 (implementation)
 - Outcome: Resolves QST-MAGISTRATE-CONTEXT-WINDOW. Implemented user_turn_get/user_turn_search: two covert, session-scoped Witness Probes the Magistrate can call to audit a specific earlier verified user turn on demand, instead of escalating the moment something scrolls out of the MAX_USER_TURNS=6 window. src/magistrate/context.ts: allUserTurns() numbers every role="user" text turn 1-indexed from session start (not just the shown window); buildMagistrateContext's verifiedUserTurns now labels each shown turn "[User Turn #n * HH:MM:SS]" and prepends a "(Showing turns #X..#Y of Z verified user turns...)" header only when earlier turns exist beyond the window; new exported getUserTurns/searchUserTurns are the pure query helpers. src/magistrate/engine.ts: runMagistrateDialectic's probe loop dispatches these two names directly against context.allUserTurns (runUserTurnProbe), never through the global witness-probe registry -- deliberate, since they need live per-call session state registerWitnessProbe's (input, cwd) contract doesn't carry. src/magistrate/prompt.ts: witnessProbeTools() always offers both regardless of registry state; SYSTEM_PROMPT now teaches the window is partial and to prefer "inquire" (asking the Worker to cite the earlier turn) over premature escalation. Security invariant (QST-DEFERENCE-BLINDING extended): allUserTurns is built by filtering role="user" alone, so there is no code path by which assistant/tool text could ever reach these probes -- proven by a dedicated regression test searching for a phrase that appears in both an assistant turn and a user turn, confirming only the user occurrence is ever returned. 373/373 tests green (14 new), tsc --noEmit clean, npm pack --dry-run unaffected. One bonus item from Graphite's brief (read_project_doc) spun off as its own QST-READ-PROJECT-DOC-PROBE rather than implemented here, per Graphite's own suggestion to weigh it separately.
+
+### Iteration 21 (2026-12-11)
+- Human: Jérémie Lumbroso (ruling typed directly in Assay 5's Pi session)
+- AI: Assay 5 (Claude Opus 5.5)
+- Outcome: Refinement, no status change. The 2026-12-07 threat model (trusted-but-fallible worker, localized failure) is sharpened with a named detection target: *goal drift*, especially adversarial drift via prompt injection. A cross-annotation was added under the Consequences threat-model bullet; the full record is in ADR-0007 Iteration 2. Also freshened this header's stale `Iteration: 18` to 21 (the log already ran to 20).
 
 ---
 
