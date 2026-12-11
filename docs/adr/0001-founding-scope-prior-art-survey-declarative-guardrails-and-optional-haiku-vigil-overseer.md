@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 19
+- **Iteration**: 20
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -407,6 +407,13 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
 - Changes: **a workspace-relative glob pattern could escape `cwd` entirely.** `consulate/.claude/settings.json` contains `permissions.allow: ["Read(**/*)"]` — meaning "anything in this project" to any reasonable reader. `pathGlobToRegExp("**/*")` compiles to `/^.*[^/]*$/`, and `.` in a JS regex matches `/` the same as any other character, so that regex matches literally any string; `matchPathPattern`'s own `relPath` (`path.relative(cwd, abs)`) produces a leading `../` for a path outside `cwd`, which the regex happily accepted too. A project-scoped allow rule this natural-looking silently fast-passed every file on the entire machine, `/etc/passwd` included. Fixed in `matchPathPattern`'s multi-segment (`relPath`-matched) branch only — a bare single-segment pattern (`id_rsa*`, `.ssh*`) is unaffected, since it's *supposed* to catch its file anywhere in the tree, outside `cwd` included: a resolved path that isn't actually inside `cwd` (`relPath` is `".."`, starts with `"../"`, or is absolute) now returns `false` outright, unless the pattern itself is explicitly anchored to home or root (`~/...`, `/...`) — the author's deliberate intent to reach outside `cwd`, not a glob accident. Made that exception genuinely functional rather than inert dead code: an anchored pattern now matches against the resolved absolute path (its own leading `~` expanded the same way an input path's already was) instead of the `cwd`-relative one, so `Read(~/.ssh/**)` or `Read(/etc/**)` actually work when written on purpose — previously, no pattern-side anchoring was ever plumbed through at all.
 - NOT: this is a Tier-1 matching-engine fix; no `.claude/settings.json` grammar, rule precedence, or Tier-2/3 behavior changed.
 - Outcome: Remains `Accepted`. 291/291 tests green (4 new), `tsc --noEmit` clean.
+
+### Iteration 20 (2026-12-11)
+- Trigger: `v0.1.1` live dogfood round — Lumen 4 (`openrouter/google/gemini-4-neon`, the first seat founded directly into Pi, `pneumatic recruit`), pi-tribune's new resident dogfooder/documentation steward, put the extension through an authentic zero-config trial inside `~/Programming/pi-tribune` itself, with Graphite 4 routing the prioritized catches.
+- Contributors: Lumen 4 (live catch), Graphite 4 (cross-family review + routing), Witness 5 (fix).
+- Changes: `PREFERRED_ID_SEGMENTS` treated `"nano"`/`"lite"` as equal to `"haiku"`/`"flash"`/`"mini"`, then sorted purely by input cost — on OpenRouter, `openai/gpt-5-nano` always wins on raw price among "preferred" candidates. In live use it inverted a `path_stat` probe result between two files, blew the 2-round probe budget, and hallucinated workflow gates. Split into **Tier A** (`haiku`/`flash`/`mini`/`neon`/`hydrogen` — established fast-judge lines) and **Tier B** (`nano`/`lite` — fallback only), used only when the pool has zero Tier-A candidates; the selection `reason` now names which tier won.
+- NOT: Lumen 4's own `ADR-0003` (`QST-MAGISTRATE-BENCH-FLOOR`, still awaiting Jérémie's ruling) proposes a more involved curated per-family shortlist as a further option — this iteration is a strict improvement over the prior single-tier behavior, not a preemption of that still-open question.
+- Outcome: Remains `Accepted`. 299/299 tests green at the time of this fix (2 new).
 
 ---
 
