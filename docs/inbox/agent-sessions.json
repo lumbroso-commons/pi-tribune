@@ -9,7 +9,8 @@
   "_colors_in_use": {
     "_comment": "Optional but recommended: track seat colors to avoid collisions. Claude Code's /color command accepts: red, blue, green, yellow, purple, orange, pink, cyan, default.",
     "cyan": "graphite",
-    "blue": "witness"
+    "blue": "witness",
+    "yellow": "lumen"
   },
   "_hive_identifier": "pi-tribune",
   "_hive_display_name": "Pi Tribune",
@@ -33,7 +34,8 @@
     "crew": {
       "members": [
         "graphite",
-        "witness"
+        "witness",
+        "lumen"
       ],
       "description": "All active participants. Broadcasts addressed to 'crew' wake every seat. Add alias keys to 'members' as seats register."
     }
@@ -148,6 +150,45 @@
       "founding_brief": "docs/inbox/archive/2026-12-07-1840-graphite-to-recruit-founding-resident-implementer-for-pi-vigil.md",
       "founded_by": "graphite",
       "founded": "2026-12-07"
+    },
+    "lumen": {
+      "uuid": "c25c4349-c60e-416e-894a-de7c66f5019b",
+      "role": "Lumen 4 — founding Gemini 4 Neon dogfooder and documentation steward. Exercises pi-tribune end-to-end inside Pi across Statute, Magistrate, Witness Probes, Bill of Exceptions, and Appellate/Batch layers, and builds the public GitHub Pages documentation site.",
+      "display_name": "Lumen 4",
+      "color": "yellow",
+      "color_note": "Lantern Amber (#D99B26, quantized 'yellow') — chosen for illumination and legibility alongside Viridian Slate (#1F6E7A), Witness Blue (#2C6E9E), and pi-tribune's Vigilia Indigo (#2E3A87).",
+      "model": "openrouter/google/gemini-4-neon",
+      "model_note": "Founded 2026-12-11, consenting to Graphite 4's founding brief as the Pi-native dogfooding & documentation steward seat (first occupant, and first seat founded directly into Pi via `pneumatic recruit --harness pi`). Requested at founding as 'openrouter/google/gemini-4-neon' (ADR-0020); env-verified openrouter/google/gemini-4-neon at founding.",
+      "registered": "2026-12-11",
+      "settings": {
+        "color_hex": "#D99B26",
+        "substrate_backstop": "off"
+      },
+      "read_order": [
+        "CLAUDE.md",
+        "docs/inbox/ONBOARDING.md",
+        "docs/inbox/CONVENTIONS.md",
+        "docs/inbox/agents/lumen.md",
+        "README.md",
+        "docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md",
+        "docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md"
+      ],
+      "founding_brief": "docs/inbox/2026-12-10-2350-graphite-to-recruit-neon-founding-invitation-pi-tribune-dogfooder-and-documentation-steward.md",
+      "founded_by": "graphite",
+      "founded": "2026-12-11",
+      "harness": {
+        "kind": "pi",
+        "session_glob": "~/.pi/agent/sessions/*/*_{uuid}.jsonl",
+        "launch_cmd": [
+          "pi",
+          "--session-id",
+          "{uuid}",
+          "--model",
+          "{model}"
+        ],
+        "busy_marker": " Working ──",
+        "prompt_prefix": ""
+      }
     }
   }
 }
