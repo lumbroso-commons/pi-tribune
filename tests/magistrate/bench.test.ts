@@ -162,5 +162,33 @@ describe("selectBenchModel", () => {
 
       expect(selectBenchModel(registry, undefined, undefined)).toBeUndefined();
     });
+
+    it("prefers a Tier-A fast judge over a cheaper Tier-B one, instead of treating nano/lite as equally preferred (Lumen 4 + Graphite 4's live catch, 2026-12-11)", () => {
+      // Caught live: OpenRouter's openai/gpt-5-nano always wins on raw
+      // price among "preferred" candidates when nano/lite are bucketed
+      // with haiku/flash/mini -- and in live use it inverted a path_stat
+      // probe result between two files, blew the 2-round probe budget,
+      // and hallucinated workflow gates.
+      const tierB = fakeModel({ provider: "openrouter", id: "openai/gpt-5-nano", costInput: 0.1 });
+      const tierA = fakeModel({ provider: "openrouter", id: "anthropic/claude-haiku-5.5", costInput: 1 });
+      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });
+      const registry = fakeModelRegistry({ available: [tierB, tierA], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+
+      expect(selection?.model.id).toBe("anthropic/claude-haiku-5.5");
+      expect(selection?.reason).toContain("Tier-A fast judge");
+    });
+
+    it("falls back to a Tier-B candidate only when the pool has zero Tier-A candidates", () => {
+      const tierB = fakeModel({ provider: "openrouter", id: "openai/gpt-5-nano", costInput: 0.1 });
+      const worker = fakeModel({ provider: "openrouter", id: "google/gemini-4-hydrogen" });
+      const registry = fakeModelRegistry({ available: [tierB], findResult: undefined, authedIds: [] });
+
+      const selection = selectBenchModel(registry, worker, undefined);
+
+      expect(selection?.model.id).toBe("openai/gpt-5-nano");
+      expect(selection?.reason).toContain("Tier-B fallback");
+    });
   });
 });

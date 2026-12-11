@@ -16,10 +16,22 @@ import type { ModelSelection } from "../shared/model-family.ts";
 
 /**
  * Small, cheap models worth preferring once a family-separated candidate
- * pool exists. Magistrate-specific: this cost-minimizing preference has
- * no equivalent on the Appellate side, which never auto-selects at all.
+ * pool exists, split into two tiers (Lumen 4 + Graphite 4's live catch,
+ * 2026-12-11) rather than one flat set. Magistrate-specific: this
+ * cost-minimizing preference has no equivalent on the Appellate side,
+ * which never auto-selects at all.
+ *
+ * Tier A: established fast-judge lines with a track record for this
+ * role. Tier B: a fallback only, never preferred equally to Tier A —
+ * treating `"nano"`/`"lite"` as equal to `"haiku"`/`"flash"`/`"mini"` and
+ * then sorting purely by input cost meant a Tier-B id (OpenRouter's
+ * `openai/gpt-5-nano`) always won on raw price among "preferred"
+ * candidates; in live use it inverted a `path_stat` probe result between
+ * two files, blew the 2-round probe budget, and hallucinated workflow
+ * gates. Tier B is used only when the pool has zero Tier-A candidates.
  */
-const PREFERRED_ID_SEGMENTS = new Set(["haiku", "flash", "mini", "nano", "lite"]);
+const TIER_A_ID_SEGMENTS = new Set(["haiku", "flash", "mini", "neon", "hydrogen"]);
+const TIER_B_ID_SEGMENTS = new Set(["nano", "lite"]);
 
 /**
  * Pick a model for the Magistrate: the explicit `configuredRef` when it
@@ -62,13 +74,15 @@ export function selectBenchModel(
   const trusted = pool.filter((m) => TRUSTED_JUDICIAL_FAMILIES.has(familyOf(m)));
   const trustedPool = trusted.length > 0 ? trusted : pool;
 
-  const preferred = trustedPool.filter((m) => idSegments(m.id).some((segment) => PREFERRED_ID_SEGMENTS.has(segment)));
-  const rankedPool = preferred.length > 0 ? preferred : trustedPool;
+  const tierA = trustedPool.filter((m) => idSegments(m.id).some((segment) => TIER_A_ID_SEGMENTS.has(segment)));
+  const tierB = trustedPool.filter((m) => idSegments(m.id).some((segment) => TIER_B_ID_SEGMENTS.has(segment)));
+  const rankedPool = tierA.length > 0 ? tierA : tierB.length > 0 ? tierB : trustedPool;
 
   const cheapest = [...rankedPool].sort((a, b) => a.cost.input - b.cost.input)[0];
   if (!cheapest) return undefined;
 
   const crossFamilyNote = crossFamily.length > 0 ? "cross-family from the Worker" : "same-family fallback (no cross-family candidate available)";
   const trustNote = trusted.length > 0 ? "trusted judicial family" : "untrusted-family fallback (no trusted-family candidate available)";
-  return { model: cheapest, reason: `auto-selected (${crossFamilyNote}, ${trustNote}, cheapest input cost in its pool)` };
+  const tierNote = tierA.length > 0 ? "Tier-A fast judge" : tierB.length > 0 ? "Tier-B fallback (no Tier-A candidate available)" : "no Tier-A/B candidate available";
+  return { model: cheapest, reason: `auto-selected (${crossFamilyNote}, ${trustNote}, ${tierNote}, cheapest input cost in its pool)` };
 }
