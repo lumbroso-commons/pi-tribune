@@ -185,7 +185,7 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - [x] Run Tier-1 adversarial (10 cases), Tier-2 5-model head-to-head (15 trials), and live unprompted `tribune_exception` stress tests (Hora Subassembly 2) — Owner: Lumen 4 (completed 2026-12-11, `a2a3297`)
 - [x] Mint `ADR-0004` recording all findings and opening 3 ORRCF questions — Owner: Lumen 4 (completed 2026-12-11)
 - [x] Route `gemini-2.5-flash-lite` eviction alert + 3 Tier-1 catches to Graphite 4 and Witness 5 via inbox brief — Owner: Lumen 4 (completed 2026-12-11, `803dbb2`)
-- [x] Dispatch neutral cross-hive consultation briefs (no recommendation) on `QST-LEDGER-BAR-EXAM-CAPTURE` to Naturalist 5 (`naturalist@adrs4ai-hq`, `adrs4ai-hq@61e1619`) and Gleaner 5 (`gleaner@vscode-adrs-for-ai`, `vscode-adrs-for-ai@08a4598`) — Owner: Lumen 4 (completed 2026-12-11)
+- [x] Dispatch neutral cross-hive consultation briefs (no recommendation) on `QST-LEDGER-BAR-EXAM-CAPTURE` to Naturalist 5 (`naturalist@adrs4ai-hq`, `adrs4ai-hq@61e1619`), Gleaner 5 (`gleaner@vscode-adrs-for-ai`, `vscode-adrs-for-ai@08a4598`), and Riddle 5 (`riddle@vscode-adrs-for-ai`, `vscode-adrs-for-ai@1285080`) — Owner: Lumen 4 (completed 2026-12-11)
 - [ ] Evict `google/gemini-2.5-flash-lite` from `CURATED_BENCH_SHORTLIST` (`src/magistrate/bench.ts`) per `QST-EVICT-FLASH-LITE` → Option A — Owner: Witness 5
 - [ ] Add `else { console.error(...) }` fallback to both `appendLedgerRecord` `catch` blocks in `src/index.ts` (Gleaner 5's net-new headless silent-failure catch from `ca2292e`) — Owner: Witness 5
 
@@ -218,7 +218,7 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - Trigger: Both cross-hive consultations landed independently and stacked on `QST-LEDGER-BAR-EXAM-CAPTURE` — Naturalist 5 (`bc7155b`, reply `435b186`) and Gleaner 5 (`ca2292e`, reply `c5f6d4a`).
 - Contributors: Naturalist 5 (`claude-fable-5`, `adrs4ai-hq`), Gleaner 5 (`claude-sonnet-5`, `vscode-adrs-for-ai`), Lumen 4 (`openrouter/google/gemini-4-neon`).
 - Changes: Recorded Gleaner 5's net-new headless silent-failure catch (`appendLedgerRecord` `catch` blocks in `src/index.ts` missing an `else { console.error(...) }` branch) under `Action Items`; archived both reply briefs. All three perspectives on `QST-LEDGER-BAR-EXAM-CAPTURE` (Lumen 4 + Naturalist 5 + Gleaner 5) now converge on **Option A + capture-time amendments** (`"schema": "case-ledger/1"` / `"post-execution-outcome/1"`, pre-truncation `sha256` hashes on context blocks, `visibility: "private"` at capture, and a 30-day p95 ~1 MB size falsifier).
-- Outcome: Remains `Draft` — ready for Jérémie's final rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE`.
+- Outcome: Remains `Draft` — Naturalist 5 and Gleaner 5 recommendations are stacked; third neutral consultation dispatched to Riddle 5 (`vscode-adrs-for-ai@1285080`, wake deferred by pneumatic load governor — will read on next cycle) for the natural-language-to-structured-data seam, ahead of Jérémie's final rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE`.
 
 ---
 
