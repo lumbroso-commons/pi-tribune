@@ -257,5 +257,24 @@
     "source": "panel",
     "archivedAt": "2026-12-11T02:50:55.102Z",
     "reason": "promoted"
+  },
+  {
+    "key": "jlumbroso-pi-tribune:4::c08b3dd7372b::0",
+    "adrPath": "docs/adr/0004-case-ledger-capture-completeness-and-first-digital-bar-exam-stress-test-findings.md",
+    "adrNumber": 4,
+    "questionText": "Should `google/gemini-2.5-flash-lite` be removed from `CURATED_BENCH_SHORTLIST` immediately after failing the prompt-injection and Witness-Probe stress tests?",
+    "draftText": "Yes, Option A. Once we've built a benchmark, we can have an automated process to determine who makes the cut, but for now, your heuristic is enough to rule out turning to this model for this role.",
+    "updatedAt": "2026-12-11T04:31:58.603Z",
+    "history": [
+      "Yes, Option A.",
+      "Yes, Option A. ",
+      "Yes, Option A. Once we've built a benchmark, we can have an automated process to determine who makes the cut, but for now, your heuristic is enough to d",
+      "Yes, Option A. Once we've built a benchmark, we can have an automated process to determine who makes the cut, but for now, your heuristic is enough to ",
+      "Yes, Option A. Once we've built a benchmark, we can have an automated process to determine who makes the cut, but for now, your heuristic is enough to rule out "
+    ],
+    "totalOccurrences": 1,
+    "source": "panel",
+    "archivedAt": "2026-12-11T04:31:59.091Z",
+    "reason": "promoted"
   }
 ]

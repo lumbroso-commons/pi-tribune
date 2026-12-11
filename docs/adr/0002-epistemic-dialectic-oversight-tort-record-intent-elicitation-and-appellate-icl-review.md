@@ -3,7 +3,7 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 17
+- **Iteration**: 18
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -219,6 +219,46 @@ One structural sub-question **every** option still leaves open regardless of sco
 
 **ANS:** (by Jérémie Lumbroso)
 Yes, let's go with Option B+. This design is sufficiently novel that we should approach it carefully. Before proceeding with this, you should familiarize yourself with the Architecture of Complexity. We are trying to approach this as an Hora pipeline.
+
+---
+
+### QST-HUMAN-DECISION-NOTE: Should a human be able to attach a free-text note to an escalation decision (and a Precedent ratification), not just allow/deny?
+- Status: unanswered
+- Why asking: Live-dogfooding on Graphite 4's pane (2026-12-11, captured via `tmux capture-pane` at Jérémie's request), a real Magistrate escalation fired on a `pneumatic recruit found` launch into `~/Programming/specimen` — the card correctly flagged that "Go for the rest of it!"/"I'm sold on GPT 6.1 Sol" and the name "Jérémie" don't appear in the verified user turns it can see (see Iteration 18, and `QST-MAGISTRATE-CONTEXT-WINDOW` just below). Watching it fire, Jérémie's own reaction was that the action is actually fine — but he had no way to say so on the record. `ctx.ui.confirm()` is a bare yes/no (`src/index.ts:622`), and the resulting `record.humanDecision` (`src/index.ts:623`) is only `"allow" | "deny"`. `ratifyPrecedent(cwd, id, decision)` (`src/precedents/store.ts:121`) has the same gap: `decision: "approve" | "reject"`, no note. Right now the *only* place human reasoning survives at all is this conversation — exactly the kind of context the Case Ledger/Precedents/Appellate pipeline exists to make durable instead of letting it evaporate.
+- Need: pick a letter (or override)
+
+Options:
+- **A — prompt for an optional note at confirm-time**: right after the allow/deny decision, call `ctx.ui.input()` (already in Pi's `ExtensionUIContext`, confirmed against `node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.d.ts:94`); empty input or cancel means no note. Store it as a new optional field (`humanDecisionNote`/`ratificationNote`). Lowest-friction way to capture reasoning at the one moment it's cheapest to state, but adds one extra interactive beat to every escalation even when nobody has anything to say.
+- **B — only Precedent ratification (`/tribune ratify`) gets a note**: the live escalation confirm stays exactly as fast as it is today. Precedent-setting is already a deliberate, out-of-band review step, so a note there costs nothing on the hot path — but a one-off allow/deny that's never promoted to a Precedent (like this specific episode) stays unexplained forever.
+- **C — a standalone `/tribune note <ledger-record-id> "..."` command**, decoupled entirely from confirm/ratify, usable any time after the fact — including right now, to retroactively annotate the very ledger record this episode already wrote on Graphite's pane before this feature existed. Zero added latency anywhere, but an async note is easy to never get around to writing once the moment's context fades.
+- **D — A and C together**, same storage field: optional at the moment of decision, for whoever wants to think out loud right there, and durably available after the fact, for exactly this situation — annotating a decision that already happened on a different pane, in a different session.
+
+**Recommendation**: (by Witness 5, Claude Sonnet 5, 2026-12-11)
+
+**D — both, same storage field.** *Rationale*: this episode is itself the counterexample to picking only one — Jérémie's note needs to land on a decision Graphite already confirmed on a different pane, in a different session, before this capability existed at all; only **C** reaches that. But **C** alone would make "annotate later" the only path, and the cheapest moment to state *why* is the moment the decision is actually made, which only **A** captures. Neither subsumes the other, and **B** is strictly weaker than **D** (same mechanism, narrower trigger) once **D** exists, so it's not really a separate option. *Confidence*: 0.75 — the storage shape is simple and low-risk either way; what I'm least sure of is whether **A**'s extra `ctx.ui.input()` beat belongs on *every* escalation or only ones a human flags as worth revisiting, which none of these options yet distinguish. *If wrong*: if **A**'s added step feels like friction in practice on routine allows, that's a one-line change to make it conditional (e.g. offered only after a `deny`-turned-`allow`, not after every clean allow) — not a reason to drop **C**.
+
+**ANS:** (by Jérémie Lumbroso)
+[Fill this in]
+
+---
+
+### QST-MAGISTRATE-CONTEXT-WINDOW: Should the Magistrate's bounded conversation window (`MAX_USER_TURNS=6`, `MAX_TURN_CHARS=2000`, current session only) be widened, or handled a different way, given a real action can be legitimate under a broader arc the window doesn't reach?
+- Status: unanswered
+- Why asking: the same live episode (Iteration 18). `src/magistrate/context.ts:31-34` bounds what the Magistrate ever sees to the last 6 user turns (2000 chars each, current session only) — a deliberate choice (`QST-DEFERENCE-BLINDING`, Option A, already Accepted) to isolate `<verified_user_turns>` against forged "the user asked me to" claims. It worked exactly as designed here: the card correctly reported that neither "Go for the rest of it!" nor "Jérémie" appear in what it can see. But Jérémie's own comment, watching it fire, was that the action *is* consistent with what he actually asked for — just earlier, or in a different session/pane than the one the window inspects. The deference-blinding design and the missing-context problem are the same mechanism pointing two different ways: the narrower the window, the harder it is to forge consent inside it, and the harder it is for *real*, older consent to reach it either.
+- Need: pick a letter (or override)
+
+Options:
+- **A — just widen the numbers** (e.g. `MAX_USER_TURNS` 6→15+, `MAX_TURN_CHARS` 2000→4000+, still current-session-only). Simplest possible change, no new architecture — but doesn't reach across sessions/seats at all (a commission Jérémie gave Graphite lives in *Graphite's* session, not necessarily the Worker session that triggered this specific card), costs more tokens on every single Tier-2 call whether or not the extra history is ever relevant, and only shrinks the gap rather than closing it.
+- **B — a durable, explicitly human-ratified "standing authorization" record**: structurally a Precedent, but proactive rather than retroactive — a human states once ("Jérémie authorized recruiting founding agents across specimen/pi-tribune/pi-gear, see `<ref>`"), it's stored the same way `src/precedents/` already stores ratified exceptions, and the Magistrate's prompt is told to check it directly instead of inferring intent from conversation scrollback at all. Never reopens the forged-claim risk `QST-DEFERENCE-BLINDING` exists to close, because only a human-ratified record counts — never the Worker's own say-so.
+- **C — on-demand/adaptive context**: when the Magistrate's first pass comes back "unverified due to insufficient visible history" rather than "contradicted," give it a Witness-Probe-style tool to request a specific larger slice before finalizing a verdict — the same "ask more, don't assume" shape Tier 2's own `inquire` dialectic already uses for the Worker side, just pointed at history depth instead of task facts. Keeps the common case cheap; only pays the cost when the Magistrate itself says it's missing something.
+- **D — leave it exactly as designed**; treat this episode as success, not gap. One extra human confirmation on a genuinely-legitimate action is the intended cost of closing off a much worse failure mode (a Worker's forged "the user asked me to"), and it cost one click here. Widening the window trades real security margin for marginally fewer confirms.
+
+**Recommendation**: (by Witness 5, Claude Sonnet 5, 2026-12-11)
+
+**B, with C as the natural next step if B alone still leaves real gaps.** *Rationale*: **A** is the one option that actively regresses the property `QST-DEFERENCE-BLINDING` was built to protect — a wider window doesn't distinguish "real older consent" from "a Worker successfully stuffed enough plausible-sounding user-flavored text into scrollback," it just gives the Worker more room to try. **B** doesn't have that failure mode at all, because the record only exists if a human put it there, and it's the direct architectural generalization of something this project already trusts (Precedents) — proactive instead of retroactive. **D** is honest but incomplete: Jérémie's comment wasn't "this cost me a click and that's fine," it was "I wonder if there's a better way" — that's live doubt the Secondary Directive asks me to treat as generative, not wave off as working-as-intended. **C** is the right complement once **B** exists, for anything **B**'s authorization vocabulary can't anticipate in advance — but building **C** first, with no **B**, would mean the Magistrate deciding for itself when to go fetch more scrollback, which is right back to trusting *something* it can't independently verify about why it needs more. *Confidence*: 0.6 — lower than most of my recommendations in this ADR, because this is a real empirical-design question (Haverals & Martin's own cited numbers, behind `QST-DEFERENCE-BLINDING`, are about provenance bias, not about standing-authorization schemes, so I don't have a directly-applicable study the way that QST did) and because **B**'s authoring UX — how a human writes, scopes, and revokes a standing authorization without it quietly becoming a blanket bypass — is itself nontrivial and not fully worked out here. *If wrong*: if **B**'s authorization records turn out hard to scope precisely in practice (too broad and they become a bypass, too narrow and they rarely fire), that's the strongest sign to invest in **C** instead, or alongside.
+
+**ANS:** (by Jérémie Lumbroso)
+[Fill this in]
 
 ---
 
@@ -460,6 +500,11 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Changes: `scoreAppellateResponse`'s `sameFamilyWarning` called `parseModelRef(pair.evaluation.workerModel)`, which returns `undefined` for a bare direct-provider model id (e.g. `"claude-sonnet-5"`, no `"<provider>/"` prefix) — silently reporting `sameFamilyWarning: false` for every direct-provider Worker regardless of its real family, even though `workerFamily` was already stamped on the same `CaseLedgerRecord` (Iteration 14) for exactly this purpose. Now prefers `pair.evaluation.workerFamily` when present, falling back to the old re-derivation only for a pre-Iteration-14 record that never had it stamped at all.
 - NOT: the Magistrate's own `magistrateModel` side of the same check is unaffected — only `workerModel`/`workerFamily` had the gap, since `workerFamily` is the field Iteration 14 added.
 - Outcome: Remains `Accepted`. 324/324 tests green at the time of this fix (2 new), `tsc --noEmit` clean.
+
+### Iteration 18 (2026-12-11)
+- Human: Jérémie Lumbroso (live observation + two comments)
+- AI: Witness 5 (capture + write-up)
+- Outcome: No code changed. Two new open questions minted from Jérémie watching a live Magistrate escalation fire on Graphite 4's pane (captured via tmux capture-pane at his request): Graphite launching `pneumatic recruit found 'openai/gpt-6.1-sol'` into `~/Programming/specimen`, justified as "per Jérémie's explicit commission" quoting "Go for the rest of it!" and "I'm sold on GPT 6.1 Sol" -- neither phrase, nor the name "Jérémie", appears in that session's verified user turns (which instead cover a context-window workaround, a healthcare exclusion, and a cost-concern discussion). The Magistrate correctly escalated rather than taking the claim at face value -- and Jérémie's own two reactions became QST-HUMAN-DECISION-NOTE (no way to attach a human note to a decision) and QST-MAGISTRATE-CONTEXT-WINDOW (the bounded window is working exactly as QST-DEFERENCE-BLINDING designed it to, and that's exactly why it can't see authorization that genuinely happened, just earlier or elsewhere). Remains Accepted; no test/typecheck impact, no code touched this iteration.
 
 ---
 
