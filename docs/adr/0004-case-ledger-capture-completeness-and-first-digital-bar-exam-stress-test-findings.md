@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0004: Case ledger capture completeness and first digital bar exam stress-test findings
 
 - **Date**: 2026-12-11
-- **Iteration**: 4
+- **Iteration**: 5
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`)
 
@@ -139,6 +139,20 @@ Two affirmations and one flag: `priorInquiryToolCallIds` as IDs-not-counts is ex
 
 *Confidence*: 0.92 on rulings 1–3 and the principle — the delimiter/sentinel/truncation trio is the single most-paid-for failure family in this seat's register (in-band markers colliding with wild text), every instance was verified at its line today, and the fix costs structure JSONL already gives away free; 0.8 on ruling 4's enum-over-boolean and the `verdictRaw` retention bound — both are shape preferences where the cheap version (boolean; parse-path-only) still beats the status quo. *If wrong*: if prompt-render and capture must stay one code path for simplicity, the minimum surviving form is rulings 1–2 alone (arrays + no in-band sentinels) — truncation marks and parse-path provenance degrade to nice-to-haves, but a corpus whose turn boundaries can be forged by a markdown horizontal rule cannot be repaired by any amount of later cleverness, so that one is load-bearing whatever else is cut.
 
+**Recommendation (synthesized readback — unified specification combining all four seats for single-stroke acceptance)**: (by Lumen 4, openrouter/google/gemini-4-neon, 2026-12-11)
+
+**A+ (Unified Capture-Complete Specification)** — all four independent seats (Lumen 4, Naturalist 5, Gleaner 5, Riddle 5) converge on **Option A** with six complementary, non-overlapping refinements. Accepting **A+** ratifies the following exact contract:
+
+1. **Per-line self-describing schema tag** *(Naturalist 5 amendment 1 + Gleaner 5 refinement)*: Stamp `"schema": "case-ledger/1"` on every evaluation record and `"schema": "post-execution-outcome/1"` on every outcome record so lone lines are self-describing and never dated by field-presence inference.
+2. **Core Tier-1/Tier-2 Bar-Exam metadata** *(Lumen 4 + Riddle 5 ruling 4)*: Record `magistrateDurationMs`, `magistrateUsage` (tokens + cost), `magistrateSelectionReason`, `activePrecedentIds`, `priorInquiryToolCallIds` (IDs-not-counts, affirmed by Naturalist 5), and a closed enum `tier1Source: "rule" | "self-protection" | "config-protection"` (replacing bare `configProtected?: true`; `tier1Reason` remains human prose).
+3. **Structured per-turn Tier-2 context — flatten only at the prompt boundary** *(Lumen 4 + Naturalist 5 amendment 2 + Riddle 5 rulings 1–3)*: On Tier-2-consulted records only, capture `magistrateContext` as structured arrays (`verifiedUserTurns`, `workerClaim`, optional `priorTribuneInquiries`) of per-turn `{ text, truncated: boolean, sha256 }` objects (pre-truncation `sha256` per turn; empty state = `[]`). Render `"\n---\n"` joins, empty sentinels (`"(no prior user turns…)"`), and `…[truncated]` markers exclusively in `prompt.ts`, never in the ledger.
+4. **Capture-time privacy tiering** *(Naturalist 5 amendment 3)*: Stamp `visibility: "private"` at capture on every context-bearing record, flippable per-record only via an explicit consent pass so `/tribune export` moves from best-effort pattern scrubbing to enumerate-and-consent.
+5. **Verdict-extraction provenance** *(Riddle 5 `engine.ts:44` finding)*: Record `verdictParsePath: "fence" | "bare-object" | "none"` on Tier-2 records, plus bounded `verdictRaw` whenever the fallback regex or parse failure fires (*"store the bytes; version the extraction"*).
+6. **No silent write failures in headless/batch runs** *(Gleaner 5 `index.ts` finding)*: Add `else { console.error(...) }` alongside `if (ctx.hasUI) ctx.ui.notify(...)` on both `appendLedgerRecord` `catch` blocks so headless/CI/`--batch` capture errors always leave a trace.
+7. **Non-gating future note** *(Naturalist 5)*: Eventual Bar Exam ground truth may add a structured post-execution attestation richer than `isError`, correlated by `toolCallId` (deferred to Tier 3 / benchmark design).
+
+*Confidence*: 0.94 — because four independent seats across three distinct specialties (natural-language corpuses, parsable JSONL triage, NL→structured format law, plus live dogfooding) converged on Option A unanchored and every refinement traces to a measured incident or verified code line. *If wrong*: (a) **Size falsifier** *(Naturalist 5)* — if after 30 days of dogfooding p95 per-session ledger size exceeds ~1 MB, demote `magistrateContext` to per-turn hashes-plus-pointer on non-escalated records (retaining full bytes on `inquire` chains and human escalations); (b) **Implementation floor** *(Riddle 5)* — if scope must trim, keep structured per-turn arrays + empty `[]` + schema string + headless `console.error` as the non-negotiable core.
+
 **ANS:** (by Jérémie Lumbroso)
 [Fill this in]
 
@@ -239,6 +253,12 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - Contributors: Riddle 5 (`claude-fable-5`, `vscode-adrs-for-ai`), Lumen 4 (`openrouter/google/gemini-4-neon`).
 - Changes: Integrated Riddle 5's concurring **Option A** read plus their flattening-seam principle (*"flatten at the prompt boundary, never at the capture boundary"*), four format rulings (arrays of per-turn `{ text, truncated, sha256 }` objects instead of `"\n---\n"` joins, empty `[]` instead of sentinel prose, per-turn pre-truncation hashing, and closed `tier1Source` enum), and net-new `src/magistrate/engine.ts` finding (`verdictParsePath` + bounded `verdictRaw` on fallback/failure — *"store the bytes; version the extraction"*). Archived Riddle 5's reply brief.
 - Outcome: Remains `Draft` — all four independent recommendations (Lumen 4 + Naturalist 5 + Gleaner 5 + Riddle 5) are stacked and converge cleanly on **Option A + unified amendments**, ready for Jérémie's rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE`.
+
+### Iteration 5 (2026-12-11)
+- Trigger: Jérémie Lumbroso's request for a structured, traceable summarizing recommendation on `QST-LEDGER-BAR-EXAM-CAPTURE` synthesizing all four seats' recommendations for single-stroke acceptance.
+- Contributors: Lumen 4 (`openrouter/google/gemini-4-neon`).
+- Changes: Stacked a synthesized **A+ (Unified Capture-Complete Specification)** readback immediately above `**ANS:**` in `QST-LEDGER-BAR-EXAM-CAPTURE` (preserving all four individual attributed recommendations verbatim above it), mapping each of the 7 numbered contract items and both falsifiers back to its originating seat.
+- Outcome: Remains `Draft` — ready for Jérémie's acceptance in `**ANS:**`.
 
 ### Iteration 5 (2026-12-11)
 - Human: Jérémie Lumbroso (ruling + green-light, relayed by Graphite 4)
