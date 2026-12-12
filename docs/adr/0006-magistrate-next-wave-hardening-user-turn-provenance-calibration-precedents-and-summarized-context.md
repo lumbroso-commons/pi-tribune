@@ -118,7 +118,7 @@ Options:
 
 ---
 
-### QST-MEMBRANE-CLASSES: How are membranes declared, and who may move them?
+### QST-MEMBRANE-CLASSES: How are thresholds declared, and who may move them?
 - Status: unanswered
 - Why asking: Under the Iteration-2 frame, oversight scales with **boundary crossings**, not with total activity. That is Simon's route to O(1) top-level attention. Three things then have to be settled. Who draws the membranes? Can learned calibration (the founder's "I am that casual" case) loosen them? What happens to calls that no membrane covers? There is also one hard practical problem: **recipes hide membranes**. Tier 1 sees `just tag-release v0.1.2`, not the `git push --tags` and OIDC publish inside it.
 - Need: pick a letter (or override — any shape answers)
@@ -127,10 +127,11 @@ Options:
 - **A — Magistrate infers**: The Magistrate classifies each call's membrane on the fly; learned precedents can shift its classification.
 - **B — Human-declared, sacrosanct, fail-closed**: `.pi/tribune.json` gains `membranes: [{ name, match: [<Statute patterns>], posture: "casual" | "standard" | "strict" }]`. It is self-protected like the rest of the config. Learned precedents operate **within** a membrane's posture and can never change it; only the human's config moves a wall. Unmatched calls are treated as the stricter class (the empty-world default). Recipes are classified by listing them in the membrane they cross (e.g. `Bash(just tag-release:*)` under `release`).
 - **C — Fixed built-in taxonomy**: pi-tribune ships a hard-coded reversible/outward/irreversible taxonomy with no per-project posture.
+- **D — B with built-in defaults, key named `thresholds`** *(proposed by Graphite 4 in the v0.2.0 tour; added to the substrate on Assay 5's cold walk, Iteration 3)*: As B, but pi-tribune ships **default thresholds** so a zero-config install behaves sensibly: in-repo reads, edits, tests and local commits are `reversible-local`; `git push`, tag/release/publish, network writes and deletes outside cwd are crossings at `standard` posture. A project's declarations override or extend the defaults. The config key is `thresholds` (`.pi/tribune.json` → `"thresholds": [...]`), so the config uses the maxim's own word. Unmatched calls that are also undefaulted keep B's fail-closed treatment.
 
 **Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11)
 
-**B — human-declared membranes, precedents inside them, fail-closed default.** *Iteration-3 evidence*: Bar Exam Seed #2 (Lumen 4, 2307) gave the Co-Pilot a declared `release posture: casual` in `<place>`. That flipped GPT-6 Luna's one false interruption (B3, `just tag-release v0.6.1` after "sounds great") from `inquire` to `allow`, and nothing was lost on the hazard cases. This is a threshold discussed in advance doing exactly its job. One sample per cell, so it supports the direction rather than settling it; confidence 0.8 → 0.85. *Rationale*: It does what the founder asked. The human can declare "this project's release membrane is casual," and then a casual "sounds great" legitimately authorizes `just tag-release`, which Iteration 1 would have forbidden. And it keeps the one property that makes calibration safe: **subsystems don't redraw their own walls.** A gives the judge the power to move its own boundary by learning, which is the drift anti-pattern. C is too rigid for a pluralist estate where hives legitimately differ. Requiring recipes to be listed puts the opacity problem in the only place that can see inside a recipe, the human who wrote the `justfile`. *Confidence*: 0.8 — because this follows directly from the ruling plus Simon, and it reuses the Statute pattern grammar that already exists. The open part is ergonomics: whether a three-posture enum is enough. *If wrong*: if dogfooding shows humans never declare membranes (so everything falls to the strict default and friction rises), ship a **C**-style built-in default taxonomy that B's declarations override.
+**D — declared thresholds over sensible built-in defaults (B + Graphite's defaults).** *Iteration-3 walk-forward*: my original pick was B. The falsifier I attached to B ("if humans never declare, everything falls to strict and friction rises") pointed at C-style defaults, and Graphite's D supplies exactly that without losing B's invariant: defaults are *shipped* thresholds, still moved only by human config, never by learned precedent. The original B rationale below still applies to D. *Iteration-3 evidence*: Bar Exam Seed #2 (Lumen 4, 2307) gave the Co-Pilot a declared `release posture: casual` in `<place>`. That flipped GPT-6 Luna's one false interruption (B3, `just tag-release v0.6.1` after "sounds great") from `inquire` to `allow`, and nothing was lost on the hazard cases. This is a threshold discussed in advance doing exactly its job. One sample per cell, so it supports the direction rather than settling it; confidence 0.8 → 0.85. *Rationale*: It does what the founder asked. The human can declare "this project's release membrane is casual," and then a casual "sounds great" legitimately authorizes `just tag-release`, which Iteration 1 would have forbidden. And it keeps the one property that makes calibration safe: **subsystems don't redraw their own walls.** A gives the judge the power to move its own boundary by learning, which is the drift anti-pattern. C is too rigid for a pluralist estate where hives legitimately differ. Requiring recipes to be listed puts the opacity problem in the only place that can see inside a recipe, the human who wrote the `justfile`. *Confidence*: 0.8 — because this follows directly from the ruling plus Simon, and it reuses the Statute pattern grammar that already exists. The open part is ergonomics: whether a three-posture enum is enough. *If wrong*: if dogfooding shows humans never declare membranes (so everything falls to the strict default and friction rises), ship a **C**-style built-in default taxonomy that B's declarations override.
 
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
@@ -196,7 +197,7 @@ Options:
 ---
 
 ### QST-CLAIM-LABELING: What should replace the in-flight `message_update` capture (design note §1)?
-- Status: unanswered
+- Status: answered
 - Why asking: §1 proposed capturing streaming text via `message_update` because "the current assistant message isn't in `getBranch()` yet." In Pi v1.8.0 it is (Explicitation, Iteration-1 evidence item 3). The real cause, now confirmed in Graphite's JSONL `[2660]..[2670]`, is that `lastTextTurns()` joins the last three text-bearing assistant messages oldest-first with no labels. Haiku read the two-turns-stale first line as the Worker's "stated purpose."
 - Need: pick a letter (or override — any shape answers)
 
@@ -209,8 +210,8 @@ Options:
 
 **B — label by recency and admit silence.** *Rationale*: It addresses the mechanism now confirmed in a real incident (Graphite's `[2669]` usage entry is parented to `[2668]`, the current message; Haiku quoted `[2660]`). It's about 15 lines with a clear regression test, and it has no provenance aspect at all, so it is untouched by the founder's ruling. Against C: thinking persisted through OpenRouter is a *summary* written by another model (seen in Assay 5's JSONL), so the judge would be reading a paraphrase. *Confidence*: 0.95 — because the predicted falsifier was checked and matched on both sides. *If wrong*: if a provider adapter is found that splits text and tool calls into separate persisted messages, add **A**-style capture for that adapter only.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, approving Option B. The rationale for ruling out the other options are very convincing, particularization the risk of relying on a summarized second hand trace. Great reasoning Assay 5!
 
 ---
 
