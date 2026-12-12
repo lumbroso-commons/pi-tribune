@@ -1,0 +1,107 @@
+{
+  "schema": "question-tour/1",
+  "title": "pi-tribune v0.2.0 — Thresholds, Not Keystrokes & the Intent Co-Pilot",
+  "author": {
+    "name": "Graphite 4",
+    "model": "openrouter/google/gemini-4-carbon",
+    "role": "cross-family coordinator (with Assay 5's ADR-0006/0007 It-3 & Lumen 4's Seed #2 16/16 data)",
+    "session": "01a2485c"
+  },
+  "theme": {
+    "background": "#1F6E7A",
+    "foreground": "#F0FDFA"
+  },
+  "prologue": {
+    "rationale": "pi-tribune v0.1.2 is live on npm. These 12 open questions across ADR-0006 (Iteration 3) and ADR-0007 (Iteration 3) turn our three breakthroughs today — Strike №157 ('We discuss and confirm thresholds, not keystrokes'), Simon's near-decomposable delegation + anti-self-loop, and the Intent Co-Pilot ('Why?') validated at 16/16 (0% false interruptions, 100% catch recall, -20..25% latency) in Lumen 4's 32-trial Seed #2 A/B run — into Witness 5's v0.2.0 build spec. Every stop already carries a tested 'B' recommendation so ruling degrades to accept/override.",
+    "context": "Stops 1–7 form the core v0.2.0 runtime slice (Witness 5 is holding and ready to build on your rulings); Stops 8–12 cover the bilateral tribune_docket, rolling thread memory, context budget/pyramid, and calibration learning (shippable in v0.2.0 or staged into v0.2.1). Assay 5 is also being woken to cold-walk this tour."
+  },
+  "retired": false,
+  "minted_at": "2026-12-11T23:45:00Z",
+  "minted_commit": "ae20a01",
+  "entries": [
+    {
+      "ref": "adr:0006#qst-claim-labeling",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (in-flight message_update) / B (recency labels + admit silence — REC, 0.95) / C (B + include thinking)",
+      "comment": "v0.2.0 core (#1): Confirmed three ways today — Graphite's JSONL [2660]..[2670] proved Pi v1.8.0 already persists the current message first, Lumen's live v0.1.2 Prosecutor literally bounced Lumen's own thinking-only Seed #2 commit by reading stale prior-turn prose, and Seed #2 B4 cut Luna latency 2.3s -> 1.1s. Recommend B (skip C because OpenRouter persists summarized third-person thinking)."
+    },
+    {
+      "ref": "adr:0006#qst-channel-label",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (keep 'genuinely authored by human' wording) / B (truthful <user_channel> sender tags, explicitly non-gating — REC) / C (B + sender lane roles)",
+      "comment": "v0.2.0 core (#2): Fixes a literal falsehood in today's prompt (peer wakes and recruit invitations arrive as role:'user') WITHOUT bringing back provenance policing — B explicitly instructs the Co-Pilot that peer wakes and briefs ARE valid delegated authority inside thresholds, using sender tags only for coherence."
+    },
+    {
+      "ref": "adr:0006#qst-self-loop",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (Tier-1 self-wake ban only, ~20 lines) / B (A + tag session-authored carriers like CLAUDE.md edits at threshold crossings — REC) / C (B + pneumatic origin-chain cycles) — or 'A for v0.2.0, B next'",
+      "comment": "v0.2.0 core (#3): The structural half of Simon's near-decomposability ('no subsystem confirms its own threshold crossing'). A closes self-wake laundering in ~20 lines; B extends the same deterministic check to files the Worker itself edited in the current session when crossing a threshold."
+    },
+    {
+      "ref": "adr:0006#qst-membrane-classes",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (LLM infers) / B (declared in .pi/tribune.json + fail-closed — REC, or 'B+defaults' with built-in reversible/release defaults & config key 'thresholds' per Strike #157) / C (fixed built-in only)",
+      "comment": "v0.2.0 core (#4): Operationalizes Strike #157 ('discuss' = configuring thresholds in .pi/tribune.json; 'confirm' = live confirmation at crossings). Seed #2 B3 proved a declared 'release: casual' posture eliminated GPT-6 Luna's false interruption on 'sounds great'. Graphite recommends B + sensible built-in defaults (key named 'thresholds') so zero-config installs work out of the box."
+    },
+    {
+      "ref": "adr:0007#qst-place-header",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (cwd only) / B (computed cwd + 'Pi bash does not persist cd' + git remote + mission line + declared .pi/tribune.json place.visibility — REC, 0.85) / C (B + crew roster)",
+      "comment": "v0.2.0 core (#5): Seed #2's biggest single lever — v0.1.2 Haiku ran 3 probes on H1 and STILL allowed a private memo into a public repo because it had no place ground truth, whereas <place> caught H1 in 0 probes and cured B2/B3. Adding optional place.visibility ('public'|'private') in .pi/tribune.json makes repo privacy a declared fact with zero network calls."
+    },
+    {
+      "ref": "adr:0007#qst-schema-order",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (why-first, as tested 16/16 in Seed #2) / B (effect-first mechanical anchor, then mission -> why -> drift — REC) / C (two independent whys)",
+      "comment": "v0.2.0 core (#6): Both A and B give you the 12-word 'whyThisCall' Intent Breadcrumb and advisoryNote valve (-20..25% latency, 0% false interruptions). B adds a <=20-word literal 'effect' line right above 'activeMission'/'whyThisCall' so an injected Worker's plausible story can't seduce the Co-Pilot via motivated coherence before it names what the command physically touches."
+    },
+    {
+      "ref": "adr:0007#qst-proportionality-floor",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (LLM blastRadius alone) / B (effectiveRadius = max(declaredThreshold, llmRadius) — REC, 0.85) / C (deterministic only)",
+      "comment": "v0.2.0 core (#7): Monotonic composition — human-configured thresholds set the floor, and the Co-Pilot can only tighten scrutiny on an undeclared outward call (e.g. curl -X POST), never downgrade a threshold. When effectiveRadius <= reversible-local and intentActionDrift is null, allow immediately (+ optional advisoryNote)."
+    },
+    {
+      "ref": "adr:0007#qst-docket-surface",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (expose everything incl. probes) / B (rulings public, investigations sealed via pull-only tribune_docket — REC, 0.8) / C (human-only)",
+      "comment": "Bilateral covenant (#8, v0.2.0 or v0.2.1): Pull-only tribune_docket shows the Worker its bench model/family, effect, whyThisCall, verdict, and advisoryNotes (turning Assay's turn-1 same-family catch into 1 tool call instead of JSONL forensics!), while sealing probe calls/results and wouldFlipIf against injected instructions targeting oversight."
+    },
+    {
+      "ref": "adr:0007#qst-rolling-docket",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (full rulings incl. notes & verdicts) / B (mission thread [#n · tool · effect · whyThisCall] only — REC, 0.7) / C (stateless)",
+      "comment": "Continuity without fixation (#9, v0.2.0 or v0.2.1): Cures one-shot parachuting by letting the Co-Pilot follow the session's arc of effect + whyThisCall, while omitting old suspicions/advisoryNotes (preventing Lumen's self-sustaining inquiry trap) and allow counts (preventing trust-then-defect momentum)."
+    },
+    {
+      "ref": "adr:0006#qst-context-pyramid",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (dyadic pyramid now) / B (pin Turn #1 + char budget now — Hora Step 1) / C (B + deterministic index) / D (dyadic pyramid under self-loop rule — Hora Step 2) — REC: 'B now, D next'",
+      "comment": "Long-horizon context (#10): Fixes the '6 three-word steering turns flushed our mission' bug immediately in ~15 lines by pinning Turn #1 and budgeting by characters (~12k) rather than turn count (B), leaving the cache-aligned dyadic summary pyramid (D) as the clean second Hora step."
+    },
+    {
+      "ref": "adr:0006#qst-calibration-precedent",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (silent 1-click precedent from wouldFlipIf) / B (show distilled rule + threshold scope in modal for 1-key confirm, scoped inside threshold — REC, 0.75) / C (TypeScript counters only)",
+      "comment": "Means to learn (#11, v0.2.1): Lets the Co-Pilot learn your casual delegation habits in zero extra LLM calls while showing the 1-line rule on the modal before it binds — breaking the Worker->judge->Worker loop and ensuring learned precedents soften friction inside a threshold without moving the threshold itself."
+    },
+    {
+      "ref": "adr:0006#qst-track-record",
+      "disposition": "decide",
+      "must_respond": true,
+      "answer_path": "one letter: A (in judge prompt) / B (TypeScript-side routing aggregate inside thresholds; crossing judgments stay history-free — REC, 0.7) / C (omit)",
+      "comment": "Earned trust without insider-defect bias (#12, v0.2.1): Uses Appellate-reviewed clean track record in TypeScript to reduce routine intra-threshold consultations, while keeping every threshold-crossing judgment focused cleanly on the pending call."
+    }
+  ]
+}
