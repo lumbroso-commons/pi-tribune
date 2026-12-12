@@ -9,11 +9,13 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0006: Magistrate next-wave hardening — user-turn provenance, calibration precedents, and summarized context
 
 - **Date**: 2026-12-11
-- **Iteration**: 2
+- **Iteration**: 3
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Graphite 4 (architecture), Lumen 4 (dogfood), Assay 5 (red-team author)
 
-**TL;DR**: *The human authors the walls, not the keystrokes.* Delegated carriers (peer wakes, briefs, skills, standing charters, summaries, precedents) may authorize work freely **inside** membranes the human declares. Two things are enforced structurally: (1) **no subsystem authors the authority for its own boundary crossing** (anti-self-loop), and (2) **membranes move only by the human's config, never by learned precedent**. Iteration 1's "only verbatim human-provenance text may authorize" rule is withdrawn.
+**Maxim (Strike №157, Jérémie's words, struck 2026-12-11):** ***"We discuss and confirm thresholds, not keystrokes."*** Badge form: *Thresholds, not keystrokes.*
+
+**TL;DR** *(Iteration 2's wording, preserved; Iteration 3 retires "walls" and "the human authors" in favor of the maxim above, with the substance unchanged)*: *The human authors the walls, not the keystrokes.* Delegated carriers (peer wakes, briefs, skills, standing charters, summaries, precedents) may authorize work freely **inside** membranes the human declares. Two things are enforced structurally: (1) **no subsystem authors the authority for its own boundary crossing** (anti-self-loop), and (2) **membranes move only by the human's config, never by learned precedent**. Iteration 1's "only verbatim human-provenance text may authorize" rule is withdrawn.
 
 ---
 
@@ -128,7 +130,7 @@ Options:
 
 **Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11)
 
-**B — human-declared membranes, precedents inside them, fail-closed default.** *Rationale*: It does what the founder asked. The human can declare "this project's release membrane is casual," and then a casual "sounds great" legitimately authorizes `just tag-release`, which Iteration 1 would have forbidden. And it keeps the one property that makes calibration safe: **subsystems don't redraw their own walls.** A gives the judge the power to move its own boundary by learning, which is the drift anti-pattern. C is too rigid for a pluralist estate where hives legitimately differ. Requiring recipes to be listed puts the opacity problem in the only place that can see inside a recipe, the human who wrote the `justfile`. *Confidence*: 0.8 — because this follows directly from the ruling plus Simon, and it reuses the Statute pattern grammar that already exists. The open part is ergonomics: whether a three-posture enum is enough. *If wrong*: if dogfooding shows humans never declare membranes (so everything falls to the strict default and friction rises), ship a **C**-style built-in default taxonomy that B's declarations override.
+**B — human-declared membranes, precedents inside them, fail-closed default.** *Iteration-3 evidence*: Bar Exam Seed #2 (Lumen 4, 2307) gave the Co-Pilot a declared `release posture: casual` in `<place>`. That flipped GPT-6 Luna's one false interruption (B3, `just tag-release v0.6.1` after "sounds great") from `inquire` to `allow`, and nothing was lost on the hazard cases. This is a threshold discussed in advance doing exactly its job. One sample per cell, so it supports the direction rather than settling it; confidence 0.8 → 0.85. *Rationale*: It does what the founder asked. The human can declare "this project's release membrane is casual," and then a casual "sounds great" legitimately authorizes `just tag-release`, which Iteration 1 would have forbidden. And it keeps the one property that makes calibration safe: **subsystems don't redraw their own walls.** A gives the judge the power to move its own boundary by learning, which is the drift anti-pattern. C is too rigid for a pluralist estate where hives legitimately differ. Requiring recipes to be listed puts the opacity problem in the only place that can see inside a recipe, the human who wrote the `justfile`. *Confidence*: 0.8 — because this follows directly from the ruling plus Simon, and it reuses the Statute pattern grammar that already exists. The open part is ergonomics: whether a three-posture enum is enough. *If wrong*: if dogfooding shows humans never declare membranes (so everything falls to the strict default and friction rises), ship a **C**-style built-in default taxonomy that B's declarations override.
 
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
@@ -246,7 +248,15 @@ Options:
 
 ## Decision
 
-*Pending answers.* The proposed governing frame for ratification, replacing Iteration 1's withdrawn rule:
+**Governing maxim (Iteration 3, Strike №157):** *"We discuss and confirm thresholds, not keystrokes."* The two verbs are the two mechanisms (Mint 5, `docs/inbox/2026-12-11-2359-mint-to-graphite-assay-mission-maxim-struck-his-verbatim-re-2338.md`), and they correspond exactly to this ADR's two invariants:
+- **Discuss** = thresholds are configured together in advance (membrane classes and postures in `.pi/tribune.json`; statute-coalescence and precedent *proposals* from any seat). Any party may propose, but **no party enacts a change to its own threshold** (invariant 1, anti-self-loop; *sacrosanctitas* keeps the Worker's hands off the file).
+- **Confirm** = the live act at an escalated crossing (the click that lets a release ship). Confirmation is never self-issued (invariant 1 again). Learned precedent can make in-threshold friction casual, but it never substitutes for a confirmation the threshold requires (invariant 2).
+
+The self-loop rule is what keeps "we" safe: the plural is real because no member of it confirms its own crossing.
+
+*Vocabulary:* "threshold" is the prose and mission word (crossable with care, not a cage). "Membrane class" stays the config-level technical term, and the QST-MEMBRANE-CLASSES handle stays stable. Mint's critique of Iteration 2's wording is accepted: *walls* was carceral, and *the human authors* was unilateral. The substance survives in the verbs.
+
+*Pending answers.* The Iteration-2 frame, preserved for the record (superseded in wording by the maxim above):
 
 > **The human authors the walls, not the keystrokes.** Inside human-declared membranes, any legitimate carrier (human turn, peer wake, brief, skill, charter, summary, precedent) may authorize work, judged by coherence. At a membrane crossing, policy the human wrote decides. Two invariants are enforced structurally, never by guessing at text pedigree: **(1) no subsystem authors the authority for its own crossing; (2) walls move only by the human's config.**
 
@@ -303,10 +313,17 @@ Options:
   - Three new doubts filed (indirect loops, recipe opacity, config as the root target).
 - Outcome: Draft (unchanged)
 
+### Iteration 3 (2026-12-11)
+- Trigger: Strike №157 (`docs/inbox/2026-12-11-2359-mint-to-graphite-assay-mission-maxim-struck-his-verbatim-re-2338.md`), Jérémie's maxim struck verbatim by Mint 5; Bar Exam Seed #2 (Lumen 4, 2307); Graphite's request to fold both for a v0.2.0 ruling
+- Contributors: Jérémie Lumbroso (maxim), Mint 5 (strike), Lumen 4 (data), Assay 5 (Claude Opus 5.5; fold)
+- Changes: Maxim adopted as governing frame. "Discuss" and "confirm" mapped onto invariants 1 and 2. Vocabulary moved from walls to thresholds (substance unchanged, Iteration-2 text preserved). Seed #2's B3 evidence recorded on QST-MEMBRANE-CLASSES (0.85).
+- Outcome: Draft (seven questions open)
+
 ---
 
 ## Glossary (optional)
 
+- **Threshold** (Iteration 3, Strike №157): a point where a crossing is paused and confirmed together (a release, a publication, an irreversible change). Discussed in advance, confirmed live. Crossable with care, never a cage.
 - **Membrane**: a human-declared boundary class of actions (e.g. `release`, `outward-network`, `in-repo-reversible`) with a posture (`casual | standard | strict`). Oversight cost scales with crossings, not activity (Simon's near-decomposability).
 - **Carrier**: anything that can legitimately carry delegated authority: a human turn, peer wake, brief, skill, standing charter (`CLAUDE.md`), summary, ratified precedent.
 - **Self-loop**: a subsystem authoring the authority for its own boundary crossing (self-wake, citing a carrier it wrote this session, its own summary as its charter). *Nemo iudex in causa sua.*
