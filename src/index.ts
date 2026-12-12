@@ -25,6 +25,7 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 import { isToolCallEventType } from "@earendil-works/pi-coding-agent";
 import type { ExtensionAPI, ExtensionCommandContext, ToolCallEvent, ToolCallEventResult } from "@earendil-works/pi-coding-agent";
 import { selectAppellateModel } from "./appellate/bench.ts";
@@ -55,6 +56,76 @@ import { registerBuiltinWitnessProbes } from "./witnesses/probes.ts";
 import type { AppellateOutcome } from "./appellate/types.ts";
 
 const PREFIX = "[pi-tribune]";
+
+/**
+ * This module's own directory (`.../src`), resolved via `import.meta.url`
+ * rather than `process.cwd()` or a path relative to the *project* being
+ * worked on — `pi-tribune`'s own `package.json`/`.git` live beside this
+ * file regardless of which project's `cwd` Pi is currently running in.
+ */
+const MODULE_DIR = path.dirname(fileURLToPath(import.meta.url));
+/** `.../src`'s own parent — where `pi-tribune`'s own `package.json` and (in a dev-bridge checkout) `.git` live. */
+const PACKAGE_DIR = path.dirname(MODULE_DIR);
+
+/**
+ * Reads `pi-tribune`'s own installed/loaded `package.json` version.
+ * Never throws: an unreadable or malformed `package.json` (shouldn't
+ * happen, but this runs once at module load and must never prevent the
+ * extension from loading) degrades to `"unknown"`.
+ */
+function readLoadedVersion(): string {
+  try {
+    const raw = fs.readFileSync(path.join(PACKAGE_DIR, "package.json"), "utf8");
+    const parsed = JSON.parse(raw) as { version?: unknown };
+    return typeof parsed.version === "string" ? parsed.version : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * The 7-char short git SHA `pi-tribune` itself is checked out at, read
+ * directly from `.git/HEAD` (and, if HEAD is a symbolic ref, the loose
+ * ref file or `packed-refs`) — zero subprocess, so no `git` binary on
+ * `PATH` is ever required. `undefined` on a normal npm tarball install,
+ * where `.git` doesn't exist beside `package.json` at all, and on any
+ * read/parse failure (never throws): this is purely a dev-bridge
+ * dogfooding convenience, never load-bearing.
+ */
+function readLoadedGitSha(): string | undefined {
+  try {
+    const gitDir = path.join(PACKAGE_DIR, ".git");
+    const head = fs.readFileSync(path.join(gitDir, "HEAD"), "utf8").trim();
+    const refMatch = /^ref:\s*(.+)$/.exec(head);
+    if (!refMatch) return head.slice(0, 7); // detached HEAD: HEAD itself is the raw SHA
+    const refPath = refMatch[1] as string;
+    try {
+      return fs.readFileSync(path.join(gitDir, refPath), "utf8").trim().slice(0, 7);
+    } catch {
+      // Not a loose ref file (already packed) -- look it up in packed-refs instead.
+      const packed = fs.readFileSync(path.join(gitDir, "packed-refs"), "utf8");
+      const line = packed.split("\n").find((l) => l.endsWith(` ${refPath}`));
+      return line?.split(" ")[0]?.slice(0, 7);
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Snapshotted once, at module load / extension registration time — NEVER
+ * read lazily inside `tribuneStatus()` itself. A session that hasn't run
+ * `/reload` yet is still running the code these values describe; reading
+ * `package.json`/`.git/HEAD` fresh on every `/tribune status` call would
+ * print the *new* on-disk version while the *old* in-memory code is still
+ * what's actually running — exactly backwards (Jérémie's own ask,
+ * 2026-12-12: "since we are updating pi-tribune regularly, it'd be nice
+ * if the tribune status had a version number").
+ */
+const LOADED_VERSION = readLoadedVersion();
+const LOADED_GIT_SHA = readLoadedGitSha();
+const LOADED_AT = new Date().toTimeString().slice(0, 8);
+const LOADED_BADGE = LOADED_GIT_SHA ? `[pi-tribune v${LOADED_VERSION} · ${LOADED_GIT_SHA}]` : `[pi-tribune v${LOADED_VERSION}]`;
 
 /**
  * `ctx.ui.notify` is a confirmed bare no-op (`() => {}`) outside TUI/RPC
@@ -177,7 +248,7 @@ async function tribuneStatus(ctx: ExtensionCommandContext): Promise<void> {
     : `Appellate model: ${magistrateConfig.appellateModel ?? "not configured (required for /tribune review)"}.`;
 
   const lines = [
-    `${PREFIX} Statute mode: ${statuteConfig.mode}.`,
+    `${LOADED_BADGE} Statute mode: ${statuteConfig.mode} (loaded ${LOADED_AT}).`,
     magistrateLine,
     ...(configuredMagistrateUnresolved ? [`⚠ configured magistrateModel "${magistrateConfig.magistrateModel}" could not be used as-is (unresolved/unauthenticated, or same-family with the Worker) — fell back to the above.`] : []),
     // Assay 5's live catch, 2026-12-11: allowSameFamilyMagistrate: true
@@ -220,6 +291,11 @@ async function tribuneExport(args: string, ctx: ExtensionCommandContext): Promis
   const outPath = path.join(ctx.cwd, `tribune-export-${sessionId}.json`);
   fs.writeFileSync(outPath, JSON.stringify(sanitized, null, 2), { mode: 0o600 });
   notifyOrPrint(ctx, `${PREFIX} Exported ${sanitized.length} record(s) to ${outPath}`, "info");
+}
+
+/** `/tribune version`: a one-line convenience alias for just the loaded-version badge, without the rest of `/tribune status`'s report. */
+async function tribuneVersion(ctx: ExtensionCommandContext): Promise<void> {
+  notifyOrPrint(ctx, `${LOADED_BADGE} loaded ${LOADED_AT}.`);
 }
 
 /** Jérémie's own framing, `QST-APPEALS-DOCKET`: "the five moves after the appeal" (the mechanism now named "exception" — see ADR-0002 Iteration 15). */
@@ -436,7 +512,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool(tribuneExceptionTool);
 
   pi.registerCommand("tribune", {
-    description: "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id] | exceptions",
+    description: "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id] | exceptions | version",
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       const spaceIdx = trimmed.indexOf(" ");
@@ -458,8 +534,10 @@ export default function (pi: ExtensionAPI) {
           return tribuneExport(rest, ctx);
         case "exceptions":
           return tribuneExceptions(ctx);
+        case "version":
+          return tribuneVersion(ctx);
         default:
-          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, export, or exceptions`, "error");
+          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, export, exceptions, or version`, "error");
       }
     },
   });

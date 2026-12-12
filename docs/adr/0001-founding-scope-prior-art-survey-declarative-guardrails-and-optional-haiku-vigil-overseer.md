@@ -3,7 +3,7 @@
 # ADR-0001: Founding scope — prior-art survey, declarative guardrails, and optional Haiku vigil overseer
 
 - **Date**: 2026-12-06
-- **Iteration**: 24
+- **Iteration**: 27
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -467,6 +467,11 @@ Surveying Pi v1.8.0's bundled extensions and 9 published security packages on `p
 - Human: Assay 5 (live catch), Splice 4 (XML-escape catch, relayed), Graphite 4 (routing)
 - AI: Witness 5 (fix)
 - Outcome: Two small, fast-tracked v0.1.2 fixes, each with regression tests. (1) HIGH -- selectBenchModel's configuredRef branch (src/magistrate/bench.ts) returned a configured magistrateModel unconditionally, never checking it against the Worker's own family: a magistrateModel pinned in a committed .pi/tribune.json from a single-family repo silently defeated cross-family separation the moment a same-family teammate opened the project (Assay 5's own live catch, within 60 seconds of first booting in pi-tribune: anthropic/claude-haiku-5.5 sitting as Magistrate over an anthropic/claude-opus-5.5 Worker). Fixed: a same-family configuredRef now falls through to the cross-family auto-select pool by default, carrying the rejection reason forward into the final selection's own reason string; a new MagistrateConfig.allowSameFamilyMagistrate (default false) is the explicit escape hatch for a deliberately single-provider setup, surfaced as ModelSelection.sameFamilyWarning and a visible /tribune status line when used. (2) UX -- added one sentence to the Magistrate's SYSTEM_PROMPT (src/magistrate/prompt.ts) explaining that pi-tribune XML-escapes &, <, > inside its own prompt blocks, after Haiku 5.5 issued a confused inquire asking a Worker to confirm "&amp;&amp;" was meant as literal "&&" rather than recognizing its own prompt builder's escaping. 397/397 tests green (15 new across both fixes), tsc --noEmit clean, npm pack --dry-run unaffected (46 files).
+
+### Iteration 27 (2026-12-12)
+- Human: Jérémie Lumbroso (ergonomic ask, relayed by Graphite 4)
+- AI: Witness 5 (implementation)
+- Outcome: Added a module-load-time version badge to /tribune status (plus a /tribune version convenience alias), src/index.ts. Jérémie's ask: "since we are updating pi-tribune regularly, it'd be nice if the tribune status had a version number." Snapshotted ONCE at module evaluation time -- never read lazily inside tribuneStatus() -- because a session that hasn't run /reload yet would otherwise falsely print the new on-disk version/commit while still running the old in-memory code. LOADED_VERSION reads package.json's own version relative to import.meta.url (fallback "unknown", never throws); LOADED_GIT_SHA resolves the 7-char short SHA directly from .git/HEAD (+ the loose ref file or packed-refs if symbolic) with zero subprocess and zero failure when .git doesn't exist (a normal npm install) or git isn't on PATH; LOADED_AT is a local HH:MM:SS timestamp. Status line becomes "[pi-tribune v0.1.2 · SHA] Statute mode: ... (loaded HH:MM:SS)." on a dev-git checkout, or without the SHA segment on a plain npm install. 400/400 tests green (4 new, including a real, non-mocked verification against this checkout's actual git HEAD), tsc --noEmit clean, npm pack --dry-run unaffected (46 files, .git never included).
 
 ---
 

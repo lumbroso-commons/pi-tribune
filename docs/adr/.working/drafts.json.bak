@@ -31,5 +31,48 @@
     "history": [],
     "totalOccurrences": 1,
     "source": "panel"
+  },
+  {
+    "key": "jlumbroso-pi-tribune:4::4babf4d16281::0",
+    "adrPath": "docs/adr/0004-case-ledger-capture-completeness-and-first-digital-bar-exam-stress-test-findings.md",
+    "adrNumber": 4,
+    "questionText": "Which minimal capture-completeness fields should be added to the Case Ledger schema now so live dogfooding builds a replayable Digital Bar Exam corpus?",
+    "draftText": "Approved, as recommended by all seats, including every refinement brought by ",
+    "updatedAt": "2026-12-12T00:12:18.340Z",
+    "history": [
+      "Approved, as recommended concurring with all",
+      "Approved, as recommended concurring with all five amendments above",
+      "Approved, as recommended concurring with all five amendments above, ",
+      "Approved, as recommended concurring with all five amendments above, and ",
+      "Approved, as recommended concurring with all five amendments above, and the one principle ",
+      "Approved, as recommended concurring with all five amendments above, and the one principle and four capture-shaped rulings ",
+      "Approved, as recommended concurring with all five amendments above, and the one principle and four capture-shaped rulings.",
+      "Approved, as recommended concurring with all five amendments above, plus the one principle and four capture-shaped rulings.",
+      "Approved, as recommended concurring with all five amendments above, plus one principle and four capture-shaped rulings.",
+      "Approved, as recommended "
+    ],
+    "totalOccurrences": 1,
+    "source": "panel"
+  },
+  {
+    "key": "lumbroso-commons-pi-tribune:6::b382b50b85f0::0",
+    "adrPath": "docs/adr/0006-magistrate-next-wave-hardening-user-turn-provenance-calibration-precedents-and-summarized-context.md",
+    "adrNumber": 6,
+    "questionText": "How far should the structural anti-self-loop rule reach?",
+    "draftText": "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": We need to write a brief to Plenum 5 of Pneumatic to m",
+    "updatedAt": "2026-12-12T21:37:36.769Z",
+    "history": [
+      "OK, approving ",
+      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"C is the right long-term form",
+      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"C is the right long-term form, but it needs a pneumatic change\": ",
+      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"+C is the right long-term form, but it needs a pneumatic change\": ",
+      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change\": ",
+      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": ",
+      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": We need to write a brief to Plenum 5 of ",
+      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": We need to write a brief to Plenum 5 of Pneumatic ",
+      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": We need to write a brief to Plenum 5 of Pneumatic to "
+    ],
+    "totalOccurrences": 1,
+    "source": "panel"
   }
 ]

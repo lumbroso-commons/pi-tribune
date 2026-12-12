@@ -375,6 +375,58 @@ describe("src/index.ts integration", () => {
     expect(notified).toContain("Statute mode:");
   });
 
+  it("/tribune status leads with the module-load-time version badge, not a value re-read live from disk (Jérémie's own ask, 2026-12-12)", async () => {
+    // The real, installed package.json's version -- read once at module
+    // load, same as the actual extension does; this is deliberately NOT
+    // mocked, so it also exercises the real .git/HEAD-reading path in this
+    // dev checkout (where .git genuinely sits beside package.json).
+    const packageJson = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "..", "package.json"), "utf-8")) as { version: string };
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-status-version-badge");
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+
+    await tribune("status", ctx);
+
+    // "[pi-tribune v<version>[ · <7-char sha>]] Statute mode: ... (loaded HH:MM:SS)."
+    const badgePattern = new RegExp(`^\\[pi-tribune v${packageJson.version.replace(/\./g, "\\.")}(?: · [0-9a-f]{7})?\\] Statute mode: \\w+ \\(loaded \\d{2}:\\d{2}:\\d{2}\\)\\.`);
+    expect(notified).toMatch(badgePattern);
+  });
+
+  it("/tribune version is a one-line convenience alias for just the loaded-version badge", async () => {
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-tribune-version");
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+
+    await tribune("version", ctx);
+
+    expect(notified).toMatch(/^\[pi-tribune v\d+\.\d+\.\d+(?: · [0-9a-f]{7})?\] loaded \d{2}:\d{2}:\d{2}\.$/);
+  });
+
+  it("an unknown /tribune subcommand's error message mentions version alongside the other subcommands", async () => {
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-tribune-unknown-sub");
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+
+    await tribune("bogus", ctx);
+
+    expect(notified).toContain("try status, review, ratify, export, exceptions, or version");
+  });
+
   it("regression: /tribune status still reports something in headless/print mode, where ctx.ui.notify is a confirmed no-op (live-dogfooding finding, 2026-12-08)", async () => {
     // Found running a real `pi -p "/tribune status"` session: Pi's own
     // core/extensions/runner.js sets ctx.ui.notify to a bare `() => {}`
