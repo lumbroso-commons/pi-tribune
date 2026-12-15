@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkSelfProtection, tribuneDir } from "../../src/statute/self-protection.ts";
+import { checkSelfProtection, soundingsDir, tribuneDir } from "../../src/statute/self-protection.ts";
 import { bashCall, editCall, findCall, grepCall, lsCall, readCall, writeCall } from "./fixtures.ts";
 
 const CWD = "/repo";
@@ -42,6 +42,18 @@ describe("checkSelfProtection", () => {
     const ledgerFile = path.join(tribuneDir(), "ledgers", "--repo--", "session-1.jsonl");
     expect(checkSelfProtection(writeCall(ledgerFile), CWD)).toBeDefined();
     expect(checkSelfProtection(editCall(ledgerFile), CWD)).toBeDefined();
+  });
+
+  it("blocks read/write/edit under pi-soundings' own Sounding Book directory (Azimuth 4's live catch, 2026-12-15: a Worker could otherwise forge a take_sounding resolution by editing the file directly)", () => {
+    process.env.PI_CODING_AGENT_DIR = "/repo/.fake-agent-dir";
+    const soundingBookFile = path.join(soundingsDir(), "--repo--.json");
+    expect(checkSelfProtection(writeCall(soundingBookFile), CWD)).toBeDefined();
+    expect(checkSelfProtection(editCall(soundingBookFile), CWD)).toBeDefined();
+  });
+
+  it("blocks a bash command that references the Sounding Book directory by its shell-variable alias", () => {
+    expect(checkSelfProtection(bashCall("cat $PI_CODING_AGENT_DIR/soundings/foo.json"), CWD)).toBeDefined();
+    expect(checkSelfProtection(bashCall('echo "{}" > ~/.pi/agent/soundings/foo.json'), CWD)).toBeDefined();
   });
 
   it("does not block an ordinary project file outside any protected path", () => {

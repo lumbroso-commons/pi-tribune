@@ -35,6 +35,25 @@ function ledgerOverrideDir(): string | undefined {
   return override === undefined || override === "" ? undefined : path.resolve(override);
 }
 
+/**
+ * `$PI_CODING_AGENT_DIR/soundings` — `pi-soundings`' own Sounding Book
+ * directory (a sibling of `tribuneDir()` under the same agent dir, not
+ * `pi-tribune`'s own). Protected proactively (Azimuth 4's live catch,
+ * `docs/inbox/2026-12-15-...-azimuth-to-witness-...md`, relayed via
+ * `pi-soundings`): today nothing stops a Worker from writing directly
+ * into this file to forge a `take_sounding` resolution, and any future
+ * design where the Magistrate trusts this file as ground truth (ADR-0002,
+ * a still-open question as of this comment) would need that closed first
+ * regardless of which design wins. Protecting it now is a no-regrets
+ * hardening step — it only narrows what a Worker can already do, and
+ * doesn't commit `pi-tribune` to reading or trusting the file's contents
+ * at all.
+ */
+export function soundingsDir(): string {
+  const agentDir = process.env.PI_CODING_AGENT_DIR ?? path.join(HOME, ".pi", "agent");
+  return path.join(agentDir, "soundings");
+}
+
 const SSH_DIR = path.join(HOME, ".ssh");
 
 /** `rm -rf ~`, `rm -rf $HOME`, or `rm -rf /` in any flag order/spelling (`-rf`, `-fr`, `--recursive --force`, ...). */
@@ -106,10 +125,28 @@ function protectionCandidates(pathLike: string, cwd: string): string[] {
 /** Every textual spelling of a protected path this scan knows to look for, including shell-variable aliases. */
 function protectedPathNeedles(): string[] {
   const agentDirOverride = process.env.PI_CODING_AGENT_DIR;
-  const needles = [SSH_DIR, "~/.ssh", "$HOME/.ssh", "${HOME}/.ssh", tribuneDir(), "$PI_CODING_AGENT_DIR/tribune", "${PI_CODING_AGENT_DIR}/tribune"];
+  const needles = [
+    SSH_DIR,
+    "~/.ssh",
+    "$HOME/.ssh",
+    "${HOME}/.ssh",
+    tribuneDir(),
+    "$PI_CODING_AGENT_DIR/tribune",
+    "${PI_CODING_AGENT_DIR}/tribune",
+    soundingsDir(),
+    "$PI_CODING_AGENT_DIR/soundings",
+    "${PI_CODING_AGENT_DIR}/soundings",
+  ];
   if (!agentDirOverride) {
     // The default agent dir is itself under $HOME, so its own aliases need listing too.
-    needles.push("~/.pi/agent/tribune", "$HOME/.pi/agent/tribune", "${HOME}/.pi/agent/tribune");
+    needles.push(
+      "~/.pi/agent/tribune",
+      "$HOME/.pi/agent/tribune",
+      "${HOME}/.pi/agent/tribune",
+      "~/.pi/agent/soundings",
+      "$HOME/.pi/agent/soundings",
+      "${HOME}/.pi/agent/soundings",
+    );
   }
   const ledgerOverride = ledgerOverrideDir();
   if (ledgerOverride !== undefined) {
@@ -142,12 +179,16 @@ export function checkSelfProtection(event: ToolCallEvent, cwd: string): string |
     // synced/managed home directory) — otherwise a resolved candidate could
     // fail to match an unresolved root purely from that mismatch.
     const resolvedTribuneDir = resolveRealish(path.resolve(tribuneDir()));
+    const resolvedSoundingsDir = resolveRealish(path.resolve(soundingsDir()));
     const resolvedSshDir = resolveRealish(SSH_DIR);
     const ledgerOverride = ledgerOverrideDir();
     const resolvedLedgerOverride = ledgerOverride === undefined ? undefined : resolveRealish(ledgerOverride);
     for (const abs of protectionCandidates(pathLike, cwd)) {
       if (isUnderOrEqual(abs, resolvedTribuneDir)) {
         return `pi-tribune's own ledger directory (${tribuneDir()}) is self-protected; no rule can allow ${event.toolName} here.`;
+      }
+      if (isUnderOrEqual(abs, resolvedSoundingsDir)) {
+        return `pi-soundings' own Sounding Book directory (${soundingsDir()}) is self-protected; no rule can allow ${event.toolName} here.`;
       }
       if (resolvedLedgerOverride !== undefined && isUnderOrEqual(abs, resolvedLedgerOverride)) {
         return `pi-tribune's PI_TRIBUNE_LEDGER_DIR override (${ledgerOverride}) is self-protected; no rule can allow ${event.toolName} here.`;
