@@ -649,7 +649,7 @@ export default function (pi: ExtensionAPI) {
     // the Worker) / "escalate" (same human-confirm path as before) — it
     // can never turn a Tier-1 "deny" into anything else, because it's
     // never consulted on one.
-    const magistrateOutcome = await consultMagistrate(event, result.reason, ctx, pi.appendUsage);
+    const magistrateOutcome = await consultMagistrate(event, result.reason, ctx, pi.appendUsage, pi.events);
     // Carries the Magistrate's own findings into the human-facing
     // escalation card below, when there are any -- without this, a human
     // escalated to only ever saw Tier 1's generic reason, never the

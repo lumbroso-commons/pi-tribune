@@ -61,6 +61,19 @@ describe("buildMagistrateSystemPrompt", () => {
       expect(prompt).toContain('prefer "inquire" asking the Worker to point to the specific earlier turn');
     });
 
+    it("teaches that a human can authorize something through pi-soundings' take_sounding, not just a role:\"user\" turn, and to verify a cited soundingId before trusting it (ADR-0002 Iteration 22, Azimuth 4's live catch, 2026-12-15)", () => {
+      // Live episode this closes: a human explicitly chose an option in
+      // take_sounding's own interactive dialog, but the Magistrate blocked
+      // the Worker's very next, already-authorized edit with "inquire" --
+      // because the resolution lived only in a successful toolResult,
+      // which buildMagistrateContext deliberately never surfaces at all.
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("pi-soundings");
+      expect(prompt).toContain("take_sounding");
+      expect(prompt).toContain("sounding_resolution_get");
+      expect(prompt).toContain('Only resolvedBy:"human" counts as a real decision');
+    });
+
     it("teaches that interpolated text is XML-escaped, so &amp;&amp;/2&gt;&amp;1 read as literal &&/2>&1, not malformed shell syntax (Splice 4's live catch relayed by Assay 5, 2026-12-11)", () => {
       // Live episode: Haiku 5.5 issued an inquire on "just last splice &&
       // python3 ..." asking the Worker to confirm it meant literal &&
@@ -111,20 +124,22 @@ describe("witnessProbeTools", () => {
     clearWitnessProbes();
     registerWitnessProbe("some_future_probe", () => ({ ok: true, durationMs: 0 }));
     const tools = witnessProbeTools();
-    // Plus the two always-available session transcript probes (ADR-0002
-    // Iteration 20), never registry-gated -- see the next test for those.
-    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["some_future_probe", "user_turn_get", "user_turn_search"]));
-    expect(tools).toHaveLength(3);
+    // Plus the three always-available session-scoped probes (ADR-0002
+    // Iterations 20 and 22), never registry-gated -- see the next test for those.
+    expect(tools.map((t) => t.name)).toEqual(expect.arrayContaining(["some_future_probe", "user_turn_get", "user_turn_search", "sounding_resolution_get"]));
+    expect(tools).toHaveLength(4);
   });
 
-  it("always offers user_turn_get/user_turn_search regardless of the registry, with their own schemas -- never the generic empty-parameters fallback (ADR-0002 Iteration 20, Jérémie's architectural direction)", () => {
+  it("always offers user_turn_get/user_turn_search/sounding_resolution_get regardless of the registry, with their own schemas -- never the generic empty-parameters fallback (ADR-0002 Iterations 20 and 22)", () => {
     clearWitnessProbes();
     const tools = witnessProbeTools();
-    expect(tools).toHaveLength(2);
+    expect(tools).toHaveLength(3);
     const get = tools.find((t) => t.name === "user_turn_get");
     const search = tools.find((t) => t.name === "user_turn_search");
+    const sounding = tools.find((t) => t.name === "sounding_resolution_get");
     expect(get?.parameters).toMatchObject({ required: ["turnNumber"] });
     expect(search?.parameters).toMatchObject({ required: ["query"] });
+    expect(sounding?.parameters).toMatchObject({ required: ["soundingId"] });
   });
 
   describe("Regression tests", () => {
@@ -137,7 +152,7 @@ describe("witnessProbeTools", () => {
 
       const tools = witnessProbeTools();
 
-      expect(tools).toHaveLength(3); // file_hash + the two always-present session transcript probes
+      expect(tools).toHaveLength(4); // file_hash + the three always-present session-scoped probes
       expect(tools.find((t) => t.name === "file_hash")).toMatchObject({ name: "file_hash", description: "Compute a content hash for a file.", parameters: { required: ["path"] } });
     });
   });

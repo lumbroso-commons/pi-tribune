@@ -6,7 +6,7 @@
  * signal (never a silent allow — Tier 2 degrading to unavailable always
  * falls back to Tier 1's own unmediated `ask`, per `src/index.ts`).
  */
-import type { ExtensionContext, ModelRegistry, ToolCallEvent, UsageRecord } from "@earendil-works/pi-coding-agent";
+import type { EventBus, ExtensionContext, ModelRegistry, ToolCallEvent, UsageRecord } from "@earendil-works/pi-coding-agent";
 import type { Api, AssistantMessage, Message, Model, ToolResultMessage } from "@earendil-works/pi-ai";
 import { activePrecedents } from "../precedents/store.ts";
 import { runWitnessProbe } from "../witnesses/registry.ts";
@@ -17,6 +17,7 @@ import type { MagistrateConfig } from "./config.ts";
 import { loadMagistrateConfig } from "./config.ts";
 import { selectBenchModel } from "./bench.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
+import { querySoundingResolution, SOUNDING_RESOLUTION_GET_PROBE } from "./soundings-contract.ts";
 import type { MagistrateOutcome, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
 
 const MAX_PROBE_ROUNDS = 2;
@@ -97,6 +98,43 @@ function runUserTurnProbe(name: string, input: unknown, turns: UserTurnRecord[])
   }
 }
 
+/**
+ * Dispatches `sounding_resolution_get` against `pi-soundings`' own
+ * `pi:soundings:query` reply contract (`ADR-0002#QST-SOUNDING-
+ * RESOLUTION-VISIBILITY`, Option D) — the one probe in this file that's
+ * genuinely async (a real cross-extension round-trip, not a pure
+ * in-memory lookup), so it's awaited explicitly in the probe loop below
+ * rather than joining `runUserTurnProbe`/`runWitnessProbe`'s synchronous
+ * dispatch. `querySoundingResolution` already filters to `resolvedBy:
+ * "human"` — a `"reversible_default"` (nisi) or `"queued_pending"`
+ * resolution is deliberately never returned here, so this can never be
+ * mistaken for a human decision that hasn't actually happened yet.
+ */
+async function runSoundingResolutionProbe(input: unknown, events: EventBus | undefined): Promise<WitnessProbeResult> {
+  const startedAt = Date.now();
+  try {
+    const obj = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    const soundingId = typeof obj.soundingId === "string" ? obj.soundingId : undefined;
+    if (soundingId === undefined) {
+      return { ok: false, error: `${SOUNDING_RESOLUTION_GET_PROBE} requires { soundingId: string }`, durationMs: Date.now() - startedAt };
+    }
+    if (events === undefined) {
+      return { ok: false, error: "no event bus available in this session to query pi-soundings", durationMs: Date.now() - startedAt };
+    }
+    const resolution = await querySoundingResolution(events, soundingId);
+    if (resolution === undefined) {
+      return {
+        ok: false,
+        error: `no human-resolved sounding found for soundingId "${soundingId}" (pi-soundings may not be loaded, the id may not exist, or it may not have been resolved by a human yet)`,
+        durationMs: Date.now() - startedAt,
+      };
+    }
+    return { ok: true, data: resolution, durationMs: Date.now() - startedAt };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
+  }
+}
+
 export interface RunMagistrateOptions {
   modelRegistry: ModelRegistry;
   workerModel: Model<Api> | undefined;
@@ -106,6 +144,8 @@ export interface RunMagistrateOptions {
   sessionId: string;
   /** `pi.appendUsage` (ADR-0001 §Decision item 3: "tracking all spend via `pi.appendUsage`"). Optional so tests and any future caller aren't forced to wire it. */
   appendUsage?: (record: UsageRecord) => void;
+  /** `pi.events` — needed only for `sounding_resolution_get`'s `pi:soundings:query` round-trip. Optional so every other caller (and every existing test) is unaffected; omitting it just means that one probe degrades to "no event bus available." */
+  events?: EventBus;
 }
 
 export async function runMagistrateDialectic(
@@ -185,7 +225,11 @@ export async function runMagistrateDialectic(
     for (const call of toolCalls) {
       if (call.type !== "toolCall") continue;
       const isUserTurnProbe = call.name === USER_TURN_GET_PROBE || call.name === USER_TURN_SEARCH_PROBE;
-      const result = isUserTurnProbe ? runUserTurnProbe(call.name, call.arguments, context.allUserTurns) : runWitnessProbe(call.name, call.arguments, options.cwd);
+      const result = isUserTurnProbe
+        ? runUserTurnProbe(call.name, call.arguments, context.allUserTurns)
+        : call.name === SOUNDING_RESOLUTION_GET_PROBE
+          ? await runSoundingResolutionProbe(call.arguments, options.events)
+          : runWitnessProbe(call.name, call.arguments, options.cwd);
       witnessChecks.push({ probe: call.name, input: call.arguments, result });
       const toolResult: ToolResultMessage = {
         role: "toolResult",
@@ -216,6 +260,7 @@ export async function consultMagistrate(
   tier1Reason: string,
   ctx: Pick<ExtensionContext, "modelRegistry" | "model" | "cwd" | "sessionManager">,
   appendUsage?: (record: UsageRecord) => void,
+  events?: EventBus,
 ): Promise<MagistrateOutcome> {
   try {
     const config = loadMagistrateConfig(ctx.cwd);
@@ -227,6 +272,7 @@ export async function consultMagistrate(
       cwd: ctx.cwd,
       sessionId: ctx.sessionManager.getSessionId(),
       ...(appendUsage ? { appendUsage } : {}),
+      ...(events ? { events } : {}),
     });
   } catch (err) {
     return unavailable(`Magistrate consultation threw: ${err instanceof Error ? err.message : String(err)}`);

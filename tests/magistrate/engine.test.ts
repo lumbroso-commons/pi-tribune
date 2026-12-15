@@ -9,7 +9,7 @@ import { isMagistrateJudgment } from "../../src/magistrate/types.ts";
 import { proposePrecedent } from "../../src/precedents/store.ts";
 import { clearWitnessProbes, registerWitnessProbe } from "../../src/witnesses/registry.ts";
 import { registerBuiltinWitnessProbes } from "../../src/witnesses/probes.ts";
-import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeModel, fakeModelRegistry, verdictJsonText } from "./fixtures.ts";
+import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeEventBus, fakeModel, fakeModelRegistry, verdictJsonText } from "./fixtures.ts";
 
 const EVENT = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "git restore --staged ." } };
 const CONTEXT = { verifiedUserTurns: "clean up my staged changes", workerClaim: "the index only has test fixtures staged", allUserTurns: [] };
@@ -197,6 +197,58 @@ describe("runMagistrateDialectic", () => {
     const judgment = outcome as MagistrateJudgment;
     expect(judgment.witnessChecks[0]?.probe).toBe("user_turn_search");
     expect(judgment.witnessChecks[0]?.result.data).toMatchObject({ matchCount: 1, turns: [{ turnNumber: 1 }] });
+  });
+
+  it("answers sounding_resolution_get via a real pi:soundings:query round-trip, filtering strictly to a human resolution (ADR-0002 Iteration 22, Azimuth 4's live catch)", async () => {
+    const events = fakeEventBus();
+    events.on("pi:soundings:query", (raw) => {
+      const req = raw as { soundingId?: string; resolvedBy?: string; reply?: (result: unknown) => void };
+      expect(req.resolvedBy).toBe("human");
+      req.reply?.({
+        protocol: 1,
+        source: "pi-soundings",
+        records: [
+          { soundingId: req.soundingId, question: "Which palette?", status: "absolute", resolvedBy: "human", chosenOptionId: "meridian_plum", chosenOptionLabel: "Meridian Plum", reversible: true, createdAt: 1, updatedAt: 2, answeredAt: 2 },
+        ],
+        timestamp: 2,
+      });
+    });
+    const registry = fakeModelRegistry({
+      available: [BENCH_MODEL],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "sounding_resolution_get", arguments: { soundingId: "snd-abc123" } }]),
+        fakeAssistantMessage([
+          { type: "text", text: verdictJsonText({ observedFacts: "human chose meridian_plum per the cited sounding", unverifiedClaims: "none", wouldFlipIf: "if the resolution had said otherwise", verdict: "allow" }) },
+        ]),
+      ],
+    });
+
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1", events });
+    const judgment = outcome as MagistrateJudgment;
+    expect(judgment.verdict).toBe("allow");
+    expect(judgment.witnessChecks[0]?.probe).toBe("sounding_resolution_get");
+    expect(judgment.witnessChecks[0]?.result.data).toMatchObject({ soundingId: "snd-abc123", resolvedBy: "human", chosenOptionId: "meridian_plum" });
+  });
+
+  it("sounding_resolution_get degrades cleanly (ok: false, never throws) when no event bus was provided to the dialectic at all", async () => {
+    const registry = fakeModelRegistry({
+      available: [BENCH_MODEL],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "sounding_resolution_get", arguments: { soundingId: "snd-abc123" } }]),
+        fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "could not verify", unverifiedClaims: "the cited sounding", wouldFlipIf: "n/a", verdict: "escalate" }) }]),
+      ],
+    });
+
+    // Deliberately no `events` in options -- e.g. an older caller, or a
+    // headless context where pi.events itself was never threaded through.
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+    const judgment = outcome as MagistrateJudgment;
+    expect(judgment.witnessChecks[0]?.result.ok).toBe(false);
+    expect(judgment.witnessChecks[0]?.result.error).toContain("no event bus available");
   });
 
   it("is unavailable when no eligible model exists", async () => {

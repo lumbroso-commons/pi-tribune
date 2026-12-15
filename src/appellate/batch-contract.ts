@@ -1,4 +1,4 @@
-import type { EventBus } from "@earendil-works/pi-coding-agent";
+export { emitWithReply } from "../shared/event-bus.ts";
 
 /**
  * `pi-tribune`'s own copy of the zero-dependency `pi-gear:batch:*`
@@ -97,41 +97,14 @@ export interface PiBatchCompletedEvent {
 export const PI_TRIBUNE_CONSUMER = "pi-tribune";
 
 /**
- * Pi's real `EventBus` (`emit(channel, data): void`, `on(channel,
- * handler): () => void`) is a plain in-process, fire-and-forget pub/sub
- * primitive — verified directly against `core/event-bus.d.ts` rather
- * than assumed. The request/reply shape every channel above uses is
- * `pi-gear`'s own convention layered on top: the payload itself carries
- * a `reply` callback the listener invokes whenever it's ready, sync or
- * async. If nothing is subscribed to `channel` at all (`pi-gear` isn't
- * loaded), `reply` is simply never called — so this wraps that in a
- * `Promise` with a timeout, resolving to `undefined` on timeout rather
- * than hanging forever. `timeoutMs` is a real judgment call, not a spec
- * value: short enough that a human isn't kept waiting when `pi-gear`
- * genuinely isn't present, long enough to allow a real round-trip when
- * the far side needs one (`submit`/`collect` may need to actually talk
- * to a provider before replying; `capabilities` should not).
+ * `timeoutMs` below is a real judgment call, not a spec value: short
+ * enough that a human isn't kept waiting when `pi-gear` genuinely isn't
+ * present, long enough to allow a real round-trip when the far side needs
+ * one (`submit`/`collect` may need to actually talk to a provider before
+ * replying; `capabilities` should not). See `src/shared/event-bus.ts`'s
+ * own `emitWithReply` (re-exported above) for the request/reply mechanism
+ * itself.
  */
-export function emitWithReply<TResult>(events: EventBus, channel: string, payload: Record<string, unknown>, timeoutMs: number): Promise<TResult | undefined> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const timer = setTimeout(() => {
-      if (!settled) {
-        settled = true;
-        resolve(undefined);
-      }
-    }, timeoutMs);
-    events.emit(channel, {
-      ...payload,
-      reply: (result: TResult) => {
-        if (settled) return; // a late reply after our own timeout already resolved -- ignore, don't resolve twice.
-        settled = true;
-        clearTimeout(timer);
-        resolve(result);
-      },
-    });
-  });
-}
 
 /** Near-instant if `pi-gear` is loaded at all -- no provider round-trip needed to answer `capabilities`. */
 export const CAPABILITIES_TIMEOUT_MS = 2000;
