@@ -45,6 +45,19 @@ export interface CaseLedgerRecord {
   id: string;
   /** ISO-8601. */
   timestamp: string;
+  /**
+   * The running `pi-tribune`'s own `LOADED_VERSION`, plus `+<7-char git
+   * SHA>` on a dev-bridge checkout (same values `/tribune status`/
+   * `/tribune version` show — `src/index.ts`). Absent on every record
+   * written before this field existed. Jérémie's own ask, live dogfooding
+   * across the fleet, 2026-12-15: with the Magistrate's own `SYSTEM_PROMPT`
+   * changing several times a day during active dogfooding, there was no
+   * way to tell from a ledger record alone which revision actually
+   * produced a given judgment — this is that version stamp, free (no
+   * hand-maintained counter to remember to bump): every commit that
+   * touches the prompt already changes the git SHA.
+   */
+  protocolVersion?: string;
   sessionId: string;
   toolCallId: string;
   /** Set when a tool made this call on behalf of another (codemode's `ctx.executeTool()`). */

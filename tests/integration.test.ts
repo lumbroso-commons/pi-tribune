@@ -115,6 +115,24 @@ describe("src/index.ts integration", () => {
     expect(record.toolCallId).toBe("t1");
   });
 
+  it("stamps every Case Ledger record with the running protocol's own version, valid semver build-metadata shape (Jérémie's own ask, live dogfooding across the fleet, 2026-12-15)", async () => {
+    // With the Magistrate's own SYSTEM_PROMPT changing several times a day
+    // during active dogfooding, there was previously no way to tell from a
+    // ledger record alone which revision actually produced a given
+    // judgment -- this is the version stamp that closes that gap.
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-protocol-version");
+    const event = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "echo hi" } };
+
+    await toolCall(event, ctx);
+
+    const ledgerPath = ledgerFilePath(repo, "session-protocol-version");
+    const record = JSON.parse(fs.readFileSync(ledgerPath, "utf-8").trim()) as CaseLedgerRecord;
+    expect(record.protocolVersion).toMatch(/^\d+\.\d+\.\d+(\+[0-9a-f]{7})?$/);
+  });
+
   it("a self-protected .env write is blocked and the block is itself recorded on the ledger", async () => {
     const { toolCall } = installExtension();
     const repo = path.join(tmpDir, "repo");

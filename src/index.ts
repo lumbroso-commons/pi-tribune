@@ -126,6 +126,17 @@ const LOADED_VERSION = readLoadedVersion();
 const LOADED_GIT_SHA = readLoadedGitSha();
 const LOADED_AT = new Date().toTimeString().slice(0, 8);
 const LOADED_BADGE = LOADED_GIT_SHA ? `[pi-tribune v${LOADED_VERSION} · ${LOADED_GIT_SHA}]` : `[pi-tribune v${LOADED_VERSION}]`;
+/**
+ * Stamped onto every `CaseLedgerRecord` (`src/ledger/types.ts`'s own
+ * `protocolVersion` field) — valid semver build-metadata syntax
+ * (`0.1.2+c087785`) so it stays parseable even though its real purpose
+ * here is narrower than a release version: with the Magistrate's own
+ * `SYSTEM_PROMPT` changing several times a day during active dogfooding,
+ * this is what lets a later read of the ledger tell which revision of
+ * the whole protocol actually produced a given judgment (Jérémie's own
+ * ask, live dogfooding across the fleet, 2026-12-15).
+ */
+const MAGISTRATE_PROTOCOL_VERSION = LOADED_GIT_SHA ? `${LOADED_VERSION}+${LOADED_GIT_SHA}` : LOADED_VERSION;
 
 /**
  * `ctx.ui.notify` is a confirmed bare no-op (`() => {}`) outside TUI/RPC
@@ -581,6 +592,7 @@ export default function (pi: ExtensionAPI) {
     const record: CaseLedgerRecord = {
       id: newLedgerRecordId(),
       timestamp: new Date().toISOString(),
+      protocolVersion: MAGISTRATE_PROTOCOL_VERSION,
       sessionId: ctx.sessionManager.getSessionId(),
       toolCallId: event.toolCallId,
       ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
