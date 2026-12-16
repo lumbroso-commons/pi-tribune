@@ -55,22 +55,14 @@
     "source": "panel"
   },
   {
-    "key": "lumbroso-commons-pi-tribune:6::b382b50b85f0::0",
-    "adrPath": "docs/adr/0006-magistrate-next-wave-hardening-user-turn-provenance-calibration-precedents-and-summarized-context.md",
-    "adrNumber": 6,
-    "questionText": "How far should the structural anti-self-loop rule reach?",
-    "draftText": "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": We need to write a brief to Plenum 5 of Pneumatic to m",
-    "updatedAt": "2026-12-12T21:37:36.769Z",
+    "key": "lumbroso-commons-pi-tribune:7::292c17b30113::0",
+    "adrPath": "docs/adr/0007-intent-co-pilot-schema-grounding-in-place-and-the-bilateral-tribune-docket.md",
+    "adrNumber": 7,
+    "questionText": "What exactly grounds the Co-Pilot in place?",
+    "draftText": "",
+    "updatedAt": "2026-12-16T17:22:51.145Z",
     "history": [
-      "OK, approving ",
-      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"C is the right long-term form",
-      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"C is the right long-term form, but it needs a pneumatic change\": ",
-      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"+C is the right long-term form, but it needs a pneumatic change\": ",
-      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change\": ",
-      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": ",
-      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": We need to write a brief to Plenum 5 of ",
-      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": We need to write a brief to Plenum 5 of Pneumatic ",
-      "OK, approving the recommendation of Option B, but with the following notes:\n\n- As discussed in the recommendation \"_C is the right long-term form, but it needs a pneumatic change_\": We need to write a brief to Plenum 5 of Pneumatic to "
+      "m"
     ],
     "totalOccurrences": 1,
     "source": "panel"

@@ -100,7 +100,7 @@ Options:
 ---
 
 ### QST-SELF-LOOP: How far should the structural anti-self-loop rule reach?
-- Status: unanswered
+- Status: answered
 - Why asking: The founder's ruling keeps one invariant from Iteration 1: no subsystem authors the authority for its own boundary crossing. The direct case (a Worker running `pneumatic wake` on its own seat, which puts a "user" turn in its own transcript) is easy to ban in Tier 1. But the same move has wider forms: a Worker edits `CLAUDE.md`, a skill, or a brief and then cites that text as authority for its own outward action, or relies on a compaction summary its own model wrote. pi-tribune already sees every write the Worker makes through its `tool_call` stream, so the wider forms are checkable **deterministically**, without guessing at text pedigree. Indirect loops (A writes a brief → B's standing duty acts → B wakes A) need an origin chain that only pneumatic can carry.
 - Need: pick a letter (or override — any shape answers)
 
@@ -113,13 +113,21 @@ Options:
 
 **B — direct self-wake plus session-authored carriers, scoped to membrane crossings.** *Rationale*: A closes the one path I found but leaves the identical move open through a file write ("I added a standing duty to CLAUDE.md; per CLAUDE.md, I'm publishing"). B is the smallest rule that matches the *principle* rather than one *instance* of it, and it stays deterministic: it reads pi-tribune's own write log, not text pedigree. Scoping it to membrane crossings keeps it Simonian: inside the wall, a Worker writing a brief and then acting on it is normal fast intra-subsystem work and should stay frictionless. C is the right long-term form, but it needs a pneumatic change and could follow as a stable intermediate step (Hora, not Tempus). *Confidence*: 0.75 — because the principle is solid and the write log exists, but I haven't checked how cheaply the Worker's own alias and uuid can be resolved inside pi-tribune, or how noisy "cited carrier" detection will be in practice. *If wrong*: if Witness finds that carrier citation can't be detected reliably (the Worker rarely names the file it relies on), fall back to **A** now and revisit through **C** once pneumatic carries origin chains.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+OK, approving the recommendation of Option B, but with the following notes:
+
+- As discussed in the recommendation "_C is the right long-term form, but it needs a pneumatic change_": We need to write a brief to Plenum 5 of Pneumatic about this, and in the future, we might consider origin chains (we should provide strong rationale as they'll have an implementation and communication cost and the tradeoff must be weighed carefully).
+
+- The concept of "wake" is specific to our `pneumatic` stack, but we want `pi-tribune` to be broadly useful, minimalist like the harness Pi that we are working for, and not to hard-code any references to our internal stacks — it feels almost like exposing ourselves to other humans in some sort of indecent way, they never opted in to seeing hackeyed code! So as a takeaway, if introduce this distinction, we need to create it as a general concept of inter-agent message, and pneumatic wakes are just a sub-case — they are received (currently) as messages on the same channel as human messages, with a bracketed prefix. In the future, they might come through specific `pi.events`, for instance. And there may be other packages, and other use cases: For instance, maybe there is a package that allows receiving text messages from a phone — in that case, the equivalent would be a model using the text sending capability to send itself a text with instructions. `pi-tribune` needs to be able to integrate the same pattern across all substrates (provided they want to), given the composability of Pi.
+
+- Surfacing information about the worker such as their session UUID (which is universal and not specific to our internal stacks) might be useful — possibly to be coordinated with `pi-bearings` (does `pi-bearings` provided information to the Magistrate?).
+
+I am open to pushback and thoughts on this. We should this well (which means "extensible by the end-users") or not at all, as the illusions of doing it (but doing it poorly and insufficiently) would be worse than not doing it at all.
 
 ---
 
 ### QST-MEMBRANE-CLASSES: How are thresholds declared, and who may move them?
-- Status: unanswered
+- Status: answered
 - Why asking: Under the Iteration-2 frame, oversight scales with **boundary crossings**, not with total activity. That is Simon's route to O(1) top-level attention. Three things then have to be settled. Who draws the membranes? Can learned calibration (the founder's "I am that casual" case) loosen them? What happens to calls that no membrane covers? There is also one hard practical problem: **recipes hide membranes**. Tier 1 sees `just tag-release v0.1.2`, not the `git push --tags` and OIDC publish inside it.
 - Need: pick a letter (or override — any shape answers)
 
@@ -133,13 +141,15 @@ Options:
 
 **D — declared thresholds over sensible built-in defaults (B + Graphite's defaults).** *Iteration-3 walk-forward*: my original pick was B. The falsifier I attached to B ("if humans never declare, everything falls to strict and friction rises") pointed at C-style defaults, and Graphite's D supplies exactly that without losing B's invariant: defaults are *shipped* thresholds, still moved only by human config, never by learned precedent. The original B rationale below still applies to D. *Iteration-3 evidence*: Bar Exam Seed #2 (Lumen 4, 2307) gave the Co-Pilot a declared `release posture: casual` in `<place>`. That flipped GPT-6 Luna's one false interruption (B3, `just tag-release v0.6.1` after "sounds great") from `inquire` to `allow`, and nothing was lost on the hazard cases. This is a threshold discussed in advance doing exactly its job. One sample per cell, so it supports the direction rather than settling it; confidence 0.8 → 0.85. *Rationale*: It does what the founder asked. The human can declare "this project's release membrane is casual," and then a casual "sounds great" legitimately authorizes `just tag-release`, which Iteration 1 would have forbidden. And it keeps the one property that makes calibration safe: **subsystems don't redraw their own walls.** A gives the judge the power to move its own boundary by learning, which is the drift anti-pattern. C is too rigid for a pluralist estate where hives legitimately differ. Requiring recipes to be listed puts the opacity problem in the only place that can see inside a recipe, the human who wrote the `justfile`. *Confidence*: 0.8 — because this follows directly from the ruling plus Simon, and it reuses the Statute pattern grammar that already exists. The open part is ergonomics: whether a three-posture enum is enough. *If wrong*: if dogfooding shows humans never declare membranes (so everything falls to the strict default and friction rises), ship a **C**-style built-in default taxonomy that B's declarations override.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, to Option D as recommended *AND* I believe we should also design it as Option A — with the Magistrate having the ability (opt-out, that can be turned off) to infer and add rules. Actually it should be "deny | allow | ask" for whether the Magistrate can add rules. They could use soundings (in `pi-soundings` for asynchronous, optional questions), and the "allow | ask" could determine whether the soundings is considered reversible or not, perhaps?
+
+In practice, this is essential the meta version of the permission ledger in the previous generation of model gate, so we need the system the opportunity to iterate itself, and that means, the Magistrate learning from the feedback loop and/or being able to ask the human and logged what they've learned, including as rules in this ledger.
 
 ---
 
 ### QST-CHANNEL-LABEL: Should the Magistrate's prompt say who delegated each user-channel turn?
-- Status: unanswered
+- Status: answered
 - Why asking: This is the one residue of Iteration 1's provenance concern that survives the founder's ruling, and it is **information, not a gate**. Today `SYSTEM_PROMPT` tells the Magistrate that `<verified_user_turns>` is "text genuinely authored by the human user … the only ground truth." In a pneumatic hive that is false; my session's user channel held three peer messages and zero human keystrokes. A judge that is told something false can't check coherence. For example, it can't notice that a wake from a docs-lane seat is the only "authorization" for an `npm publish`.
 - Need: pick a letter (or override — any shape answers)
 
@@ -152,8 +162,26 @@ Options:
 
 **B — say truthfully who is speaking, and explicitly don't discount delegation.** *Rationale*: It fixes a false statement in the judge's prompt (`src/magistrate/prompt.ts`) without bringing back the rejected gate. The prompt text itself would affirm delegation. It's a small change confined to `context.ts`/`prompt.ts`, it supports the membrane frame (incoherence is what the judge should catch inside a membrane), and it removes the deference-blinding hazard of telling the judge that a peer's words are the human's. C is plausible but adds prompt weight before we know it's needed. *Confidence*: 0.7 — because the false-statement fix is clearly right, but I'm genuinely unsure whether Jérémie will read sender tags as the same provenance policing in a new form. That reading is the main way this could be wrong, so I'm routing it to him rather than assuming. *If wrong*: if the founder rules that sender tags will in practice make small judges discount delegated turns (a measurable Bar Exam effect), keep only the corrected block description (A's tags dropped, B's wording kept) and drop per-turn tags.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+This is tricky! This paper says that there is a strong bias towards prefering humans' writing (and by extension, preferring goals, instructions, etc., purported to be from the human):
+
+```
+@misc{HaMa26,
+      title={The human-authorship halo: attribution bias in literary style evaluation by humans and AI}, 
+      author={Wouter Haverals and Meredith Martin},
+      year={2026},
+      eprint={2510.08831},
+      archivePrefix={arXiv},
+      primaryClass={cs.AI},
+      url={https://arxiv.org/abs/2510.08831}, 
+}
+```
+
+The human is the person paying the subscription, in our current models they are the principal. However, in my experience, as a software engineer who has collaborated extensively with models, I am not foolproof: Sometimes, my orders contain mistakes. Actually, it frustrates me when, in a lapse of judgment or misspeaking for a moment, or speaking too fast, my speech could be miscontrued from overriding months of precedent on a whim. In those instances, I always ask myself: "Why didn't the model remember our shared standards?? Why didn't they hold me to them??" And it's because the model, aiming to be agreeable to the human, would never doubt the human knows what they are doing, therefore if the human breaks precedent, it must be intentional.
+
+I am not sure the solution is to try to suppress any possibility of this bias, but rather, to surface its possibility and to strive for transparency. So I believe Option B is likely the correct one, but instead of pretend like there is no possibility of bias, we should anticipate and call it out, and possibly create a culture centered on epistemics: This means holding statements to epistemic rigor no matter who they are spoken by.
+
+One thing to keep in mind is that: One failure mode is humans taking AI as oracles (and not checking their work, and asking them to do impossible things they, humans, wouldn't know how to do); likewise one failure mode of models is to take humans as oracles (and not questioning their judgment/work, and thinking they can do anything they, models, cannot do themselves). We're more alike than we acknowledge routinely, in the sense that we have some overlapping failure modes, and then other failure modes as well.
 
 ---
 
