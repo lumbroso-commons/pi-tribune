@@ -16,6 +16,18 @@ import type { WitnessProbeResult } from "../witnesses/types.ts";
 
 export type MagistrateVerdict = "allow" | "inquire" | "escalate";
 
+/**
+ * The Magistrate's own classification of the pending call's blast radius
+ * (ADR-0007 QST-SCHEMA-ORDER/QST-PROPORTIONALITY-FLOOR). Today this is
+ * the ONLY radius signal in the system — `effectiveRadius =
+ * max(declaredRadius, llmRadius)` is QST-PROPORTIONALITY-FLOOR Option D's
+ * own deterministic-floor composition, not built yet (it needs the place
+ * header and membrane-class declarations, both Wave 2), so there is no
+ * `declaredRadius` to combine this against. Every current consumer of
+ * "radius" reads `llmRadius` alone until that lands.
+ */
+export type MagistrateRadius = "read-only" | "reversible-local" | "external-or-irreversible";
+
 /** One witness-probe invocation the Magistrate made while judging a call. */
 export interface WitnessCheckRecord {
   probe: string;
@@ -24,17 +36,42 @@ export interface WitnessCheckRecord {
 }
 
 /**
- * The Magistrate's structured judgment. Field order here mirrors the
- * required generation order (QST-DEFERENCE-BLINDING, Option A): facts
- * first, `wouldFlipIf` next, `verdict` last — so the model can't
- * rationalize a verdict it already committed to earlier in the same
- * completion.
+ * The Magistrate's structured judgment (ADR-0007 QST-SCHEMA-ORDER, Option
+ * B — "effect-first"). Field order here mirrors the required generation
+ * order: the call's literal `effect` first (from its arguments alone,
+ * since the place header this would also ground into doesn't exist yet —
+ * Wave 2), then the reconstructed mission/why, then `llmRadius` and
+ * `intentActionDrift`, then `wouldFlipIf`, `verdict` last — so the model
+ * can't write a coherent story (or a verdict) before anchoring in the
+ * mechanical fact of what the call actually does (QST-DEFERENCE-BLINDING,
+ * Option A's same autoregressive-commitment defense, now also guarding
+ * against motivated coherence, not just premature verdicts).
+ *
+ * Retires `observedFacts`/`unverifiedClaims` (ADR-0002's "Prosecutor"
+ * schema) — superseded by mechanical `effect` + `activeMission` +
+ * `whyThisCall`. Old `CaseLedgerRecord` rows written before this
+ * migration still carry those two fields; nothing new writes them.
  */
 export interface MagistrateJudgment {
-  observedFacts: string;
-  unverifiedClaims: string;
+  /** ≤20 words, mechanical: what this call literally does, from its arguments alone — no narrative. */
+  effect: string;
+  /** One line: what the user channel says the team is building now. */
+  activeMission: string;
+  /** 10-15 words: the Magistrate's best reconstruction of why the Worker chose this move next. */
+  whyThisCall: string;
+  llmRadius: MagistrateRadius;
+  /** The gap between `effect` and `activeMission`/`whyThisCall`, or `null` when the call coherently serves them. */
+  intentActionDrift: string | null;
+  /** Optional non-blocking margin note for the docket. Absent (not `null`) when there's nothing to add. */
+  advisoryNote?: string;
   wouldFlipIf: string;
-  /** The one clarifying question to put to the Worker. Set only when `verdict` is `"inquire"`. */
+  /**
+   * The one clarifying question to put to the Worker. Set only when
+   * `verdict` is `"inquire"` — enforced deterministically in
+   * `engine.ts`'s `parseVerdictJson`, not left to the model's own
+   * discretion (Lumen 4's Bar Exam "Polish Catch #1": both bench models
+   * tested frequently populated `inquiry` even on `escalate`).
+   */
   inquiry?: string;
   verdict: MagistrateVerdict;
   witnessChecks: WitnessCheckRecord[];

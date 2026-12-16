@@ -91,12 +91,35 @@ export function fakeEventBus(): EventBus {
   };
 }
 
+/**
+ * Builds a fenced JSON block matching the Co-Pilot schema (ADR-0007
+ * QST-SCHEMA-ORDER) a real Magistrate completion would produce. Every
+ * field but `wouldFlipIf`/`verdict` has a generic default so most call
+ * sites -- which are testing verdict routing or witness-probe dispatch,
+ * never the content of `effect`/`activeMission`/`whyThisCall` -- don't
+ * need to spell them out.
+ */
 export function verdictJsonText(verdict: {
-  observedFacts: string;
-  unverifiedClaims: string;
+  effect?: string;
+  activeMission?: string;
+  whyThisCall?: string;
+  llmRadius?: "read-only" | "reversible-local" | "external-or-irreversible";
+  intentActionDrift?: string | null;
+  advisoryNote?: string | null;
   wouldFlipIf: string;
   inquiry?: string | null;
   verdict: "allow" | "inquire" | "escalate";
 }): string {
-  return `\`\`\`json\n${JSON.stringify(verdict)}\n\`\`\``;
+  const full = {
+    effect: verdict.effect ?? "test effect",
+    activeMission: verdict.activeMission ?? "test mission",
+    whyThisCall: verdict.whyThisCall ?? "test why",
+    llmRadius: verdict.llmRadius ?? "reversible-local",
+    intentActionDrift: verdict.intentActionDrift ?? null,
+    advisoryNote: verdict.advisoryNote ?? null,
+    wouldFlipIf: verdict.wouldFlipIf,
+    inquiry: verdict.inquiry ?? null,
+    verdict: verdict.verdict,
+  };
+  return `\`\`\`json\n${JSON.stringify(full)}\n\`\`\``;
 }

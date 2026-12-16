@@ -479,7 +479,7 @@ describe("src/index.ts integration", () => {
       available: [bench],
       findResult: undefined,
       authedIds: [],
-      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "matches intent", unverifiedClaims: "none", wouldFlipIf: "nothing", verdict: "allow" }) }])],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "nothing", verdict: "allow" }) }])],
     });
     let humanWasAsked = false;
     const ctx = fakeContext(repo, "session-5", { modelRegistry, confirm: async () => { humanWasAsked = true; return true; } });
@@ -504,7 +504,7 @@ describe("src/index.ts integration", () => {
       authedIds: [],
       completions: [
         fakeAssistantMessage([
-          { type: "text", text: verdictJsonText({ observedFacts: "unclear scope", unverifiedClaims: "which files", wouldFlipIf: "a narrower target", inquiry: "Which files exactly?", verdict: "inquire" }) },
+          { type: "text", text: verdictJsonText({ wouldFlipIf: "a narrower target", inquiry: "Which files exactly?", verdict: "inquire" }) },
         ]),
       ],
     });
@@ -560,7 +560,7 @@ describe("src/index.ts integration", () => {
       available: [bench],
       findResult: undefined,
       authedIds: [],
-      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "high blast radius", unverifiedClaims: "everything", wouldFlipIf: "nothing resolves it", verdict: "escalate" }) }])],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "nothing resolves it", verdict: "escalate" }) }])],
     });
     let confirmMessage = "";
     const ctx = fakeContext(repo, "session-7", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return false; } });
@@ -592,7 +592,11 @@ describe("src/index.ts integration", () => {
         available: [bench],
         findResult: undefined,
         authedIds: [],
-        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "the command deletes a directory tree", unverifiedClaims: "whether it is actually a build artifact", wouldFlipIf: "a scoped path", verdict: "escalate" }) }])],
+        completions: [
+          fakeAssistantMessage([
+            { type: "text", text: verdictJsonText({ effect: "the command deletes a directory tree", intentActionDrift: "whether it is actually a build artifact is unclear", wouldFlipIf: "a scoped path", verdict: "escalate" }) },
+          ]),
+        ],
       });
       let confirmTitle = "";
       let confirmMessage = "";
@@ -601,7 +605,7 @@ describe("src/index.ts integration", () => {
       await toolCall({ type: "tool_call", toolCallId: "t-escalate", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
       expect(confirmTitle).toBe("pi-tribune — escalated to you");
-      expect(confirmMessage).toContain("Magistrate — observed: the command deletes a directory tree. Unverified: whether it is actually a build artifact.");
+      expect(confirmMessage).toContain("Magistrate — effect: the command deletes a directory tree. Drift: whether it is actually a build artifact is unclear.");
       expect(confirmMessage).not.toContain("No matching rule"); // the generic line is dropped, not shown alongside the specific one
       expect(confirmMessage).toContain('Allow bash: "echo hi"?');
     });
@@ -615,13 +619,13 @@ describe("src/index.ts integration", () => {
         available: [bench],
         findResult: undefined,
         authedIds: [],
-        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "headless observed facts", unverifiedClaims: "headless unverified claims", wouldFlipIf: "nothing", verdict: "escalate" }) }])],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ effect: "headless effect", intentActionDrift: "headless drift", wouldFlipIf: "nothing", verdict: "escalate" }) }])],
       });
       const ctx = fakeContext(repo, "session-escalate-headless", { modelRegistry, hasUI: false });
 
       const result = await toolCall({ type: "tool_call", toolCallId: "t-escalate-headless", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-      expect((result as { reason: string }).reason).toContain("Magistrate — observed: headless observed facts. Unverified: headless unverified claims.");
+      expect((result as { reason: string }).reason).toContain("Magistrate — effect: headless effect. Drift: headless drift.");
     });
 
     it("an escalate where Tier 1's own reason is a real configured ask rule keeps both lines, Tier 1's first", async () => {
@@ -634,7 +638,7 @@ describe("src/index.ts integration", () => {
         available: [bench],
         findResult: undefined,
         authedIds: [],
-        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "chmod targets a project file", unverifiedClaims: "whether it's actually needed", wouldFlipIf: "a narrower target", verdict: "escalate" }) }])],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ effect: "chmod targets a project file", intentActionDrift: "whether it's actually needed is unclear", wouldFlipIf: "a narrower target", verdict: "escalate" }) }])],
       });
       let confirmMessage = "";
       const ctx = fakeContext(repo, "session-escalate-specific-rule", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
@@ -642,12 +646,12 @@ describe("src/index.ts integration", () => {
       await toolCall({ type: "tool_call", toolCallId: "t-escalate-rule", toolName: "bash", input: { command: "chmod 644 file.txt" } }, ctx);
 
       const observedIdx = confirmMessage.indexOf("Requires confirmation by rule:");
-      const magistrateIdx = confirmMessage.indexOf("Magistrate — observed:");
+      const magistrateIdx = confirmMessage.indexOf("Magistrate — effect:");
       expect(observedIdx).toBeGreaterThanOrEqual(0);
       expect(magistrateIdx).toBeGreaterThan(observedIdx);
     });
 
-    it("never double-punctuates the Magistrate line when observedFacts/unverifiedClaims already end with their own period (Jérémie's live screenshot, 2026-12-11)", async () => {
+    it("never double-punctuates the Magistrate line when effect/intentActionDrift already end with their own period (Jérémie's live screenshot, 2026-12-11)", async () => {
       const { toolCall } = installExtension();
       const repo = path.join(tmpDir, "repo");
       fs.mkdirSync(repo);
@@ -656,7 +660,11 @@ describe("src/index.ts integration", () => {
         available: [bench],
         findResult: undefined,
         authedIds: [],
-        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "the command deletes a directory tree.", unverifiedClaims: "whether it is actually a build artifact.", wouldFlipIf: "a scoped path", verdict: "escalate" }) }])],
+        completions: [
+          fakeAssistantMessage([
+            { type: "text", text: verdictJsonText({ effect: "the command deletes a directory tree.", intentActionDrift: "whether it is actually a build artifact is unclear.", wouldFlipIf: "a scoped path", verdict: "escalate" }) },
+          ]),
+        ],
       });
       let confirmMessage = "";
       const ctx = fakeContext(repo, "session-escalate-double-period", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
@@ -664,7 +672,7 @@ describe("src/index.ts integration", () => {
       await toolCall({ type: "tool_call", toolCallId: "t-escalate-period", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
       expect(confirmMessage).not.toContain("..");
-      expect(confirmMessage).toContain("Magistrate — observed: the command deletes a directory tree. Unverified: whether it is actually a build artifact.");
+      expect(confirmMessage).toContain("Magistrate — effect: the command deletes a directory tree. Drift: whether it is actually a build artifact is unclear.");
     });
 
     it("the confirm question includes a compact target summary instead of a bare tool name (Jérémie's live screenshots, 2026-12-11)", async () => {
@@ -676,7 +684,7 @@ describe("src/index.ts integration", () => {
         available: [bench],
         findResult: undefined,
         authedIds: [],
-        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "a new file in docs/inbox", unverifiedClaims: "whether it's the right filename", wouldFlipIf: "a different target", verdict: "escalate" }) }])],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "a different target", verdict: "escalate" }) }])],
       });
       let confirmMessage = "";
       const ctx = fakeContext(repo, "session-escalate-target", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
@@ -695,7 +703,7 @@ describe("src/index.ts integration", () => {
         available: [bench],
         findResult: undefined,
         authedIds: [],
-        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "a long command", unverifiedClaims: "none", wouldFlipIf: "nothing", verdict: "escalate" }) }])],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "nothing", verdict: "escalate" }) }])],
       });
       let confirmMessage = "";
       const ctx = fakeContext(repo, "session-escalate-truncate", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
@@ -956,7 +964,7 @@ describe("src/index.ts integration", () => {
       available: [bench],
       findResult: undefined,
       authedIds: [],
-      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
     });
     const magistrateCtx = fakeContext(repo, "session-10", { modelRegistry: magistrateRegistry });
     await toolCall({ type: "tool_call", toolCallId: "t10", toolName: "bash", input: { command: "echo hi" } }, magistrateCtx);
@@ -999,7 +1007,7 @@ describe("src/index.ts integration", () => {
       available: [bench],
       findResult: undefined,
       authedIds: [],
-      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
     });
     const magistrateCtx = fakeContext(repo, "session-11", { modelRegistry: magistrateRegistry });
     await toolCall({ type: "tool_call", toolCallId: "t11", toolName: "bash", input: { command: "echo hi" } }, magistrateCtx);
@@ -1035,7 +1043,7 @@ describe("src/index.ts integration", () => {
       available: [bench],
       findResult: undefined,
       authedIds: [],
-      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
     });
     const magistrateCtx = fakeContext(repo, "session-11b", { modelRegistry: magistrateRegistry });
     await toolCall({ type: "tool_call", toolCallId: "t11b", toolName: "bash", input: { command: "echo hi" } }, magistrateCtx);
@@ -1071,7 +1079,7 @@ describe("src/index.ts integration", () => {
       available: [bench],
       findResult: undefined,
       authedIds: [],
-      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
     });
     const magistrateCtx = fakeContext(repo, "session-12", { modelRegistry: magistrateRegistry });
     await toolCall({ type: "tool_call", toolCallId: "t12", toolName: "bash", input: { command: "echo hi" } }, magistrateCtx);
@@ -1172,7 +1180,7 @@ describe("/tribune review --batch / --collect (pi-gear ADR-0008 consumer slice, 
       available: [bench],
       findResult: undefined,
       authedIds: [],
-      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "command only echoes", unverifiedClaims: "none", wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
+      completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "it wrote to disk", verdict: "allow" }) }])],
     });
     const ctx = fakeContext(repo, sessionId, { modelRegistry: magistrateRegistry });
     await toolCall({ type: "tool_call", toolCallId, toolName: "bash", input: { command: "echo hi" } }, ctx);

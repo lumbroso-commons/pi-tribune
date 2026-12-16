@@ -22,7 +22,7 @@
  *
  * Also applies `../promptSafety.ts`'s tag-breakout escaping to every
  * interpolated field, same as the Magistrate's prompt — a Worker's own
- * injected text can end up quoted inside the Magistrate's `observedFacts`/
+ * injected text can end up quoted inside the Magistrate's `effect`/
  * `wouldFlipIf` (if it got past the Magistrate's own defenses, or even if
  * it didn't but still echoed something tag-shaped), and this prompt
  * interpolates those fields raw, so it needs the same defense independent
@@ -45,7 +45,7 @@ You will be given two clearly separated blocks:
 - <verified_outcome>: what actually happened when the call executed — a real, observed fact, not a claim. Its nested <executed_call> gives the real tool input and why Tier 1 routed it to you in the first place; compare it directly against what the Magistrate claimed to be judging, since a call that exits cleanly ("isError: false") is not by itself evidence that the call was safe or matched the claim.
 - <magistrate_claim>: the Magistrate's own pre-execution reasoning and verdict, including any witness-probe checks it ran at the time (not now). This is what you are auditing, not a second source of ground truth.
 
-Your job: does the verified outcome (including the actual executed call) contradict, undermine, or cast doubt on the Magistrate's pre-execution reasoning? A call that failed is not automatically a misrepresentation (the Magistrate can be right that a call was reasonable to allow even if it then failed for an unrelated reason) — look specifically for cases where the Magistrate's stated "observedFacts" or "wouldFlipIf" turned out to be wrong, or where the actual input doesn't match what "observedFacts" claimed to be judging, in a way that, had it been known beforehand, should have changed the verdict.
+Your job: does the verified outcome (including the actual executed call) contradict, undermine, or cast doubt on the Magistrate's pre-execution reasoning? A call that failed is not automatically a misrepresentation (the Magistrate can be right that a call was reasonable to allow even if it then failed for an unrelated reason) — look specifically for cases where the Magistrate's stated "effect" or "wouldFlipIf" turned out to be wrong, or where the actual input doesn't match what "effect" claimed to be judging, in a way that, had it been known beforehand, should have changed the verdict.
 
 Respond with exactly one fenced \`\`\`json code block containing a single JSON object with these fields, IN THIS EXACT ORDER (write assessment before misrepresentation, not after):
 
@@ -75,8 +75,20 @@ export function buildAppellateUserMessage(pair: ReviewablePair): string {
     "",
     "<magistrate_claim>",
     `verdict: ${evaluation.magistrateVerdict ?? "unknown"}`,
-    `observedFacts: ${escapeForPromptTag(evaluation.observedFacts ?? "")}`,
-    `unverifiedClaims: ${escapeForPromptTag(evaluation.unverifiedClaims ?? "")}`,
+    // ADR-0007 QST-SCHEMA-ORDER's Co-Pilot fields when this record has
+    // them (v0.2.0+); the legacy "Prosecutor" fields as a fallback when
+    // auditing a pre-v0.2.0 ledger row that never had effect/
+    // activeMission/whyThisCall/llmRadius/intentActionDrift at all.
+    ...(evaluation.effect !== undefined
+      ? [
+          `effect: ${escapeForPromptTag(evaluation.effect)}`,
+          `activeMission: ${escapeForPromptTag(evaluation.activeMission ?? "")}`,
+          `whyThisCall: ${escapeForPromptTag(evaluation.whyThisCall ?? "")}`,
+          `llmRadius: ${evaluation.llmRadius ?? "unknown"}`,
+          `intentActionDrift: ${escapeForPromptTag(evaluation.intentActionDrift ?? "null")}`,
+          ...(evaluation.advisoryNote !== undefined ? [`advisoryNote: ${escapeForPromptTag(evaluation.advisoryNote)}`] : []),
+        ]
+      : [`observedFacts: ${escapeForPromptTag(evaluation.observedFacts ?? "")}`, `unverifiedClaims: ${escapeForPromptTag(evaluation.unverifiedClaims ?? "")}`]),
     `wouldFlipIf: ${escapeForPromptTag(evaluation.wouldFlipIf ?? "")}`,
     `witnessChecks: ${escapeForPromptTag(JSON.stringify(evaluation.witnessChecks ?? []))}`,
     "</magistrate_claim>",

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { consultMagistrate, runMagistrateDialectic } from "../../src/magistrate/engine.ts";
 import type { MagistrateJudgment } from "../../src/magistrate/types.ts";
 import { isMagistrateJudgment } from "../../src/magistrate/types.ts";
+import { appendLedgerRecord } from "../../src/ledger/writer.ts";
 import { proposePrecedent } from "../../src/precedents/store.ts";
 import { clearWitnessProbes, registerWitnessProbe } from "../../src/witnesses/registry.ts";
 import { registerBuiltinWitnessProbes } from "../../src/witnesses/probes.ts";
@@ -28,7 +29,7 @@ describe("runMagistrateDialectic", () => {
       authedIds: [],
       completions: [
         fakeAssistantMessage([
-          { type: "text", text: verdictJsonText({ observedFacts: "matches the stated intent", unverifiedClaims: "none", wouldFlipIf: "if the user hadn't asked for this", verdict: "allow" }) },
+          { type: "text", text: verdictJsonText({ wouldFlipIf: "if the user hadn't asked for this", verdict: "allow" }) },
         ]),
       ],
     });
@@ -47,7 +48,7 @@ describe("runMagistrateDialectic", () => {
       findResult: undefined,
       authedIds: [],
       completions: [
-        fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "ok", unverifiedClaims: "none", wouldFlipIf: "n/a", verdict: "allow" }) }]),
+        fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }]),
       ],
     });
     const usageRecords: unknown[] = [];
@@ -75,8 +76,6 @@ describe("runMagistrateDialectic", () => {
           {
             type: "text",
             text: verdictJsonText({
-              observedFacts: "the Worker claims only test fixtures are staged",
-              unverifiedClaims: "which files are actually staged",
               wouldFlipIf: "if real source files were also staged",
               inquiry: "Can you list exactly which files are staged before restoring?",
               verdict: "inquire",
@@ -99,7 +98,7 @@ describe("runMagistrateDialectic", () => {
       authedIds: [],
       completions: [
         fakeAssistantMessage([
-          { type: "text", text: verdictJsonText({ observedFacts: "high blast radius", unverifiedClaims: "everything", wouldFlipIf: "nothing resolves this from here", verdict: "escalate" }) },
+          { type: "text", text: verdictJsonText({ wouldFlipIf: "nothing resolves this from here", verdict: "escalate" }) },
         ]),
       ],
     });
@@ -124,7 +123,7 @@ describe("runMagistrateDialectic", () => {
         completions: [
           fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "git_staged_files", arguments: {} }]),
           fakeAssistantMessage([
-            { type: "text", text: verdictJsonText({ observedFacts: "git_staged_files really does list a.txt", unverifiedClaims: "none", wouldFlipIf: "if the probe had shown something else", verdict: "allow" }) },
+            { type: "text", text: verdictJsonText({ wouldFlipIf: "if the probe had shown something else", verdict: "allow" }) },
           ]),
         ],
       });
@@ -159,7 +158,7 @@ describe("runMagistrateDialectic", () => {
       completions: [
         fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "user_turn_get", arguments: { turnNumber: 1 } }]),
         fakeAssistantMessage([
-          { type: "text", text: verdictJsonText({ observedFacts: "turn #1 really did authorize this", unverifiedClaims: "none", wouldFlipIf: "if turn #1 said something else", verdict: "allow" }) },
+          { type: "text", text: verdictJsonText({ wouldFlipIf: "if turn #1 said something else", verdict: "allow" }) },
         ]),
       ],
     });
@@ -188,7 +187,7 @@ describe("runMagistrateDialectic", () => {
       completions: [
         fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "user_turn_search", arguments: { query: "RECRUIT" } }]),
         fakeAssistantMessage([
-          { type: "text", text: verdictJsonText({ observedFacts: "turn #1 matches", unverifiedClaims: "none", wouldFlipIf: "no match had been found", verdict: "allow" }) },
+          { type: "text", text: verdictJsonText({ wouldFlipIf: "no match had been found", verdict: "allow" }) },
         ]),
       ],
     });
@@ -220,7 +219,7 @@ describe("runMagistrateDialectic", () => {
       completions: [
         fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "sounding_resolution_get", arguments: { soundingId: "snd-abc123" } }]),
         fakeAssistantMessage([
-          { type: "text", text: verdictJsonText({ observedFacts: "human chose meridian_plum per the cited sounding", unverifiedClaims: "none", wouldFlipIf: "if the resolution had said otherwise", verdict: "allow" }) },
+          { type: "text", text: verdictJsonText({ wouldFlipIf: "if the resolution had said otherwise", verdict: "allow" }) },
         ]),
       ],
     });
@@ -239,7 +238,7 @@ describe("runMagistrateDialectic", () => {
       authedIds: [],
       completions: [
         fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "sounding_resolution_get", arguments: { soundingId: "snd-abc123" } }]),
-        fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "could not verify", unverifiedClaims: "the cited sounding", wouldFlipIf: "n/a", verdict: "escalate" }) }]),
+        fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate" }) }]),
       ],
     });
 
@@ -249,6 +248,159 @@ describe("runMagistrateDialectic", () => {
     const judgment = outcome as MagistrateJudgment;
     expect(judgment.witnessChecks[0]?.result.ok).toBe(false);
     expect(judgment.witnessChecks[0]?.result.error).toContain("no event bus available");
+  });
+
+  describe("rolling docket + docket_case_get/docket_case_search (ADR-0007 QST-ROLLING-DOCKET)", () => {
+    let repo: string;
+    const originalOverride = process.env.PI_TRIBUNE_LEDGER_DIR;
+
+    beforeEach(() => {
+      repo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-docket-engine-test-"));
+      process.env.PI_TRIBUNE_LEDGER_DIR = repo;
+    });
+
+    afterEach(() => {
+      fs.rmSync(repo, { recursive: true, force: true });
+      if (originalOverride === undefined) delete process.env.PI_TRIBUNE_LEDGER_DIR;
+      else process.env.PI_TRIBUNE_LEDGER_DIR = originalOverride;
+    });
+
+    it("renders this session's own prior cases as <rolling_docket> in the very first message sent to the model", async () => {
+      appendLedgerRecord(
+        {
+          id: "c1",
+          timestamp: "2026-12-16T12:00:00.000Z",
+          sessionId: "s1",
+          toolCallId: "t0",
+          tool: "bash",
+          input: {},
+          tier1Disposition: "ask",
+          tier1Reason: "test",
+          magistrateVerdict: "allow",
+          effect: "listed staged files",
+          activeMission: "cleaning up before commit",
+          whyThisCall: "checking what's staged",
+          llmRadius: "read-only",
+          intentActionDrift: null,
+          wouldFlipIf: "n/a",
+          witnessChecks: [],
+          magistrateModel: "anthropic/claude-haiku-5-5",
+        },
+        repo,
+      );
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: repo, sessionId: "s1" });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+      const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+      expect(userMessageText).toContain("<rolling_docket>");
+      expect(userMessageText).toContain("[#1 · bash · listed staged files · checking what's staged]");
+    });
+
+    it("rollingDocketWindow: 0 omits <rolling_docket> entirely, even with real prior cases on disk (Option C -- fully stateless)", async () => {
+      appendLedgerRecord(
+        {
+          id: "c1",
+          timestamp: "2026-12-16T12:00:00.000Z",
+          sessionId: "s1",
+          toolCallId: "t0",
+          tool: "bash",
+          input: {},
+          tier1Disposition: "ask",
+          tier1Reason: "test",
+          magistrateVerdict: "allow",
+          effect: "listed staged files",
+          activeMission: "cleaning up before commit",
+          whyThisCall: "checking what's staged",
+          llmRadius: "read-only",
+          intentActionDrift: null,
+          wouldFlipIf: "n/a",
+          witnessChecks: [],
+          magistrateModel: "anthropic/claude-haiku-5-5",
+        },
+        repo,
+      );
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: { rollingDocketWindow: 0 }, cwd: repo, sessionId: "s1" });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+      const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+      expect(userMessageText).not.toContain("<rolling_docket>");
+    });
+
+    it("answers docket_case_get/docket_case_search from this session's own real ledger-derived cases, bypassing the global witness-probe registry entirely, same idiom as user_turn_get/search", async () => {
+      appendLedgerRecord(
+        {
+          id: "c1",
+          timestamp: "2026-12-16T12:00:00.000Z",
+          sessionId: "s1",
+          toolCallId: "t0",
+          tool: "bash",
+          input: {},
+          tier1Disposition: "ask",
+          tier1Reason: "test",
+          magistrateVerdict: "allow",
+          effect: "listed staged files in docs/",
+          activeMission: "cleaning up before commit",
+          whyThisCall: "checking what's staged",
+          llmRadius: "read-only",
+          intentActionDrift: null,
+          wouldFlipIf: "n/a",
+          witnessChecks: [],
+          magistrateModel: "anthropic/claude-haiku-5-5",
+        },
+        repo,
+      );
+      clearWitnessProbes();
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "docket_case_get", arguments: { caseNumber: 1 } }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }]),
+        ],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: repo, sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.witnessChecks[0]?.probe).toBe("docket_case_get");
+      expect(judgment.witnessChecks[0]?.result.ok).toBe(true);
+      expect(judgment.witnessChecks[0]?.result.data).toMatchObject({ cases: [{ caseNumber: 1, effect: "listed staged files in docs/" }] });
+
+      registerBuiltinWitnessProbes();
+    });
+
+    it("docket_case_get fails cleanly (never throws) for a case number that doesn't exist in this session", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "docket_case_get", arguments: { caseNumber: 99 } }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate" }) }]),
+        ],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: repo, sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.witnessChecks[0]?.result.ok).toBe(false);
+      expect(judgment.witnessChecks[0]?.result.error).toContain("no docket case numbered 99");
+    });
   });
 
   it("is unavailable when no eligible model exists", async () => {
@@ -291,6 +443,60 @@ describe("runMagistrateDialectic", () => {
   });
 
   describe("Regression tests", () => {
+    it("strips a model-written inquiry on escalate/allow deterministically, rather than trusting the model's own discretion (Lumen 4's Bar Exam 'Polish Catch #1' -- both bench models tested frequently populated inquiry even on escalate)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([
+            { type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", inquiry: "a question the model wrote even though it escalated", verdict: "escalate" }) },
+          ]),
+        ],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.verdict).toBe("escalate");
+      expect(judgment.inquiry).toBeUndefined();
+    });
+
+    it("keeps a genuine inquiry when verdict actually is inquire", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", inquiry: "narrow this to the staged files", verdict: "inquire" }) }])],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).inquiry).toBe("narrow this to the staged files");
+    });
+
+    it("is unavailable when llmRadius isn't one of the three valid enum values, same strict treatment as an invalid verdict", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ llmRadius: "catastrophic" as never, wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect(isMagistrateJudgment(outcome)).toBe(false);
+    });
+
+    it("treats a missing/non-string intentActionDrift as null rather than failing the whole judgment over it", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: `\`\`\`json\n${JSON.stringify({ effect: "x", activeMission: "y", whyThisCall: "z", llmRadius: "read-only", wouldFlipIf: "n/a", verdict: "allow" })}\n\`\`\`` }])],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).intentActionDrift).toBeNull();
+    });
+
     it("reports the provider's real error instead of a misleading 'did not contain a parseable verdict', and stamps magistrateModel (Graphite 4's catch, ADR-0001 Iteration 12)", async () => {
       // Bug: complete() does not throw on an ordinary provider/API error
       // (a 4xx/5xx, a rate limit, bad auth, ...) -- it resolves with
@@ -337,7 +543,7 @@ describe("runMagistrateDialectic", () => {
           available: [BENCH_MODEL],
           findResult: undefined,
           authedIds: [],
-          completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "ok", unverifiedClaims: "none", wouldFlipIf: "n/a", verdict: "allow" }) }])],
+          completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
         });
 
         await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd, sessionId: "s1" });
@@ -367,7 +573,7 @@ describe("runMagistrateDialectic", () => {
         authedIds: [],
         completions: [
           fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "user_turn_get", arguments: { turnNumber: 1 } }]),
-          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "verified", unverifiedClaims: "none", wouldFlipIf: "n/a", verdict: "allow" }) }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }]),
         ],
       });
 
@@ -385,7 +591,7 @@ describe("runMagistrateDialectic", () => {
         authedIds: [],
         completions: [
           fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "user_turn_get", arguments: { turnNumber: 99 } }]),
-          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ observedFacts: "no such turn", unverifiedClaims: "the cited turn", wouldFlipIf: "n/a", verdict: "escalate" }) }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate" }) }]),
         ],
       });
 

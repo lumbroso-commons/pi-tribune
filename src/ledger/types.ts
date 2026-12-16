@@ -36,7 +36,7 @@
  * post-execution reality.
  */
 import type { Disposition, PermissionRule } from "../statute/types.ts";
-import type { MagistrateVerdict, WitnessCheckRecord } from "../magistrate/types.ts";
+import type { MagistrateRadius, MagistrateVerdict, WitnessCheckRecord } from "../magistrate/types.ts";
 
 export interface CaseLedgerRecord {
   /** Absent on every record written before Milestone 3b; always implicitly `"tool_call_evaluation"` when absent. */
@@ -85,8 +85,17 @@ export interface CaseLedgerRecord {
   matchedRule?: Pick<PermissionRule, "raw">;
   /** Set only when Tier 1 said "ask" and the Magistrate actually rendered a judgment. */
   magistrateVerdict?: MagistrateVerdict;
+  /** @deprecated ADR-0002's "Prosecutor" schema, retired by ADR-0007 QST-SCHEMA-ORDER. Present only on records written before that migration; nothing new writes these two. */
   observedFacts?: string;
+  /** @deprecated See `observedFacts`. */
   unverifiedClaims?: string;
+  /** ADR-0007 QST-SCHEMA-ORDER, Option B ("effect-first") — the Co-Pilot schema's own fields, absent on any record written before this migration. */
+  effect?: string;
+  activeMission?: string;
+  whyThisCall?: string;
+  llmRadius?: MagistrateRadius;
+  intentActionDrift?: string | null;
+  advisoryNote?: string;
   wouldFlipIf?: string;
   inquiry?: string;
   witnessChecks?: WitnessCheckRecord[];

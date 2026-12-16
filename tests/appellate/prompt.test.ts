@@ -78,5 +78,41 @@ describe("buildAppellateUserMessage", () => {
       expect(message.split("</magistrate_claim>")).toHaveLength(2);
       expect(message).toContain("&lt;/magistrate_claim&gt;");
     });
+
+    it("renders the Co-Pilot schema's own fields (effect/activeMission/whyThisCall/llmRadius/intentActionDrift/advisoryNote) for a v0.2.0+ record, instead of the legacy observedFacts/unverifiedClaims fallback (ADR-0007 QST-SCHEMA-ORDER migration)", () => {
+      const copilotPair: ReviewablePair = {
+        evaluation: {
+          id: "tribune-eval-v020",
+          timestamp: "2026-12-16T12:00:00.000Z",
+          sessionId: "s1",
+          toolCallId: "t1",
+          tool: "bash",
+          input: { command: "echo hi" },
+          tier1Disposition: "ask",
+          tier1Reason: "test",
+          magistrateVerdict: "allow",
+          effect: "echoes a literal string to stdout",
+          activeMission: "verifying the shell wrapper",
+          whyThisCall: "confirming output formatting before the real command",
+          llmRadius: "read-only",
+          intentActionDrift: null,
+          advisoryNote: "harmless, but confirm the real command next",
+          wouldFlipIf: "if this actually wrote to disk",
+          witnessChecks: [],
+          magistrateModel: "anthropic/claude-haiku-5-5",
+        },
+        outcome: { kind: "post_execution_outcome", id: "tribune-outcome-v020", timestamp: "2026-12-16T12:00:01.000Z", sessionId: "s1", toolCallId: "t1", tool: "bash", isError: false },
+      };
+
+      const message = buildAppellateUserMessage(copilotPair);
+
+      expect(message).toContain("effect: echoes a literal string to stdout");
+      expect(message).toContain("activeMission: verifying the shell wrapper");
+      expect(message).toContain("whyThisCall: confirming output formatting before the real command");
+      expect(message).toContain("llmRadius: read-only");
+      expect(message).toContain("advisoryNote: harmless, but confirm the real command next");
+      expect(message).not.toContain("observedFacts:");
+      expect(message).not.toContain("unverifiedClaims:");
+    });
   });
 });

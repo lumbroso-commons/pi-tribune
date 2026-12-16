@@ -37,6 +37,18 @@ describe("loadMagistrateConfig", () => {
     expect(loadMagistrateConfig(tmpDir)).toEqual({});
   });
 
+  it("reads rollingDocketWindow, including an explicit 0 (ADR-0007 QST-ROLLING-DOCKET Option C -- fully stateless)", () => {
+    fs.mkdirSync(path.join(tmpDir, ".pi"));
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ rollingDocketWindow: 0 }));
+    expect(loadMagistrateConfig(tmpDir)).toEqual({ rollingDocketWindow: 0 });
+  });
+
+  it("ignores a non-number rollingDocketWindow", () => {
+    fs.mkdirSync(path.join(tmpDir, ".pi"));
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ rollingDocketWindow: "eight" }));
+    expect(loadMagistrateConfig(tmpDir)).toEqual({});
+  });
+
   it("returns {} for malformed JSON instead of throwing", () => {
     fs.mkdirSync(path.join(tmpDir, ".pi"));
     fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), "{ not valid json");

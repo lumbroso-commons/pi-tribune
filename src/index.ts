@@ -684,7 +684,7 @@ export default function (pi: ExtensionAPI) {
     // Carries the Magistrate's own findings into the human-facing
     // escalation card below, when there are any -- without this, a human
     // escalated to only ever saw Tier 1's generic reason, never the
-    // Magistrate's actual observedFacts/unverifiedClaims that explain why
+    // Magistrate's actual effect/intentActionDrift that explain why
     // it escalated (Graphite 4's catch, 2026-12-10 — ADR-0002's
     // contrastive escalation card calls for exactly this; the 3-line card
     // shape and the "lead with the Magistrate's line when Tier 1's own
@@ -694,8 +694,12 @@ export default function (pi: ExtensionAPI) {
     if (isMagistrateJudgment(magistrateOutcome)) {
       record.magistrateModel = magistrateOutcome.magistrateModel;
       record.magistrateVerdict = magistrateOutcome.verdict;
-      record.observedFacts = magistrateOutcome.observedFacts;
-      record.unverifiedClaims = magistrateOutcome.unverifiedClaims;
+      record.effect = magistrateOutcome.effect;
+      record.activeMission = magistrateOutcome.activeMission;
+      record.whyThisCall = magistrateOutcome.whyThisCall;
+      record.llmRadius = magistrateOutcome.llmRadius;
+      record.intentActionDrift = magistrateOutcome.intentActionDrift;
+      if (magistrateOutcome.advisoryNote) record.advisoryNote = magistrateOutcome.advisoryNote;
       record.wouldFlipIf = magistrateOutcome.wouldFlipIf;
       if (magistrateOutcome.inquiry) record.inquiry = magistrateOutcome.inquiry;
       if (magistrateOutcome.witnessChecks.length > 0) record.witnessChecks = magistrateOutcome.witnessChecks;
@@ -720,13 +724,19 @@ export default function (pi: ExtensionAPI) {
         return finish({ block: true, reason: `${PREFIX} Magistrate asked for clarification: ${reason}` });
       }
       // "escalate": fall through to the human-facing path below, now with
-      // magistrateLine set. observedFacts/unverifiedClaims usually already
-      // end with their own period, so appending another unconditionally
-      // printed ".. Unverified: ... .." in a real screenshot (Jérémie,
+      // magistrateLine set. The Magistrate's own string fields usually
+      // already end with their own period, so appending another
+      // unconditionally printed ".. .." in a real screenshot (Jérémie,
       // 2026-12-11) -- strip any trailing period before supplying the
-      // card's own.
+      // card's own. Leads with "effect" (the mechanical fact) then either
+      // the drift (when the Magistrate found one) or its own reading of
+      // why, per ADR-0007's effect-first schema -- labeled as the
+      // Magistrate's own reading, never printed as "Co-Pilot" (that name
+      // is itself under reconsideration, docs/inbox/2026-12-16-2040-*.md).
       const stripTrailingPeriod = (text: string) => (text.endsWith(".") ? text.slice(0, -1) : text);
-      magistrateLine = `Magistrate — observed: ${stripTrailingPeriod(magistrateOutcome.observedFacts)}. Unverified: ${stripTrailingPeriod(magistrateOutcome.unverifiedClaims)}.`;
+      magistrateLine = magistrateOutcome.intentActionDrift
+        ? `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Drift: ${stripTrailingPeriod(magistrateOutcome.intentActionDrift)}.`
+        : `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Threshold crossing (${magistrateOutcome.llmRadius}) — reading: ${stripTrailingPeriod(magistrateOutcome.whyThisCall)}.`;
     } else {
       record.magistrateUnavailable = magistrateOutcome.reason;
       if (magistrateOutcome.magistrateModel) record.magistrateModel = magistrateOutcome.magistrateModel;

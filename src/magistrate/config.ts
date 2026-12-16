@@ -23,6 +23,15 @@ export interface MagistrateConfig {
    * separation for anyone sharing that committed config.
    */
   allowSameFamilyMagistrate?: boolean;
+  /**
+   * ADR-0007 QST-ROLLING-DOCKET, Option B: how many of this session's own
+   * prior Co-Pilot cases to show ambiently as `[#n · tool · effect ·
+   * whyThisCall]`. `0` degrades cleanly to Option C (fully stateless —
+   * no ambient docket at all, though `docket_case_get`/`docket_case_search`
+   * stay available on demand regardless). Defaults to
+   * `DEFAULT_ROLLING_DOCKET_WINDOW` (`src/magistrate/docket.ts`) when unset.
+   */
+  rollingDocketWindow?: number;
 }
 
 export function loadMagistrateConfig(cwd: string): MagistrateConfig {
@@ -40,6 +49,7 @@ export function loadMagistrateConfig(cwd: string): MagistrateConfig {
     if (typeof record.magistrateModel === "string") config.magistrateModel = record.magistrateModel;
     if (typeof record.appellateModel === "string") config.appellateModel = record.appellateModel;
     if (typeof record.allowSameFamilyMagistrate === "boolean") config.allowSameFamilyMagistrate = record.allowSameFamilyMagistrate;
+    if (typeof record.rollingDocketWindow === "number") config.rollingDocketWindow = record.rollingDocketWindow;
     return config;
   } catch {
     // Malformed JSON is already surfaced as a warning by loadStatuteConfig's

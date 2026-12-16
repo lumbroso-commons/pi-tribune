@@ -115,8 +115,19 @@ export function sanitizeRecordForExport(record: CaseLedgerRecord): SanitizedCase
     ...rest,
     input: sanitizeInput(record.tool, input),
     tier1Reason: redactSecrets(record.tier1Reason),
+    // Legacy "Prosecutor" schema fields (ADR-0002), present only on
+    // records written before ADR-0007 QST-SCHEMA-ORDER's migration.
     ...(record.observedFacts !== undefined ? { observedFacts: redactSecrets(record.observedFacts) } : {}),
     ...(record.unverifiedClaims !== undefined ? { unverifiedClaims: redactSecrets(record.unverifiedClaims) } : {}),
+    // Co-Pilot schema fields (ADR-0007 QST-SCHEMA-ORDER) -- every new
+    // string field on the Magistrate's judgment needs the same redaction
+    // pass as the fields it replaced, or /tribune export could leak a
+    // command-line token echoed back inside `effect`/`intentActionDrift`.
+    ...(record.effect !== undefined ? { effect: redactSecrets(record.effect) } : {}),
+    ...(record.activeMission !== undefined ? { activeMission: redactSecrets(record.activeMission) } : {}),
+    ...(record.whyThisCall !== undefined ? { whyThisCall: redactSecrets(record.whyThisCall) } : {}),
+    ...(record.intentActionDrift !== undefined && record.intentActionDrift !== null ? { intentActionDrift: redactSecrets(record.intentActionDrift) } : {}),
+    ...(record.advisoryNote !== undefined ? { advisoryNote: redactSecrets(record.advisoryNote) } : {}),
     ...(record.wouldFlipIf !== undefined ? { wouldFlipIf: redactSecrets(record.wouldFlipIf) } : {}),
     ...(record.inquiry !== undefined ? { inquiry: redactSecrets(record.inquiry) } : {}),
     ...(record.witnessChecks !== undefined ? { witnessChecks: JSON.parse(redactSecrets(JSON.stringify(record.witnessChecks))) } : {}),

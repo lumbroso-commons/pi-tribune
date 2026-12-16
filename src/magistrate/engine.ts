@@ -16,12 +16,15 @@ import type { MagistrateContext, UserTurnRecord } from "./context.ts";
 import type { MagistrateConfig } from "./config.ts";
 import { loadMagistrateConfig } from "./config.ts";
 import { selectBenchModel } from "./bench.ts";
+import { buildRollingDocketText, DEFAULT_ROLLING_DOCKET_WINDOW, DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE, getDocketCase, readDocketCases, searchDocketCases } from "./docket.ts";
+import type { DocketCase } from "./docket.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
 import { querySoundingResolution, SOUNDING_RESOLUTION_GET_PROBE } from "./soundings-contract.ts";
-import type { MagistrateOutcome, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
+import type { MagistrateOutcome, MagistrateRadius, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
 
 const MAX_PROBE_ROUNDS = 2;
 const VALID_VERDICTS: readonly MagistrateVerdict[] = ["allow", "inquire", "escalate"];
+const VALID_RADII: readonly MagistrateRadius[] = ["read-only", "reversible-local", "external-or-irreversible"];
 
 function unavailable(reason: string, magistrateModel?: string): MagistrateOutcome {
   return { unavailable: true, reason, ...(magistrateModel ? { magistrateModel } : {}) };
@@ -35,13 +38,28 @@ function extractTextContent(message: AssistantMessage): string {
 }
 
 interface ParsedVerdict {
-  observedFacts: string;
-  unverifiedClaims: string;
+  effect: string;
+  activeMission: string;
+  whyThisCall: string;
+  llmRadius: MagistrateRadius;
+  intentActionDrift: string | null;
+  advisoryNote?: string;
   wouldFlipIf: string;
   inquiry?: string;
   verdict: MagistrateVerdict;
 }
 
+/**
+ * ADR-0007 QST-SCHEMA-ORDER, Option B ("effect-first"). Retires
+ * `observedFacts`/`unverifiedClaims` (ADR-0002's "Prosecutor" schema) —
+ * superseded by mechanical `effect` + `activeMission` + `whyThisCall`.
+ *
+ * `inquiry` is enforced deterministically here, not left to the model's
+ * own discretion: a verdict other than `"inquire"` never carries a
+ * question, regardless of what the model actually wrote for it (Lumen
+ * 4's Bar Exam "Polish Catch #1" — both bench models tested frequently
+ * populated `inquiry` even on `escalate`).
+ */
 function parseVerdictJson(text: string): ParsedVerdict | undefined {
   const match = /```json\s*([\s\S]*?)```/.exec(text) ?? /(\{[\s\S]*\})/.exec(text);
   if (!match) return undefined;
@@ -53,11 +71,24 @@ function parseVerdictJson(text: string): ParsedVerdict | undefined {
   }
   if (typeof parsed !== "object" || parsed === null) return undefined;
   const record = parsed as Record<string, unknown>;
-  const { observedFacts, unverifiedClaims, wouldFlipIf, verdict } = record;
-  if (typeof observedFacts !== "string" || typeof unverifiedClaims !== "string" || typeof wouldFlipIf !== "string") return undefined;
+  const { effect, activeMission, whyThisCall, llmRadius, wouldFlipIf, verdict } = record;
+  if (typeof effect !== "string" || typeof activeMission !== "string" || typeof whyThisCall !== "string" || typeof wouldFlipIf !== "string") return undefined;
+  if (typeof llmRadius !== "string" || !VALID_RADII.includes(llmRadius as MagistrateRadius)) return undefined;
   if (typeof verdict !== "string" || !VALID_VERDICTS.includes(verdict as MagistrateVerdict)) return undefined;
-  const inquiry = typeof record.inquiry === "string" ? record.inquiry : undefined;
-  return { observedFacts, unverifiedClaims, wouldFlipIf, verdict: verdict as MagistrateVerdict, ...(inquiry ? { inquiry } : {}) };
+  const intentActionDrift = typeof record.intentActionDrift === "string" ? record.intentActionDrift : null;
+  const advisoryNote = typeof record.advisoryNote === "string" && record.advisoryNote.length > 0 ? record.advisoryNote : undefined;
+  const inquiry = verdict === "inquire" && typeof record.inquiry === "string" && record.inquiry.length > 0 ? record.inquiry : undefined;
+  return {
+    effect,
+    activeMission,
+    whyThisCall,
+    llmRadius: llmRadius as MagistrateRadius,
+    intentActionDrift,
+    ...(advisoryNote !== undefined ? { advisoryNote } : {}),
+    wouldFlipIf,
+    ...(inquiry !== undefined ? { inquiry } : {}),
+    verdict: verdict as MagistrateVerdict,
+  };
 }
 
 /**
@@ -93,6 +124,44 @@ function runUserTurnProbe(name: string, input: unknown, turns: UserTurnRecord[])
     const limit = typeof obj.limit === "number" ? obj.limit : undefined;
     const matches = searchUserTurns(turns, query, limit);
     return { ok: true, data: { turns: matches, matchCount: matches.length }, durationMs: Date.now() - startedAt };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
+  }
+}
+
+/**
+ * Dispatches `docket_case_get`/`docket_case_search` against this
+ * session's own Co-Pilot-evaluated cases (`src/magistrate/docket.ts`) —
+ * intercepted before `runWitnessProbe` in the probe loop below, same
+ * reason and same shape as `runUserTurnProbe` above: this needs live
+ * per-call session state (the full `DocketCase[]`, not just the ambient
+ * `<rolling_docket>` window) that the global registry's `(input, cwd)`
+ * contract doesn't carry. Never throws: same `{ ok: false, error }`
+ * fail-safe shape every other probe path already uses.
+ */
+function runDocketProbe(name: string, input: unknown, cases: DocketCase[]): WitnessProbeResult {
+  const startedAt = Date.now();
+  try {
+    const obj = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    if (name === DOCKET_CASE_GET_PROBE) {
+      const caseNumber = typeof obj.caseNumber === "number" ? obj.caseNumber : undefined;
+      if (caseNumber === undefined) {
+        return { ok: false, error: `${DOCKET_CASE_GET_PROBE} requires { caseNumber: number }`, durationMs: Date.now() - startedAt };
+      }
+      const matches = getDocketCase(cases, caseNumber);
+      if (matches.length === 0) {
+        return { ok: false, error: `no docket case numbered ${caseNumber} (${cases.length} total in this session)`, durationMs: Date.now() - startedAt };
+      }
+      return { ok: true, data: { cases: matches }, durationMs: Date.now() - startedAt };
+    }
+    // name === DOCKET_CASE_SEARCH_PROBE (the only other name this is ever called with -- see the dispatch site below).
+    const query = typeof obj.query === "string" ? obj.query.trim() : "";
+    if (!query) {
+      return { ok: false, error: `${DOCKET_CASE_SEARCH_PROBE} requires { query: string }`, durationMs: Date.now() - startedAt };
+    }
+    const limit = typeof obj.limit === "number" ? obj.limit : undefined;
+    const matches = searchDocketCases(cases, query, limit);
+    return { ok: true, data: { cases: matches, matchCount: matches.length }, durationMs: Date.now() - startedAt };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
   }
@@ -177,10 +246,18 @@ export async function runMagistrateDialectic(
   // sidecar call sharing the same session never collides with this one's
   // cache scope despite carrying a different system prompt.
   const cacheSessionId = `tribune-magistrate-${options.sessionId}`;
+  // This session's own prior Co-Pilot cases (src/magistrate/docket.ts) --
+  // read once per dialectic, same timing rationale as systemPrompt above.
+  // By the time this runs, every PRIOR call's record is already on disk
+  // (src/index.ts's finish() writes it synchronously before the tool_call
+  // hook returns), so this never races its own session's own history.
+  const docketCases = readDocketCases(options.cwd, options.sessionId);
+  const rollingDocketWindow = options.config.rollingDocketWindow ?? DEFAULT_ROLLING_DOCKET_WINDOW;
+  const rollingDocketText = buildRollingDocketText(docketCases, rollingDocketWindow);
   const messages: Message[] = [
     {
       role: "user",
-      content: [{ type: "text", text: buildMagistrateUserMessage(event, tier1Reason, context) }],
+      content: [{ type: "text", text: buildMagistrateUserMessage(event, tier1Reason, context, rollingDocketText) }],
       timestamp: Date.now(),
     },
   ];
@@ -225,11 +302,14 @@ export async function runMagistrateDialectic(
     for (const call of toolCalls) {
       if (call.type !== "toolCall") continue;
       const isUserTurnProbe = call.name === USER_TURN_GET_PROBE || call.name === USER_TURN_SEARCH_PROBE;
+      const isDocketProbe = call.name === DOCKET_CASE_GET_PROBE || call.name === DOCKET_CASE_SEARCH_PROBE;
       const result = isUserTurnProbe
         ? runUserTurnProbe(call.name, call.arguments, context.allUserTurns)
-        : call.name === SOUNDING_RESOLUTION_GET_PROBE
-          ? await runSoundingResolutionProbe(call.arguments, options.events)
-          : runWitnessProbe(call.name, call.arguments, options.cwd);
+        : isDocketProbe
+          ? runDocketProbe(call.name, call.arguments, docketCases)
+          : call.name === SOUNDING_RESOLUTION_GET_PROBE
+            ? await runSoundingResolutionProbe(call.arguments, options.events)
+            : runWitnessProbe(call.name, call.arguments, options.cwd);
       witnessChecks.push({ probe: call.name, input: call.arguments, result });
       const toolResult: ToolResultMessage = {
         role: "toolResult",

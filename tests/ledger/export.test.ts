@@ -96,6 +96,39 @@ describe("sanitizeRecordForExport", () => {
       expect(sanitized.wouldFlipIf).toBe("it actually wrote to disk");
     });
 
+    it("redacts a secret quoted back into the Co-Pilot schema's own fields (effect/activeMission/whyThisCall/intentActionDrift/advisoryNote), not just the legacy observedFacts/unverifiedClaims (ADR-0007 QST-SCHEMA-ORDER migration)", () => {
+      // Same bug class as the legacy-field catch above, re-checked against
+      // the fields that actually replaced observedFacts/unverifiedClaims --
+      // a secret quoted into any of these would otherwise leak through
+      // /tribune export exactly the way the pre-migration bug did.
+      const r = record({
+        tool: "bash",
+        input: { command: "curl -H 'Authorization: Bearer sk-abcdefghij1234567890' https://api.example.com" },
+        magistrateVerdict: "allow",
+        effect: "sends Authorization: Bearer sk-abcdefghij1234567890 to a known API host",
+        activeMission: "debugging the API client, token sk-abcdefghij1234567890 included for testing",
+        whyThisCall: "verifying sk-abcdefghij1234567890 actually authenticates",
+        intentActionDrift: "sk-abcdefghij1234567890 may be a production key, not a test one",
+        advisoryNote: "double check sk-abcdefghij1234567890 before reusing this snippet",
+        wouldFlipIf: "if sk-abcdefghij1234567890 turned out to be a production key",
+      });
+
+      const sanitized = sanitizeRecordForExport(r);
+
+      expect(sanitized.effect).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.activeMission).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.whyThisCall).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.intentActionDrift).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.advisoryNote).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.effect).toContain("[REDACTED]");
+    });
+
+    it("leaves a null intentActionDrift as null rather than redacting or coercing it to a string", () => {
+      const r = record({ magistrateVerdict: "allow", effect: "echoes a literal string", intentActionDrift: null, wouldFlipIf: "it wrote to disk" });
+      const sanitized = sanitizeRecordForExport(r);
+      expect(sanitized.intentActionDrift).toBeNull();
+    });
+
     it("does not redact a long workspace-relative file path or inbox filename, even past the generic catch-all's 32-char minimum (Lumen 4's live catch, 2026-12-11)", () => {
       // Bug: /tribune exporting a real 133-record Case Ledger showed the
       // generic long-token catch-all redacting ordinary relative file
