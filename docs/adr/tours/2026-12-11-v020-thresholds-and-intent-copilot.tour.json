@@ -65,8 +65,8 @@
       "ref": "adr:0007#qst-proportionality-floor",
       "must_respond": true,
       "disposition": "decide",
-      "answer_path": "one letter: A (LLM blastRadius alone) / B (effectiveRadius = max(declaredThreshold, llmRadius) — REC, 0.85) / C (deterministic only)",
-      "comment": "v0.2.0 core (#7): Monotonic composition — human-configured thresholds set the floor, and the Co-Pilot can only tighten scrutiny on an undeclared outward call (e.g. curl -X POST), never downgrade a threshold. When effectiveRadius <= reversible-local and intentActionDrift is null, allow immediately (+ optional advisoryNote)."
+      "answer_path": "one letter: A (LLM blastRadius alone) / B (effectiveRadius = max(declaredThreshold, llmRadius), mutation-centric) / C (deterministic only) / D (B + territory/exposure-aware reads: in-territory read-only vs out-of-territory 'boundary-read' ingress+privacy-egress crossing — REC, 0.94)",
+      "comment": "v0.2.0 core (#7): Enriched per your 'Read is not harmless' catch! Graphite walked back Iteration 4's global read-only floor: Option D keeps in-territory reads (cwd + declared companionPaths) frictionless, while classifying out-of-territory reads (~/Downloads, undeclared folders, web) as 'boundary-read' crossings to guard against both indirect prompt-injection ingress and unauthorized provider data-retention egress."
     },
     {
       "ref": "adr:0007#qst-docket-surface",
@@ -93,8 +93,8 @@
       "ref": "adr:0002#qst-read-project-doc-probe",
       "must_respond": true,
       "disposition": "decide",
-      "answer_path": "one letter: A (CLAUDE.md/AGENTS.md/CONVENTIONS.md only) / B (no probe) / C (defer) / D (justfile_recipe_get + HEAD-anchored read_project_doc incl. package.json & .mcp.json — REC, 0.92)",
-      "comment": "MAGISTRATE-MISSING-KNOWLEDGE.md (#11): Azimuth 4 captured the Magistrate self-diagnosing Witness 5's exact Option-C falsifier ('I have no tool that reads the justfile or package contents, so I could not check what the recipe executes'). Option D reads from git HEAD (anti-self-loop safe) so just unanswered/brief/safe-commit and pinned package.json dependencies are verifiable in 1ms."
+      "answer_path": "one letter: A (CLAUDE.md/AGENTS.md/CONVENTIONS.md only) / B (no probe) / C (defer) / D (justfile_recipe_get + HEAD read_project_doc incl. package.json/.mcp.json/.pi/tribune.json) / E (D in v0.2.0 + quarantined single-turn closed-schema verify_file_claim taster sub-call in v0.2.1 — REC, 0.91)",
+      "comment": "Program-Rule Peek & Quarantined File Taster (#11): Expanded with Option E per your Dual-LLM / isolated-taster insight! D handles committed governance/justfile/rule peeks in 1ms at $0; E adds a zero-tool, closed-enum/boolean single-turn sub-call ('verify_file_claim') so the Magistrate can check whether an untrusted file/script matches the Worker's description (or harbors prompt injection) without exposing its own ruling context to raw untrusted text."
     },
     {
       "ref": "adr:0008#qst-omakase-execution-policy",

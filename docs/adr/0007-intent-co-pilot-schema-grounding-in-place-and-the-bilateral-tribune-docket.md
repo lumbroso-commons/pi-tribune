@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0007: Intent Co-Pilot schema, grounding in place, and the bilateral tribune docket
 
 - **Date**: 2026-12-11
-- **Iteration**: 5
+- **Iteration**: 6
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Lumen 4 (Bar Exam Seed #2), Graphite 4 (architecture), Assay 5 (author)
 
@@ -114,23 +114,27 @@ OK, approving Option B as recommended.
 
 ---
 
-### QST-PROPORTIONALITY-FLOOR: Who decides the blast radius that the proportionality rule keys off?
+### QST-PROPORTIONALITY-FLOOR: Who decides the blast radius (including out-of-territory read ingress & privacy-egress harms) that the proportionality rule keys off?
 - Status: unanswered
-- Why asking: The commission's proportionality rule ("`read-only`/`reversible-local` + `intentActionDrift: null` → allow immediately") is the right default. But if `blastRadius` is a field the LLM writes, then the one field that lets the judge skip the wall is itself written by the judge, which ADR-0006 Iteration 2 assigned to the human's config ("walls move only by the human's config").
+- Why asking: The commission's proportionality rule ("`read-only`/`reversible-local` + `intentActionDrift: null` → allow immediately") is right *inside* the declared workspace, **but "read is not harmless"**: as Jérémie observed during the Tour (Iteration 6), reading an out-of-territory file (`~/Downloads/...`, an undeclared sibling folder on disk, scraped web caches) carries **two irreversible harms** even though zero bytes are mutated on disk: (1) **prompt-injection ingress** (hostile content permanently enters and steers the Worker's context window), and (2) **provider privacy egress** (the file's verbatim contents are transmitted on the very next LLM turn to the active Worker's model provider, whose retention/training terms may forbid exposing private folders on the user's hard drive). Furthermore, if `blastRadius` were written solely by the LLM, the judge could skip human thresholds (`ADR-0006` Iteration 2).
 - Need: pick a letter (or override — any shape answers)
 
 Options:
 - **A — LLM-classified**: The Co-Pilot's `blastRadius` alone drives proportionality.
-- **B — Deterministic floor, LLM may only tighten**: The membrane matched by ADR-0006's declarations (or, until those exist, Tier-1's classification) is passed *into* the prompt as a fact. The effective radius is `max(declared, llm)`: the LLM can mark an undeclared call as `external-or-irreversible` and thereby get more scrutiny, but it can never downgrade a declared membrane. The verdicts available follow the posture: in a `casual` membrane, `allow` (+ `advisoryNote`) unless drift is found; in a `strict` membrane, crossings always reach the human.
+- **B — Deterministic floor (mutation-centric), LLM may only tighten**: The threshold matched by ADR-0006's declarations (or Tier-1's classification) is passed *into* the prompt as a fact. The effective radius is `max(declared, llm)`: the LLM can mark an undeclared call as `external-or-irreversible` and thereby get more scrutiny, never downgrade a declared threshold.
 - **C — Deterministic only**: No LLM `blastRadius` field at all; undeclared calls default to strict.
+- **D — B, with territory- & exposure-aware read classification (`in-territory read` vs. `out-of-territory ingress/egress crossing`)**: Keeps **B**'s `effectiveRadius = max(declared, llm)` composition, **and** refines the deterministic floor so *"read is not treated as universally harmless"*:
+  1. **In-territory reads** (`read` / `rg` / `ls` / `git log` strictly inside `cwd` or explicitly declared `place.companionPaths`, excluding self-protected secrets like `.env*`, `~/.ssh`, `tribune/`, `soundings/`) get `declared = "read-only"` (frictionless when `intentActionDrift: null`).
+  2. **Out-of-territory reads** (any read targeting paths *outside* `cwd` and *outside* declared `companionPaths` — e.g., `~/Downloads`, `/tmp`, arbitrary `~/...` directories, or undeclared sibling projects — plus external web/network fetches) get a minimum deterministic floor of **`boundary-read` (`ingress-and-provider-egress`)** at `standard` threshold posture: they are **never** auto-passed as low-radius `"read-only"`, so the Co-Pilot verifies explicit user-channel authorization (protecting against both indirect prompt-injection ingress and unauthorized provider data egress!).
+  3. **Clean `pi-bearings` vs. `pi-tribune` division of labor**: `pi-bearings` owns *situational facts* (presence, `human_idle`, `peer_wake` trigger, mid-stream overlap, `sessionId`), whereas **`pi-tribune`** owns *security & trust territory* (`companionPaths`, `thresholds`, `visibility`, `mustNotRead`) behind *sacrosanctitas* self-protection.
 
 **Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11)
 
 **B — the human's walls set the floor; the Co-Pilot may only raise it.** *Rationale*: This is ADR-0006's invariant (2) applied to a new field. It keeps the Co-Pilot useful exactly where the declarations are silent, which is the empty-world default, and the max-composition is a one-line change in TypeScript, not prompt engineering. C throws away the Co-Pilot's main advantage over regex, which is noticing that an undeclared `curl -X POST` is outward. *Confidence*: 0.85 — because it follows directly from a ruled frame and the failure it prevents (an injected downgrade) is concrete. *If wrong*: if Witness finds that declared membranes will be sparse for a long time and the LLM's tightening produces new friction (high false-interruption on undeclared benign calls in Seed #2), move toward **C** with a generous built-in reversible list.
 
-**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16)
+**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16 — *Iteration 6 walk-back of Iteration 4's global read-only floor*)
 
-**B — reinforced by Assay 5's live `openai/gpt-5.6-luna` receipts (`2026-12-15-2211`), with an explicit built-in `read-only` floor across non-secret paths.** *Rationale*: In Assay 5's first live session under `openai/gpt-5.6-luna`, 5 of 6 `inquire` interruptions asked *"what user turn authorizes this?"* on purely **read-only** inspections of sibling repositories (`pi-soundings`) and installed Pi packages (`i-have-adhd`) triggered by a peer wake. Under **B**, pairing `ADR-0006#QST-MEMBRANE-CLASSES` Option D's built-in defaults with the rule that non-secret read-only inspection (`read`, `rg`, `ls`, `git status/log/diff` outside self-protected `tribune/`, `soundings/`, `.env*`, `~/.ssh`) has `effectiveRadius = "read-only"` eliminates all 5 false inquiries while preserving tightening on undeclared network/write calls. *Confidence*: 0.92 — directly supported by 6 live cross-family consultations. *If wrong*: if a project holds confidential sibling directories on the same machine that even read-only tools must not inspect without confirmation, `.pi/tribune.json` `deny`/`ask` rules or `place.mustNotRead` override the built-in read-only default.
+**D — B's `max(declared, llm)` floor, with out-of-territory reads classified as `boundary-read` (`ingress + provider-egress` crossings) rather than harmless `read-only`.** *Walk-back*: In Iteration 4, I misread `gpt-5.6-luna`'s 5 inquiries on Assay 5's cross-folder reads as pure false positives and recommended a blanket built-in `read-only` floor across all non-secret paths on disk. Jérémie caught the flaw: **read is not harmless**. Reading outside declared territory has two irreversible consequences — **prompt-injection ingress** (`~/Downloads`, untrusted repos, web artifacts) and **provider privacy egress** (transmitting private local files to an LLM endpoint whose retention policy the user only accepted for the active project). Once `QST-PLACE-HEADER` Option D explicitly declares trusted `companionPaths`, in-territory reads (inside `cwd` + `companionPaths`) stay `read-only` and frictionless, while `luna`'s caution on *undeclared* folders on the hard drive is preserved as a feature, not a bug! *Confidence*: 0.94 — unifies `ADR-0007`'s prompt-injection threat model, `harness-choice` / `pi-gear` provider-privacy boundaries, and `QST-PLACE-HEADER` Option D. *If wrong*: if read-only inspection of system toolchain docs (e.g. Pi's own installed package docs dir) trips `boundary-read` unnecessarily, ship a narrow read-only system-doc allowlist (`@earendil-works/pi-coding-agent/docs`) while keeping user/home directories (`~/...`, `/tmp`) strictly gated.
 
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
@@ -315,6 +319,12 @@ TypeScript composes `effectiveRadius = max(declaredMembraneRadius, llmRadius)`. 
 - Contributors: Jérémie Lumbroso (architectural principle & dynamic refresh idea), Graphite 4 (Iteration 5 decoupling & `place_refresh` probe specification).
 - Changes: Decoupled `QST-PLACE-HEADER` Option C & Option D completely from `agent-sessions.json` / ADRs4AI vocabulary, replacing hardcoded `_federation.connected` parsing with generic `.pi/tribune.json` `place.companionPaths`, a `protocol: 1` `pi:tribune:place:query` / `pi:tribune:place:contribute` refresh event bus (consumed externally by ADRs4AI/`pneumatic`, worktree, or workspace extensions), and a Magistrate-callable `place_refresh` Witness Probe so stale place caches self-heal without human intervention.
 - Outcome: Draft (ready for tour completion).
+
+### Iteration 6 (2026-12-16)
+- Trigger: Jérémie's mid-tour insight on `QST-PROPORTIONALITY-FLOOR`: *"Read is not harmless"* — reading outside declared territory carries two irreversible harms (**prompt-injection ingress** from untrusted files/downloads/web and **provider privacy egress** under differing model data-retention policies), validating `gpt-5.6-luna`'s caution on undeclared out-of-repo reads and clarifying the `pi-bearings` (situational sensor) vs. `pi-tribune` (security territory behind *sacrosanctitas*) boundary.
+- Contributors: Jérémie Lumbroso (dual read-harm & boundary insight), Graphite 4 (explicit walk-back of Iteration 4's global read-only floor; Option D `boundary-read` territory-aware specification).
+- Changes: Enriched `QST-PROPORTIONALITY-FLOOR` with Option D (`in-territory read-only` inside `cwd` + `companionPaths` vs. `boundary-read` `ingress-and-provider-egress` crossing on undeclared folders/downloads/web) and explicitly walked back Iteration 4's flat read-only recommendation.
+- Outcome: Draft (`QST-SCHEMA-ORDER` and `QST-PLACE-HEADER` answered at `180bcc9`; four questions remaining).
 
 ---
 
