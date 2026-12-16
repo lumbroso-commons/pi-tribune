@@ -107,8 +107,8 @@
       "ref": "adr:0008#qst-stipulations-store",
       "must_respond": true,
       "disposition": "decide",
-      "answer_path": "one letter: A (CLAUDE.md only) / B (sacrosanctitas-protected .pi/tribune.json 'stipulations' + '/tribune stipulate', ecosystem-neutral, held to anti-oracle rigor — REC, 0.90) / C (fold into Precedents store)",
-      "comment": "Magistrate Grounding (#13): Gives the Magistrate durable human-confirmed ground truth on workspace/tooling norms behind sacrosanctitas self-protection. Updated per your canary-consumer rule: zero 'preset: adrs4ai' baked into pi-tribune — ADRs4AI templates ship their own .pi/tribune.json stipulations as an ordinary consumer."
+      "answer_path": "one letter: A (CLAUDE.md only) / B (sacrosanctitas-protected .pi/tribune.json 'stipulations' + '/tribune stipulate', prose-only) / C (fold into Precedents store) / D (B + createdAt/updatedAt timestamps, orthogonal (byteLength, sha256, sha3_256) + gitBlobSha file/recipe attestation with auto-[STALE] + stipulation_diff_get probe on drift, & 'fresh-rederive' supersecure mode — REC, 0.95)",
+      "comment": "Anti-Habituation Magistrate Grounding (#13): Expanded with Option D per your TOCTOU / Magistrate-habituation catch! Pins (byteLength, sha256, sha3_256) + gitBlobSha on referenced scripts/justfiles when a Stipulation or learned rule is recorded (auto-downgrading to [STALE] + exposing git diff via stipulation_diff_get if the underlying script ever mutates later), plus groundingMode: 'attested-cache' | 'fresh-rederive' ('supersecure' zero-cache re-derivation)."
     },
     {
       "ref": "adr:0008#qst-magistrate-soundings",

@@ -192,7 +192,7 @@ One thing to keep in mind is that: One failure mode is humans taking AI as oracl
 
 Options:
 - **A — As proposed**: A three-choice modal; `Allow & remember pattern` immediately stores a precedent auto-distilled from `wouldFlipIf`.
-- **B — Ratify the text, scope by membrane**: `Allow & remember pattern` shows the distilled precedent text and its membrane scope *in the modal itself*. One keystroke accepts it as shown; one more edits it. Precedents are tagged with their membrane, can make friction *within* that membrane's posture casual, can never change the posture, and expire after N uses or T days unless renewed. Statute coalescence proposals (0622 brief) use the same path.
+- **B — Ratify the text, scope by membrane**: `Allow & remember pattern` shows the distilled precedent text and its membrane scope *in the modal itself*. One keystroke accepts it as shown; one more edits it. Precedents are tagged with their membrane, can make friction *within* that membrane's posture casual, can never change the posture, and expire after N uses or T days unless renewed. Statute coalescence proposals (0622 brief) use the same path. *(Cross-ref `ADR-0008#QST-STIPULATIONS-STORE` Option D: any Precedent or learned rule referencing a script/recipe/file path also records `createdAt`/`updatedAt` and pins the referenced file's `(byteLength, sha256, sha3_256)` + `gitBlobSha` at ratification time so post-ratification edits automatically mark the rule `[STALE]` and prevent TOCTOU Magistrate habituation; suspended completely when `groundingMode: "fresh-rederive"` is active.)*
 - **C — No text learning**: Calibration lives only TypeScript-side (per-class thresholds and counters).
 
 **Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-11; *revised in Iteration 2*)
