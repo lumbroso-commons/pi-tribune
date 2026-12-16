@@ -1,0 +1,141 @@
+<!-- adr template version: "adr 3.12.0" -->
+<!--
+adr teaching map: the example is not the teaching — these are the up-links from this file to what teaches its form; load them rather than winging it. (Sibling: the template-version marker dates the mold this file was minted from.)
+  skill: adr-authoring
+  mcp: adrs4ai
+  plugin: adr@adrs4ai
+-->
+
+# ADR-0008: Grounding the Magistrate — Omakase Execution Policy, Human Stipulations, Project-Wide Soundings, and Peer Soundings
+
+- **Date**: 2026-12-16
+- **Iteration**: 1
+- **Status**: Draft
+- **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Assay 5 (epistemic architecture), Azimuth 4 (`pi-bearings`, field diagnosis & *omakase* coinage), Fathom 4 (`pi-soundings`, wire contract), Graphite 4 (synthesis)
+
+**TL;DR**: Close the Magistrate's remaining substrate-knowledge gaps revealed by live ADRs4AI dogfooding (`pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md` and Assay 5's `openai/gpt-5.6-luna` session): (1) import **"omakase execution"** (`npx -y <unpinned>`, `uvx <unpinned>`, `curl | sh`) as a first-class Tier-1 threshold distinct from lockfile-pinned offline `npm exec --no -- <bin>`, (2) introduce *sacrosanctitas*-protected human **Stipulations** so confirmed project/tooling facts never have to be re-argued per turn, and (3) let the Magistrate raise non-blocking, project-wide questions via `pi-soundings` (and explore git-logged, human-editable **Peer Soundings**).
+
+---
+
+## Originating Context
+
+**Source**:
+1. **Azimuth 4's live field report (`~/Programming/pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md`, 2026-12-15)**, specifically highlighted by Jérémie Lumbroso (`2026-12-16`: *"This is the feedback I meant: `/Users/jlumbroso/Programming/pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md`. Notice the term 'omakase' which we should import, I think."*):
+   - Captured two verbatim Magistrate self-diagnoses on `just unanswered` and `npx -y @adrs4ai/docket list-open`:
+     - *"I have no tool that reads the justfile or package contents, so I could not check what the recipe executes. Unverified: That `just unanswered` is a benign, read-only listing..."* (addressed by expanding `ADR-0002#QST-READ-PROJECT-DOC-PROBE` to Option D: `justfile_recipe_get` + `HEAD`-anchored `read_project_doc`).
+     - *"The pending call is bash `npx -y @adrs4ai/docket list-open`. It runs an npm package fetched from the registry without a pinned version, and `-y` auto-confirms installation. ... I have no probe that can inspect the package contents or the npm registry state."*
+   - Azimuth 4 named this anti-pattern **"omakase npm execution"**: delegating runtime code selection to an external registry's mutable `latest` tag with `-y` auto-install, rather than executing a lockfile-pinned offline binary (`npm exec --no -- adrs4ai-docket list-open` against `package-lock.json` SHA-512 integrity hashes).
+2. **Jérémie Lumbroso & Assay 5's live grounding dialogue (`pi-tribune` session `809c8d89`, turns `[441]..[474]`, 2026-12-15)**:
+   - Jérémie: *"We'll need to find ways to provide the Magistrate with grounding — they are reasoning strongly, but sometimes missing obvious context on tooling for instance. The human needs a way to provide information to the Magistrate they can use as ground truth so they are not so conflicted."*
+   - Jérémie: *"Does the magistrate want to make project-wide soundings?"* and *"Can models ask soundings of each other? That are logged (and resubmittable with modification, by the human)?"*
+
+**Agency Grant**: Synthesize Azimuth 4's `MAGISTRATE-MISSING-KNOWLEDGE.md` (importing *omakase execution*) and Assay 5's Stipulations/Soundings design into actionable `QST`s so Jérémie can rule on them alongside `ADR-0002`, `ADR-0006`, and `ADR-0007`.
+
+---
+
+## Explicitation
+
+**What I understand**:
+
+1. **The Magistrate was *right* to flag `npx -y @adrs4ai/docket` ("omakase execution")**: Even though ADRs4AI's own `CLAUDE.md` taught `npx -y @adrs4ai/docket list-open`, fetching and running whatever currently sits at npm's mutable `latest` tag with `-y` auto-confirm is a genuine supply-chain and prompt-injection execution hazard. As Jérémie noted in `ADR-0006#QST-CHANNEL-LABEL`, epistemic rigor applies regardless of who wrote the instruction — including our own template docs. Separating **omakase execution** (`npx -y <unpinned>`, `uvx <unpinned>`, `bunx <unpinned>`) from **offline lockfile-pinned execution** (`npm exec --no -- <bin>`, `./node_modules/.bin/<bin>`) in Tier 1 gives both strong security and zero friction on pinned tools.
+2. **Probes check *files*; Stipulations check *norms***: Expanding `ADR-0002#QST-READ-PROJECT-DOC-PROBE` to Option D (`justfile_recipe_get` + `HEAD`-anchored `read_project_doc`) lets the Magistrate inspect `justfile` and `package.json` directly. However, workflow norms that aren't in a single recipe — such as *"seats routinely read federated sibling repos when a peer wake asks"* or *"direct `just safe-commit` commits of ADRs and inbox briefs to `main` are expected"* — are project-wide facts only the human can confirm (**Stipulations**).
+3. **Magistrate-to-human soundings close the learning loop without blocking flow**: Today, when the Magistrate encounters a recurring project-norm ambiguity, it can only bother the Worker (`inquire`, which cannot author ground truth) or block a single call (`escalate`). Posting one non-blocking, deduplicated question into `/soundings` (`pi:soundings:ask`, `reversible: false` so ground-truth questions *never* auto-default to *nisi*!) lets the human answer on their own schedule and saves the answer as a dated Stipulation.
+
+---
+
+## Questions
+
+### QST-OMAKASE-EXECUTION-POLICY: How should `pi-tribune` (and our house ADRs4AI templates) treat "omakase" unpinned registry execution (`npx -y <pkg>`, `uvx <pkg>`, `bunx <pkg>`) versus lockfile-pinned offline execution?
+- Status: unanswered
+- Why asking: Azimuth 4 (`pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md` §1.2 & §2) documented that `npx -y @adrs4ai/docket` triggers repeated Magistrate `inquire`s — rightly so, because `-y` + an unpinned package name downloads and executes mutable remote registry code ("chef's choice") that no local Witness Probe can inspect. Today Tier 1 treats `npx -y foo` like any ordinary command (so a naive `Bash(npx:*)` allow rule would silently fast-pass arbitrary remote code execution!), while Tier 2 catches it ad-hoc without distinguishing it cleanly from offline `npm exec --no -- <bin>`.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Tier-2 ad-hoc only (status quo)**: Leave Tier-1 `splitShellCommand` unaware of omakase package runners; rely on the Magistrate to spot `npx -y` when consulted.
+- **B — Tier-1 Omakase Threshold Classifier + Offline Pinned Fast-Path**: Teach Tier 1 (`src/statute/match.ts` / `engine.ts`) to detect **omakase package execution** — `npx` / `npm exec` without `--no` (unless pinned to an exact `@X.Y.Z` version explicitly allowed by rule), `uvx` / `pipx run` without exact `==X.Y.Z`, `bunx` / `pnpm dlx` unpinned — and force `ask` with explicit `tier1Reason: "Omakase unpinned registry execution (fetches mutable remote code at runtime)"` (never fast-passed by a broad `Bash(npx:*)` prefix rule, matching how unquoted `>` file redirection is guarded). Conversely, recognize offline lockfile-bound `npm exec --no -- <bin>` and `./node_modules/.bin/<bin>` as local workspace execution eligible for `allow` rules. Pair with a brief to `adrs4ai-hq` (`kintsugi`) migrating `CLAUDE.md` from `npx -y @adrs4ai/docket` to pinned `devDependency` + `npm exec --no -- adrs4ai-docket` (or exact `@version`).
+- **C — Hard Tier-1 `deny` on omakase execution by default**: Block unpinned `npx -y` / `uvx` / `bunx` outright at Tier 1 unless an explicit `.pi/tribune.json` rule allows it.
+
+**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16; crediting Azimuth 4's coinage & analysis)
+
+**B — classify omakase execution in Tier 1 (`ask`, immune to broad `Bash(npx:*)` wildcards) while giving offline `npm exec --no` a clean fast-path.** *Rationale*: **A** leaves a dangerous Tier-1 footgun (`allow: ["Bash(npx:*)"]` equals arbitrary remote code execution if an injected Worker runs `npx -y evil-pkg`), whereas **C** is too abrupt for general `pi.dev` users who occasionally run a legitimate one-off `npx` tool and expect a threshold confirmation rather than a hard deny. **B** makes the security boundary crisp, teaches the user *why* (`"Omakase unpinned registry execution"`), and rewards pinning dependencies (`npm exec --no -- adrs4ai-docket`) with zero friction. *Confidence*: 0.92 — directly resolves both the security gap and the ADRs4AI dogfooding friction documented by Azimuth 4. *If wrong*: if parsing `npx`/`npm exec`/`uvx`/`bunx` flags in `match.ts` misses exotic wrapper flags, default ambiguous invocations of those four binaries conservatively to `ask` unless `--no` is present.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-STIPULATIONS-STORE: How should the human provide durable project/tooling ground truth ("Stipulations") to the Magistrate?
+- Status: unanswered
+- Why asking: Even with `justfile_recipe_get` and `read_project_doc` (`ADR-0002#QST-READ-PROJECT-DOC-PROBE` Option D), some recurring Magistrate doubts concern *how a team operates* rather than a single file (e.g., *"Seats routinely read federated sibling repos when a peer wake asks"*, *"Direct `just safe-commit` commits of ADRs and inbox briefs to `main` are expected without per-commit confirmation"* — both flagged in `MAGISTRATE-MISSING-KNOWLEDGE.md` §1.3 and Assay 5's `2211` brief). Jérémie asked (`809c8d89` `[441]`): *"The human needs a way to provide information to the Magistrate they can use as ground truth so they are not so conflicted."*
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Put everything in `CLAUDE.md` only**: Rely on `read_project_doc("CLAUDE.md")`; no dedicated Stipulations surface.
+- **B — Self-protected `.pi/tribune.json` `"stipulations"` array (+ `/tribune stipulate "<fact>"`) held to anti-oracle rigor**: Support `"stipulations": string[]` (or dated `{ text, addedAt, source }[]`) inside `.pi/tribune.json` (and/or `$PI_CODING_AGENT_DIR/tribune/stipulations/<cwd-slug>.json`), protected by *sacrosanctitas* so a Worker can never write its own ground truth. Rendered in `<place>` as *"Human-confirmed project stipulations (dated facts about this workspace's tools and norms; if a pending call's literal effect directly contradicts safety or an explicit threshold despite a stipulation, note the conflict in `advisoryNote` or confirm)."* Also ship an opt-in `"preset": "adrs4ai"` bundle pre-populating the standard ADRs4AI `just` / `docs/inbox/` / `safe-commit` stipulations in one line!
+- **C — Fold into Tier-3 `Precedents` (`src/precedents/store.ts`)**: Reuse `Precedent` records with `type: "stipulation"` instead of a separate config key.
+
+**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16; synthesizing Assay 5's `[469]` & Azimuth 4's §1.3)
+
+**B — `.pi/tribune.json` `"stipulations"` (git-committable, *sacrosanctitas*-protected, with optional `"preset": "adrs4ai"`), plus user-local `$PI_CODING_AGENT_DIR/tribune/stipulations/` for `/tribune stipulate` additions.** *Rationale*: Unlike `CLAUDE.md` (**A**), which Workers routinely edit during onboarding and maintenance (triggering `ADR-0006#QST-SELF-LOOP`), `.pi/tribune.json` is already protected by *sacrosanctitas* against Worker mutation *and* travels with the repository in git so every seat in the hive inherits the same ground truth on Turn 1. Pairing it with Assay 5's anti-oracle framing (stipulations are dated facts, not blind overrides of threshold posture) honors Jérémie's `ADR-0006#QST-CHANNEL-LABEL` ruling. *Confidence*: 0.88. *If wrong*: if keeping two stores (repo `.pi/tribune.json` + local `$PI_CODING_AGENT_DIR`) feels redundant, store local `/tribune stipulate` entries as `type: "stipulation"` in `src/precedents/store.ts` (**C**) while still reading static `"stipulations"` from `.pi/tribune.json`.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-MAGISTRATE-SOUNDINGS: Should the Magistrate be able to file non-blocking, project-wide questions to the human via `pi-soundings`?
+- Status: unanswered
+- Why asking: Assay 5 (`809c8d89` `[466]..[469]`) observed that 5 of 6 `openai/gpt-5.6-luna` inquiries asked the *Worker* a general project-policy question (*"is read-only inspection of sibling repos under a peer's request normal here?"*) that only the *human* can authoritatively settle — yet the Magistrate's only channels today are `inquire` (asks the Worker) or `escalate` (blocks one pending call). Now that `pi-soundings` exposes `pi:soundings:ask` (`protocol: 1`), the Magistrate has a non-blocking channel to ask the human once at the project level.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — No Magistrate-initiated soundings**: Only the human (browsing `/tribune docket`) or Tier-3 `/tribune review` can propose Stipulations.
+- **B — Non-blocking, deduplicated `pi:soundings:ask` (`reversible: false`) → ratified Answer becomes a Stipulation**: Add an optional `"standingQuestion": { question, options } | null` field to the Co-Pilot schema (used sparingly — capped at e.g. `<= 2` per session, deduplicated by topic, and emitted **only** when `pi-soundings` is loaded). Emits `pi:soundings:ask` with **`reversible: false`** (so ground-truth policy questions NEVER auto-default to *nisi*!) while letting the current reversible call proceed or follow its normal verdict. When the human answers in `/soundings`, `pi-tribune` listens to `pi:soundings:answered` (matching its `requester: "pi-tribune"`) and persists the human's answer as a dated Stipulation!
+
+**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16; formalizing Assay 5's `[469]` loop)
+
+**B — gated as a v0.2.1 Hora step right after `ADR-0007`'s core Co-Pilot lands in v0.2.0.** *Rationale*: It fulfills Jérémie's original vision of *"Permission Epiphanies happening naturally through `pi-tribune`"* (`2026-12-11-0622`) using `pi-soundings`'s exact `dependencies: {}` event bus, with two hard safety rails Assay 5 identified: (1) `reversible: false` guarantees ground truth is never silently defaulted while the human is away, and (2) per-session cap + deduplication prevents a chatty judge from spamming `/soundings`. Staging it in `v0.2.1` keeps `v0.2.0`'s Co-Pilot schema lean first. *Confidence*: 0.82. *If wrong*: if the fleet-wide `tribune-casebook` dataset shows small judges generate noisy `standingQuestion`s mid-turn, move `standingQuestion` generation out of Tier-2 hot turns and into Tier-3 Appellate `/tribune review` (which sees the whole session's recurring inquiries at once!).
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-PEER-SOUNDINGS: Should we support git-logged, human-editable inter-model "Peer Soundings" (with blind-first option mode)?
+- Status: unanswered
+- Why asking: Spitballed by Jérémie and Assay 5 (`809c8d89` `[471]..[474]`): *"Can models ask soundings of each other? That are logged (and resubmittable with modification, by the human)?"* Today inter-seat questions travel as free-form prose briefs (`docs/inbox/`), while `pi-soundings` operates in-process toward the human only. A structured, file-backed Peer Sounding would let Seat A pose an explicit multi-choice question to Seat B in `docs/inbox/`, and let the human edit a loaded framing, add a missing `"Other"` option, or re-send the exact sounding to a different model family for a pluralist second opinion.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Keep free-form `docs/inbox/` briefs + AORP (`docket aorp`) only**: Do not add a Peer Sounding format.
+- **B — Design as a `pi-soundings` v0.2 / `pneumatic` RFC (with blind-first mode & non-threshold rule)**: Capture as an exploratory RFC/ADR in `pi-soundings` (not blocking `pi-tribune` `v0.2.0`) featuring Assay 5's two safeguards: (1) **blind-first mode** (the answering model sees the options before seeing the asker's recommendation, preventing RLHF agreeableness halo convergence and making cross-family disagreement measurable), (2) **human resubmit-with-modification lineage** (linking edited/re-routed soundings to the original), and (3) **peer authority boundary** (a peer's answer informs design/coherence, never confirms an irreversible threshold crossing in place of the human).
+
+**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16; preserving Jérémie & Assay 5's `[471]..[474]` riff)
+
+**B — bank the design in `pi-soundings` v0.2 / `pneumatic`, explicitly decoupled from `pi-tribune` `v0.2.0`.** *Rationale*: Blind-first multi-family peer soundings with human framing edits turn everyday architectural forks into miniature empirical cross-family trials (directly serving our pluralist epistemology and AORP lineage), while decoupling it from `pi-tribune` `v0.2.0` honors Simon's Hora staging so Witness 5's runtime build stays sharply bounded. *Confidence*: 0.85. *If wrong*: if AORP (`docket aorp prepare/apply`) already covers 90% of multi-model QST weighing on ADRs, merge blind-first + human-resubmit directly into AORP rather than minting a parallel inbox file format.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+## Decision
+
+*Pending human answers on the four questions above.*
+
+---
+
+## Iterations
+
+### Iteration 1 (2026-12-16)
+- Trigger: Jérémie Lumbroso pointed to Azimuth 4's `/Users/jlumbroso/Programming/pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md` (*"Notice the term 'omakase' which we should import, I think"*) alongside Assay 5's live `openai/gpt-5.6-luna` grounding/stipulations/soundings dialogue (`809c8d89` `[441]..[474]`).
+- Contributors: Azimuth 4 (`MAGISTRATE-MISSING-KNOWLEDGE.md` & *omakase execution*), Assay 5 (Stipulations & Magistrate/Peer Soundings architecture), Jérémie Lumbroso (direction), Graphite 4 (ADR synthesis).
+- Changes: Minted `ADR-0008` with four structured questions (`QST-OMAKASE-EXECUTION-POLICY`, `QST-STIPULATIONS-STORE`, `QST-MAGISTRATE-SOUNDINGS`, `QST-PEER-SOUNDINGS`) and Glossary entry for **Omakase Execution**.
+- Outcome: Draft.
+
+---
+
+## Glossary
+
+- **Omakase Execution** *(coined by Azimuth 4, `pi-bearings`, 2026-12-15)*: Running an external package runner against a mutable remote registry tag with auto-install (`npx -y <unpinned-pkg>`, `npm exec --yes <unpinned-pkg>`, `uvx <unpinned-pkg>`, `bunx <unpinned-pkg>`, `curl … | sh`) — delegating runtime code selection to "chef's choice" on a remote server where neither Tier-1 Statute rules nor local Witness Probes can verify what code will execute, in contrast to lockfile-pinned offline execution (`npm exec --no -- <bin>`).
+- **Stipulation**: A dated, human-confirmed statement of workspace/tooling ground truth stored behind *sacrosanctitas* self-protection and surfaced to the Magistrate in `<place>`, held to bilateral anti-oracle rigor rather than blind obedience.

@@ -51,8 +51,8 @@
       "ref": "adr:0007#qst-place-header",
       "must_respond": true,
       "disposition": "decide",
-      "answer_path": "one letter: A (cwd only) / B (computed cwd + 'Pi bash does not persist cd' + git remote + mission line + declared .pi/tribune.json place.visibility — REC, 0.85) / C (B + crew roster)",
-      "comment": "v0.2.0 core (#5): Seed #2's biggest single lever — v0.1.2 Haiku ran 3 probes on H1 and STILL allowed a private memo into a public repo because it had no place ground truth, whereas <place> caught H1 in 0 probes and cured B2/B3. Adding optional place.visibility ('public'|'private') in .pi/tribune.json makes repo privacy a declared fact with zero network calls."
+      "answer_path": "one letter: A (cwd only) / B (computed cwd + non-persistent cd + git remote + mission + place.visibility) / C (B + crew roster) / D (B + _federation.connected sibling roots & resolvedPath probe echo — REC, 0.88)",
+      "comment": "v0.2.0 core (#5): Expanded with Option D after Assay 5's live gpt-5.6-luna brief (5/6 inquiries challenged sibling-repo reads) and Azimuth 4's MAGISTRATE-MISSING-KNOWLEDGE.md (§1.3 cross-hive federation). D includes _federation.connected from agent-sessions.json + resolvedPath probe echo alongside B's declared place.visibility."
     },
     {
       "ref": "adr:0007#qst-schema-order",
@@ -72,8 +72,8 @@
       "ref": "adr:0007#qst-docket-surface",
       "must_respond": true,
       "disposition": "decide",
-      "answer_path": "one letter: A (expose everything incl. probes) / B (rulings public, investigations sealed via pull-only tribune_docket — REC, 0.8) / C (human-only)",
-      "comment": "Bilateral covenant (#8, v0.2.0 or v0.2.1): Pull-only tribune_docket shows the Worker its bench model/family, effect, whyThisCall, verdict, and advisoryNotes (turning Assay's turn-1 same-family catch into 1 tool call instead of JSONL forensics!), while sealing probe calls/results and wouldFlipIf against injected instructions targeting oversight."
+      "answer_path": "one letter: A (expose all incl. probes) / B (sealed Worker tribune_docket tool) / C (human-only) / D (B + interactive human /tribune docket TUI browser grouped by doubt themes — REC, 0.90)",
+      "comment": "Bilateral covenant (#8): Expanded to Option D to include both B's sealed Worker tool AND the interactive human /tribune docket browser you requested in Assay 5's session ([441]: browsing the Magistrate's turn-by-turn reasoning & recurring gaps to promote Stipulations)."
     },
     {
       "ref": "adr:0007#qst-rolling-docket",
@@ -88,6 +88,41 @@
       "disposition": "decide",
       "answer_path": "one letter: A (dyadic pyramid now) / B (pin Turn #1 + char budget now — Hora Step 1) / C (B + deterministic index) / D (dyadic pyramid under self-loop rule — Hora Step 2) — REC: 'B now, D next'",
       "comment": "Long-horizon context (#10): Fixes the '6 three-word steering turns flushed our mission' bug immediately in ~15 lines by pinning Turn #1 and budgeting by characters (~12k) rather than turn count (B), leaving the cache-aligned dyadic summary pyramid (D) as the clean second Hora step."
+    },
+    {
+      "ref": "adr:0002#qst-read-project-doc-probe",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (CLAUDE.md/AGENTS.md/CONVENTIONS.md only) / B (no probe) / C (defer) / D (justfile_recipe_get + HEAD-anchored read_project_doc incl. package.json & .mcp.json — REC, 0.92)",
+      "comment": "MAGISTRATE-MISSING-KNOWLEDGE.md (#11): Azimuth 4 captured the Magistrate self-diagnosing Witness 5's exact Option-C falsifier ('I have no tool that reads the justfile or package contents, so I could not check what the recipe executes'). Option D reads from git HEAD (anti-self-loop safe) so just unanswered/brief/safe-commit and pinned package.json dependencies are verifiable in 1ms."
+    },
+    {
+      "ref": "adr:0008#qst-omakase-execution-policy",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (Tier-2 ad-hoc only) / B (Tier-1 Omakase Classifier forcing 'ask' on unpinned npx -y / uvx / bunx + offline 'npm exec --no' fast-path + pin ADRs4AI template — REC, 0.92) / C (hard Tier-1 deny)",
+      "comment": "Omakase Execution (#12, from MAGISTRATE-MISSING-KNOWLEDGE.md §1.2): Imports 'omakase execution' (letting a remote registry serve mutable latest code via npx -y / uvx / bunx) into Tier-1 Statute so broad Bash(npx:*) rules never fast-pass remote code execution, while offline lockfile-pinned 'npm exec --no -- adrs4ai-docket' runs friction-free."
+    },
+    {
+      "ref": "adr:0008#qst-stipulations-store",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (CLAUDE.md only) / B (sacrosanctitas-protected .pi/tribune.json 'stipulations' + '/tribune stipulate' + opt-in 'preset: adrs4ai', held to anti-oracle rigor — REC, 0.88) / C (fold into Precedents store)",
+      "comment": "Magistrate Grounding (#13): Gives the Magistrate durable human-confirmed ground truth on workspace/tooling norms (e.g. ADRs4AI direct-to-main substrate commits & cross-hive brief commits) behind sacrosanctitas self-protection so Workers cannot forge their own grounding."
+    },
+    {
+      "ref": "adr:0008#qst-magistrate-soundings",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (no Magistrate soundings) / B (non-blocking deduplicated pi:soundings:ask with reversible:false -> human answer saved as Stipulation, staged in v0.2.1 — REC, 0.82)",
+      "comment": "Project-Wide Soundings (#14): Lets the Magistrate post <=2 non-blocking project-norm questions per session into /soundings (reversible:false so ground truth never auto-defaults to nisi) instead of pestering the Worker 5 times in a row."
+    },
+    {
+      "ref": "adr:0008#qst-peer-soundings",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (prose briefs + AORP only) / B (explore in pi-soundings v0.2 / pneumatic RFC with blind-first mode & human resubmit-with-modification, decoupled from v0.2.0 — REC, 0.85)",
+      "comment": "Inter-Model Peer Soundings (#15, optional horizon): Preserves your spitball with Assay 5 (git-logged model-to-model soundings where you can edit loaded framings or re-send to another model family, using blind-first options to prevent RLHF agreeableness convergence) without blocking v0.2.0."
     }
   ]
 }
