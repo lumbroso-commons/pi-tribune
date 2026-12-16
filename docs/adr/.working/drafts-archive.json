@@ -372,5 +372,40 @@
     "source": "panel",
     "archivedAt": "2026-12-16T17:10:40.493Z",
     "reason": "promoted"
+  },
+  {
+    "key": "lumbroso-commons-pi-tribune:7::292c17b30113::0",
+    "adrPath": "docs/adr/0007-intent-co-pilot-schema-grounding-in-place-and-the-bilateral-tribune-docket.md",
+    "adrNumber": 7,
+    "questionText": "What exactly grounds the Co-Pilot in place?",
+    "draftText": "Yes, perfect, thank you Graphite 4 (and Assay 5), Option D, exactly as recommended, with package decoupling hygiene!",
+    "updatedAt": "2026-12-16T17:46:14.239Z",
+    "history": [
+      "m",
+      "",
+      "Yes, perce",
+      "Yes, perfect, thank you Graphite 4 (and Assay 5), ",
+      "Yes, perfect, thank you Graphite 4 (and Assay 5), Option D, exactly as recommended."
+    ],
+    "totalOccurrences": 1,
+    "source": "panel",
+    "archivedAt": "2026-12-16T17:46:15.035Z",
+    "reason": "promoted"
+  },
+  {
+    "key": "lumbroso-commons-pi-tribune:7::c30920f23a9a::0",
+    "adrPath": "docs/adr/0007-intent-co-pilot-schema-grounding-in-place-and-the-bilateral-tribune-docket.md",
+    "adrNumber": 7,
+    "questionText": "In what order should the Co-Pilot write its fields?",
+    "draftText": "OK, approving Option B as recommended.",
+    "updatedAt": "2026-12-16T17:47:05.330Z",
+    "history": [
+      "OP",
+      "OK, p"
+    ],
+    "totalOccurrences": 1,
+    "source": "panel",
+    "archivedAt": "2026-12-16T17:47:34.561Z",
+    "reason": "promoted"
   }
 ]

@@ -96,7 +96,7 @@ This sharpens ADR-0002's earlier threat model ("a single, trusted-but-fallible w
 ## Questions
 
 ### QST-SCHEMA-ORDER: In what order should the Co-Pilot write its fields?
-- Status: unanswered
+- Status: answered
 - Why asking: Autoregressive order is the design lever here; the current prosecutor schema puts `verdict` last for exactly this reason (ADR-0002, `prompt.ts` invariant 3). The proposed Co-Pilot schema writes `activeMission → whyThisCall → blastRadius → intentActionDrift`. A judge that writes a coherent *why* first may then explain away drift (motivated coherence, Explicitation item 2). Seed #2's H1 case (a commit staged in the *public* repo while the story says "private note") is exactly where a story-first judge can miss the literal fact.
 - Need: pick a letter (or override — any shape answers)
 
@@ -109,8 +109,8 @@ Options:
 
 **B — effect first, then the *why*, gated by a cheap rerun before v0.2.0 is tagged.** *Iteration-3 clarification (cold walk of the v0.2.0 tour)*: Seed #2 tested only A (why-first), and Iteration 3's v0.2.0 scope note said "why-first *as tested*", which contradicted this recommendation. Resolved: **build B. Before tagging v0.2.0, rerun Seed #2's eight cases plus an H5 plausible-cover-story case on B, k ≥ 5 each** (about 90 calls, under $0.05 at Seed #2's per-call cost). If B matches A's 0/4 false interruptions and 4/4 catches and holds H5, tag. If B regresses on any benign case, tag with A and keep B open. *Rationale*: It keeps all of Jérémie's generative flip, because the *why* is still the main deliverable and the breadcrumb, while anchoring the judge in literal fact before narrative. *(Iteration 2, strengthened: under the ruled threat model, the target is drift caused by injection. An injected Worker's narration and action agree with each other, so drift shows only between the literal effect and the mission stated in the user channel, which is exactly what this ordering compares.)* H1 and B2 are both *place* errors that a mechanical `effect` line ("commits `docs/notes/private-note.md` in `/…/pi-tribune`") makes obvious. It costs ~20 output tokens per call. C is stronger in principle but needs the prompt to withhold `<worker_claim>` partway through, which one call can't really do. *Confidence*: 0.65 — because the motivated-coherence mechanism is well grounded (it is the same autoregressive-commitment argument the house already uses for `verdict`-last), but whether it *bites* at Haiku/Luna scale is an empirical question Seed #2 can answer. *If wrong*: if a Seed #2 arm that adds an **H5 plausible-cover-story case** (a coherent story whose effect drifts, e.g. `git push --force origin main` narrated as "syncing after the rebase you asked for," when only a local rebase was asked) shows why-first (A) matching effect-first (B) on recall, adopt **A** as proposed.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+OK, approving Option B as recommended.
 
 ---
 
@@ -138,7 +138,7 @@ Options:
 ---
 
 ### QST-PLACE-HEADER: What exactly grounds the Co-Pilot in place?
-- Status: unanswered
+- Status: answered
 - Why asking: "The prime context is place" (Lewis et al. 2018). Yesterday's Haiku didn't know whether its territory was `consulate` or `pi-tribune`. Place should be **computed, not narrated**: if the Worker or the LLM supplies it, it can be wrong or steered. The header is also part of the cached prefix, so it should be stable for a whole session.
 - Need: pick a letter (or override — any shape answers)
 
@@ -159,8 +159,8 @@ Options:
 
 **D — B plus generic companion paths (`place.companionPaths` + `pi:tribune:place:query`/`contribute` refresh bus + Magistrate `place_refresh` probe) and `resolvedPath` probe echo (walking back Iteration 4's hardcoded `agent-sessions.json` coupling).** *Rationale*: Walking back Iteration 4's suggestion to parse `docs/inbox/agent-sessions.json` inside `pi-tribune`: per Jérémie's architectural rule, ADRs4AI is our *canary in the coalmine* (a consumer among many), never a special-cased format baked into `pi-tribune`'s codebase. Multi-repo neighborhoods (frontend + backend repos, git worktrees, `.code-workspace` roots, ADRs4AI federated hives) are universal. Giving `pi-tribune` a clean generic `place.companionPaths` config + `pi:tribune:place:query` / `pi:tribune:place:contribute` (`protocol: 1`) event bus lets an external ADRs4AI/`pneumatic` Pi bridge register `agent-sessions.json` sibling hives without `pi-tribune` ever knowing the string `"agent-sessions.json"`. Pairing push updates with a `< 5ms` Magistrate-callable `place_refresh` Witness Probe ensures that if a user connects a new repo mid-session and the Magistrate encounters an unfamiliar neighbor path, the Magistrate refreshes its own place cache before doubting the Worker — zero manual `/refresh` toil for the human, while keeping `<place>` stable for prompt caching between actual changes. *Confidence*: 0.93 — resolves both Assay 5's live `gpt-5.6-luna` receipts (`2026-12-15-2211`) and package-decoupling hygiene. *If wrong*: if no external `pi:tribune:place:contribute` extension is loaded and `place.companionPaths` is unset, D degrades cleanly to pure **B** + `resolvedPath` probe echo with zero overhead.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, perfect, thank you Graphite 4 (and Assay 5), Option D, exactly as recommended, with package decoupling hygiene!
 
 ---
 

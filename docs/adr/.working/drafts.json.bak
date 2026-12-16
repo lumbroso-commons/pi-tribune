@@ -55,12 +55,12 @@
     "source": "panel"
   },
   {
-    "key": "lumbroso-commons-pi-tribune:7::292c17b30113::0",
-    "adrPath": "docs/adr/0007-intent-co-pilot-schema-grounding-in-place-and-the-bilateral-tribune-docket.md",
-    "adrNumber": 7,
-    "questionText": "What exactly grounds the Co-Pilot in place?",
-    "draftText": "",
-    "updatedAt": "2026-12-16T17:22:51.145Z",
+    "key": "lumbroso-commons-pi-tribune:2::4c85cfcfd9ba::0",
+    "adrPath": "docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md",
+    "adrNumber": 2,
+    "questionText": "Should the Magistrate also get a read-only `read_project_doc({ path })` probe, restricted to governance files (`CLAUDE.md`/`AGENTS.md`/`CONVENTIONS.md`), to verify a Worker's claim about a standing project rule?",
+    "draftText": "mm",
+    "updatedAt": "2026-12-16T17:55:39.127Z",
     "history": [
       "m"
     ],
