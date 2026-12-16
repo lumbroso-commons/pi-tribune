@@ -45,6 +45,7 @@ import type { CaseLedgerRecord, PostExecutionOutcomeRecord } from "./ledger/type
 import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
 import { selectBenchModel } from "./magistrate/bench.ts";
 import { loadMagistrateConfig } from "./magistrate/config.ts";
+import { findUnresolvedInquiryRepeat } from "./magistrate/context.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
 import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "./precedents/store.ts";
@@ -653,6 +654,24 @@ export default function (pi: ExtensionAPI) {
 
     if (result.disposition === "allow") {
       return finish(undefined);
+    }
+
+    // A bare, unanswered repeat of the exact call the Magistrate already
+    // inquired about needs no judgment at all -- it's the literal
+    // steerable-Worker case "inquire" exists to catch, not a case for the
+    // model's own discretion (Assay 5's live catch, 2026-12-15, reproduced
+    // 4 times dogfooding pi-soundings: in practice the Magistrate resolved
+    // that ambiguity as "allow"). Checked deterministically, before the
+    // Magistrate is ever consulted again, so it can't happen regardless of
+    // which model is sitting as Magistrate this session.
+    const repeatedInquiry = findUnresolvedInquiryRepeat(ctx.sessionManager.getBranch(), event.toolName, event.input);
+    if (repeatedInquiry !== undefined) {
+      // Reused byte-identical to the original inquiry, not appended to —
+      // `findUnresolvedInquiryRepeat`'s own `startsWith(INQUIRE_MARKER)`
+      // check (and `priorTribuneInquiries`' own scan) must keep matching
+      // this exact block on a second, third, ... repeat without the text
+      // growing a new suffix each time.
+      return finish({ block: true, reason: repeatedInquiry });
     }
 
     // "ask": consult the Tier-2 Magistrate before falling back to a direct

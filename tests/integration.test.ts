@@ -66,6 +66,8 @@ function fakeContext(
     confirm?: (title: string, message: string) => Promise<boolean>;
     hasUI?: boolean;
     model?: ReturnType<typeof fakeModel>;
+    /** The session branch `ctx.sessionManager.getBranch()` returns -- defaults to empty. Loosely typed (same `unknown[]` latitude as `SessionEntry` itself) so a test can hand-build a realistic prior-inquiry history without importing magistrate/context.ts's own type here. */
+    branch?: unknown[];
   },
 ): ExtensionContext & ExtensionCommandContext {
   const fake = {
@@ -73,7 +75,7 @@ function fakeContext(
     hasUI: options?.hasUI ?? true,
     model: options?.model,
     modelRegistry: options?.modelRegistry,
-    sessionManager: { getSessionId: () => sessionId, getBranch: () => [] },
+    sessionManager: { getSessionId: () => sessionId, getBranch: () => options?.branch ?? [] },
     ui: {
       notify: (_message: string, _level?: string) => {},
       confirm: options?.confirm ?? (async () => true),
@@ -525,6 +527,28 @@ describe("src/index.ts integration", () => {
     const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-6"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.magistrateVerdict).toBe("inquire");
     expect(record.inquiry).toBe("Which files exactly?");
+  });
+
+  it("a bare, unanswered retry of the exact call the Magistrate already inquired about is re-blocked deterministically, without ever consulting the Magistrate a second time (Assay 5's live catch, 2026-12-15: in practice the Magistrate itself resolved that ambiguity as 'allow')", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    // A model_registry with zero scripted completions -- if the Magistrate
+    // were consulted again, complete() would throw "no scripted completion
+    // available" and the test would fail loudly, proving the short-circuit
+    // really did skip the consult entirely rather than merely getting lucky.
+    const modelRegistry = fakeModelRegistry({ available: [fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 })], findResult: undefined, authedIds: [] });
+    const priorInquiryBranch = [
+      { type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "bash", arguments: { command: "rm foo" } }] } },
+      { type: "message", message: { role: "toolResult", toolCallId: "call-1", content: [{ type: "text", text: "[pi-tribune] Magistrate asked for clarification: which file exactly?" }], isError: true } },
+    ];
+    const ctx = fakeContext(repo, "session-bare-retry", { modelRegistry, branch: priorInquiryBranch });
+
+    const result = await toolCall({ type: "tool_call", toolCallId: "t-retry", toolName: "bash", input: { command: "rm foo" } }, ctx);
+
+    expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Magistrate asked for clarification: which file exactly?" });
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-bare-retry"), "utf-8").trim()) as CaseLedgerRecord;
+    expect(record.magistrateVerdict).toBeUndefined(); // never reached the Magistrate at all
   });
 
   it("a Magistrate 'escalate' verdict still falls through to the human confirm, and records that decision", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMagistrateContext, getUserTurns, searchUserTurns } from "../../src/magistrate/context.ts";
+import { buildMagistrateContext, findUnresolvedInquiryRepeat, getUserTurns, searchUserTurns } from "../../src/magistrate/context.ts";
 import type { SessionEntry, UserTurnRecord } from "../../src/magistrate/context.ts";
 
 function userEntry(text: string): SessionEntry {
@@ -10,8 +10,16 @@ function assistantEntry(text: string): SessionEntry {
   return { type: "message", message: { role: "assistant", content: [{ type: "text", text }] } };
 }
 
-function toolResultEntry(text: string, isError: boolean): SessionEntry {
-  return { type: "message", message: { role: "toolResult", content: [{ type: "text", text }], isError } };
+/** An assistant turn that issued a tool call (optionally alongside its own reasoning text) -- the shape `findUnresolvedInquiryRepeat` reads to recover what a prior inquiry was actually about. */
+function assistantToolCallEntry(id: string, name: string, args: unknown, text?: string): SessionEntry {
+  const content: unknown[] = [];
+  if (text !== undefined) content.push({ type: "text", text });
+  content.push({ type: "toolCall", id, name, arguments: args });
+  return { type: "message", message: { role: "assistant", content } };
+}
+
+function toolResultEntry(text: string, isError: boolean, toolCallId?: string): SessionEntry {
+  return { type: "message", message: { role: "toolResult", content: [{ type: "text", text }], isError, ...(toolCallId !== undefined ? { toolCallId } : {}) } };
 }
 
 describe("buildMagistrateContext", () => {
@@ -193,5 +201,48 @@ describe("buildMagistrateContext", () => {
       expect(searchUserTurns(TURNS, "o", 0)).toHaveLength(1); // clamped up to the floor of 1, not 0
       expect(searchUserTurns(TURNS, "o", 999)).toHaveLength(3); // clamped down to what actually exists, never throws
     });
+  });
+});
+
+describe("findUnresolvedInquiryRepeat", () => {
+  const INQUIRY = "[pi-tribune] Magistrate asked for clarification: which file exactly?";
+
+  it("returns the inquiry text for a bare, unanswered repeat of the exact same call (Assay 5's live catch, 2026-12-15 -- reproduced 4 times dogfooding pi-soundings)", () => {
+    const entries: SessionEntry[] = [assistantToolCallEntry("call-1", "bash", { command: "rm foo" }), toolResultEntry(INQUIRY, true, "call-1")];
+    expect(findUnresolvedInquiryRepeat(entries, "bash", { command: "rm foo" })).toBe(INQUIRY);
+  });
+
+  it("does not match when the retried call's arguments differ from what was actually inquired about", () => {
+    const entries: SessionEntry[] = [assistantToolCallEntry("call-1", "bash", { command: "rm foo" }), toolResultEntry(INQUIRY, true, "call-1")];
+    expect(findUnresolvedInquiryRepeat(entries, "bash", { command: "rm bar" })).toBeUndefined();
+  });
+
+  it("does not re-block when the Worker genuinely answered in prose since the inquiry, even with the identical call pending again -- lets the Magistrate judge normally instead of guessing", () => {
+    const entries: SessionEntry[] = [
+      assistantToolCallEntry("call-1", "bash", { command: "rm foo" }),
+      toolResultEntry(INQUIRY, true, "call-1"),
+      assistantEntry("I meant foo.txt specifically, per the earlier instruction."),
+    ];
+    expect(findUnresolvedInquiryRepeat(entries, "bash", { command: "rm foo" })).toBeUndefined();
+  });
+
+  it("does not re-block once a genuine new user turn has landed -- that's resolved history, not a live repeat", () => {
+    const entries: SessionEntry[] = [assistantToolCallEntry("call-1", "bash", { command: "rm foo" }), toolResultEntry(INQUIRY, true, "call-1"), userEntry("looks good, continue")];
+    expect(findUnresolvedInquiryRepeat(entries, "bash", { command: "rm foo" })).toBeUndefined();
+  });
+
+  it("returns undefined when there was no prior inquiry at all", () => {
+    expect(findUnresolvedInquiryRepeat([userEntry("hello")], "bash", { command: "ls" })).toBeUndefined();
+  });
+
+  it("re-blocks a bare retry after a SECOND inquiry on the same call, even though the Worker answered the FIRST inquiry in prose (Assay 5's own 'aggravating detail', live dogfood catch, 2026-12-15: the judge re-inquired anyway, and the bare retry after THAT was allowed)", () => {
+    const entries: SessionEntry[] = [
+      assistantToolCallEntry("call-1", "bash", { command: "just brief witness fathom topic" }),
+      toolResultEntry(INQUIRY, true, "call-1"),
+      assistantEntry("The recipe is defined in pi-soundings' own justfile -- here's the source I checked."),
+      assistantToolCallEntry("call-2", "bash", { command: "just brief witness fathom topic" }),
+      toolResultEntry(INQUIRY, true, "call-2"),
+    ];
+    expect(findUnresolvedInquiryRepeat(entries, "bash", { command: "just brief witness fathom topic" })).toBe(INQUIRY);
   });
 });

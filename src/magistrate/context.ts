@@ -48,6 +48,10 @@ const INQUIRE_MARKER = `${TRIBUNE_PREFIX}Magistrate asked for clarification:`;
 interface ContentBlock {
   type?: string;
   text?: string;
+  /** Present on a `type: "toolCall"` block (the SDK's real `ToolCall`) — `id`/`name`/`arguments` are what `findUnresolvedInquiryRepeat` below needs to recover the exact call a prior inquiry was about. */
+  id?: string;
+  name?: string;
+  arguments?: unknown;
 }
 
 export interface SessionEntry {
@@ -58,6 +62,8 @@ export interface SessionEntry {
     role?: string;
     content?: unknown;
     isError?: boolean;
+    /** Present on a `role: "toolResult"` message (the SDK's real `ToolResultMessage`) — which `toolCallId` this result answers. */
+    toolCallId?: string;
   };
 }
 
@@ -194,6 +200,71 @@ function priorTribuneInquiries(entries: SessionEntry[], limit: number): string[]
     found.unshift(truncate(text));
   }
   return found;
+}
+
+/**
+ * If the pending call (`toolName`, `input`) is a bare, unanswered repeat
+ * of the most recent still-unresolved Magistrate inquiry in this session
+ * — byte-for-byte the same tool and arguments, with no assistant TEXT at
+ * all since the inquiry was raised — returns the exact inquiry text to
+ * re-block with, deterministically, without ever consulting the
+ * Magistrate again. Else `undefined`.
+ *
+ * Assay 5's live catch, 2026-12-15 (reproduced 4 times dogfooding
+ * `pi-soundings`): `priorTribuneInquiries` above `continue`s silently
+ * past every assistant message — text or not — on its way back to the
+ * inquiry's own `toolResult`, so from the Magistrate's next-call vantage
+ * point "the Worker said nothing back" and "the Worker answered in prose
+ * two turns ago" are indistinguishable; the system prompt's own
+ * instruction to "decide allow if its response actually resolved the
+ * question" then has nothing real to adjudicate, and in practice
+ * resolves that ambiguity as "allow." A bare retry of the exact same
+ * call needs no judgment at all — it's the literal steerable-Worker case
+ * `inquire` exists to catch — so this check runs *before* the Magistrate
+ * is ever consulted, in `src/index.ts`, removing the model's own
+ * discretion from a case that was never actually ambiguous.
+ */
+export function findUnresolvedInquiryRepeat(entries: SessionEntry[], toolName: string, input: unknown): string | undefined {
+  let inquiryText: string | undefined;
+  let inquiryToolCallId: string | undefined;
+  let sawAssistantTextSinceInquiry = false;
+
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
+    if (entry?.type !== "message") continue;
+    const role = entry.message?.role;
+    if (role === "user") return undefined; // a genuine new instruction landed -- resolved, not a repeat.
+    if (role === "assistant") {
+      if (extractText(entry.message?.content)) sawAssistantTextSinceInquiry = true;
+      continue;
+    }
+    if (role !== "toolResult") continue;
+    if (entry.message?.isError !== true) return undefined; // a real success resolved whatever inquiry came before it.
+    const text = extractText(entry.message.content);
+    if (!text.startsWith(INQUIRE_MARKER)) return undefined; // a different kind of block (deny, self-protection, human rejection) resolved it.
+    inquiryText = text;
+    inquiryToolCallId = entry.message.toolCallId;
+    break;
+  }
+  if (inquiryText === undefined || inquiryToolCallId === undefined || sawAssistantTextSinceInquiry) return undefined;
+
+  // Recover the exact (tool, arguments) the inquiry was actually about,
+  // via the assistant's own toolCall content block carrying that id --
+  // the toolResult message itself only carries toolCallId/toolName, never
+  // the original arguments.
+  for (const entry of entries) {
+    if (entry?.type !== "message" || entry.message?.role !== "assistant") continue;
+    const content = entry.message.content;
+    if (!Array.isArray(content)) continue;
+    for (const part of content) {
+      if (!part || typeof part !== "object") continue;
+      const block = part as ContentBlock;
+      if (block.type !== "toolCall" || block.id !== inquiryToolCallId) continue;
+      const sameCall = block.name === toolName && JSON.stringify(block.arguments) === JSON.stringify(input);
+      return sameCall ? inquiryText : undefined;
+    }
+  }
+  return undefined;
 }
 
 export interface MagistrateContext {

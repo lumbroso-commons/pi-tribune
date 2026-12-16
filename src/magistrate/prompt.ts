@@ -23,11 +23,13 @@ import { SOUNDING_RESOLUTION_GET_PROBE } from "./soundings-contract.ts";
 
 const PROBE_SCHEMAS: Record<string, { description: string; parameters: object }> = {
   path_stat: {
-    description: "Check whether a path exists and, if so, its kind (file/dir/symlink), size, and last-modified time — without following a trailing symlink.",
+    description:
+      'Check whether a path exists and, if so, its kind (file/dir/symlink), size, and last-modified time — without following a trailing symlink. Pass a "~/..." path or a relative one exactly as the Worker wrote it — this probe resolves "~" to the real home directory and a relative path against the real cwd itself; do not substitute your own guessed absolute path (e.g. a sandbox convention like "/home/<user>/...") for it, or you will be checking a path that was never the one in question.',
     parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
   },
   dir_entries: {
-    description: "List the names of entries directly inside a directory.",
+    description:
+      'List the names of entries directly inside a directory. Pass a "~/..." path or a relative one exactly as the Worker wrote it — this probe resolves "~" to the real home directory and a relative path against the real cwd itself; do not substitute your own guessed absolute path for it.',
     parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
   },
   git_staged_files: {

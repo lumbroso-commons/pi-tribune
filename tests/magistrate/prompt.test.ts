@@ -120,6 +120,16 @@ describe("witnessProbeTools", () => {
     expect(pathStat?.parameters).toMatchObject({ required: ["path"] });
   });
 
+  it("teaches path_stat/dir_entries to pass a ~/relative path through as-is, never a guessed absolute substitute (Assay 5's live catch, 2026-12-15: the Magistrate itself called path_stat with a fabricated \"/home/oai/...\" path instead of the real \"~/...\" one, got {exists: false}, and concluded the Worker's own path claim didn't resolve)", () => {
+    clearWitnessProbes();
+    registerBuiltinWitnessProbes();
+    const tools = witnessProbeTools();
+    const pathStat = tools.find((t) => t.name === "path_stat");
+    const dirEntries = tools.find((t) => t.name === "dir_entries");
+    expect(pathStat?.description).toContain("do not substitute your own guessed absolute path");
+    expect(dirEntries?.description).toContain("do not substitute your own guessed absolute path");
+  });
+
   it("still declares a usable (if generic) tool for a probe this prompt doesn't have a hand-written schema for", () => {
     clearWitnessProbes();
     registerWitnessProbe("some_future_probe", () => ({ ok: true, durationMs: 0 }));
