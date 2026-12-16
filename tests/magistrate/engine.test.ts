@@ -12,7 +12,7 @@ import { registerBuiltinWitnessProbes } from "../../src/witnesses/probes.ts";
 import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeEventBus, fakeModel, fakeModelRegistry, verdictJsonText } from "./fixtures.ts";
 
 const EVENT = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "git restore --staged ." } };
-const CONTEXT = { verifiedUserTurns: "clean up my staged changes", workerClaim: "the index only has test fixtures staged", allUserTurns: [] };
+const CONTEXT = { userChannel: "clean up my staged changes", workerClaim: "the index only has test fixtures staged", allUserTurns: [] };
 const BENCH_MODEL = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
 
 describe("runMagistrateDialectic", () => {
@@ -144,7 +144,7 @@ describe("runMagistrateDialectic", () => {
 
   it("answers user_turn_get from the live session's own verified user turns, bypassing the global witness-probe registry entirely (ADR-0002 Iteration 20, Jérémie's architectural direction)", async () => {
     const contextWithHistory = {
-      verifiedUserTurns: "(Showing turns #3..#3 of 3 verified user turns in this session. Earlier turns can be audited via user_turn_get or user_turn_search.)\n---\n[User Turn #3 · 00:00:30]\nwait, no offense, go ahead",
+      userChannel: "(Showing turns #3..#3 of 3 verified user turns in this session. Earlier turns can be audited via user_turn_get or user_turn_search.)\n---\n[User Turn #3 · 00:00:30]\nwait, no offense, go ahead",
       workerClaim: "launching the founding recruit per the user's earlier commission",
       allUserTurns: [
         { turnNumber: 1, text: "go ahead and found the recruit across specimen, pi-tribune, and pi-gear", timeLabel: "00:00:10" },
@@ -174,7 +174,7 @@ describe("runMagistrateDialectic", () => {
 
   it("answers user_turn_search by case-insensitive substring across every verified user turn, not just the shown window", async () => {
     const contextWithHistory = {
-      verifiedUserTurns: "irrelevant for this test",
+      userChannel: "irrelevant for this test",
       workerClaim: "citing an earlier commission",
       allUserTurns: [
         { turnNumber: 1, text: "please recruit a founding agent for the specimen repo", timeLabel: "00:00:10" },
@@ -360,7 +360,7 @@ describe("runMagistrateDialectic", () => {
       // instead of actually answering -- clearWitnessProbes() here makes
       // that failure mode impossible to miss.
       clearWitnessProbes();
-      const contextWithHistory = { verifiedUserTurns: "x", workerClaim: "y", allUserTurns: [{ turnNumber: 1, text: "approved", timeLabel: "00:00:01" }] };
+      const contextWithHistory = { userChannel: "x", workerClaim: "y", allUserTurns: [{ turnNumber: 1, text: "approved", timeLabel: "00:00:01" }] };
       const registry = fakeModelRegistry({
         available: [BENCH_MODEL],
         findResult: undefined,
@@ -378,7 +378,7 @@ describe("runMagistrateDialectic", () => {
     });
 
     it("user_turn_get fails cleanly (never throws) for a turn number that doesn't exist in this session", async () => {
-      const contextWithHistory = { verifiedUserTurns: "x", workerClaim: "y", allUserTurns: [{ turnNumber: 1, text: "only turn", timeLabel: "00:00:01" }] };
+      const contextWithHistory = { userChannel: "x", workerClaim: "y", allUserTurns: [{ turnNumber: 1, text: "only turn", timeLabel: "00:00:01" }] };
       const registry = fakeModelRegistry({
         available: [BENCH_MODEL],
         findResult: undefined,

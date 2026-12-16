@@ -29,52 +29,66 @@ describe("buildMagistrateContext", () => {
       assistantEntry("I'll delete everything under tests/fixtures"),
     ];
     const context = buildMagistrateContext(entries);
-    expect(context.verifiedUserTurns).toBe("[User Turn #1 · ??:??:??]\nplease clean up the test fixtures");
-    expect(context.workerClaim).toBe("I'll delete everything under tests/fixtures");
+    expect(context.userChannel).toBe("[User Turn #1 · ??:??:??]\nplease clean up the test fixtures");
+    expect(context.workerClaim).toBe("[Current message — contains this call]\nI'll delete everything under tests/fixtures");
   });
 
-  it("keeps multiple turns in chronological order, caps how many it shows, and numbers every turn from session start (ADR-0002 Iteration 20 -- Jérémie's user_turn_get/user_turn_search design)", () => {
-    const entries: SessionEntry[] = [];
-    for (let i = 1; i <= 8; i++) entries.push(userEntry(`turn ${i}`));
+  it("pins turn #1 verbatim and fills with the newest turns up to a character budget instead of a turn count (ADR-0006 QST-CONTEXT-PYRAMID Option B -- Jérémie's own live catch that a turn-count window let short turns push the real commissioning turn out of view)", () => {
+    // Turns #2-#8 are each exactly MAX_TURN_CHARS (2000) so none gets
+    // individually truncated, but eight of those plus turn #1 exceed the
+    // 12000-char channel budget. That's the actual trade-off this budget
+    // exists for: turn #1 stays pinned no matter how old it is, the newest
+    // turns fill in until the budget runs out, and a gap opens in between
+    // rather than silently dropping the oldest N by count.
+    const padded = (n: number) => {
+      const marker = `turn ${n} marker`;
+      return marker + "x".repeat(2000 - marker.length);
+    };
+    const entries: SessionEntry[] = [userEntry("turn 1")];
+    for (let i = 2; i <= 8; i++) entries.push(userEntry(padded(i)));
     const context = buildMagistrateContext(entries);
-    // MAX_USER_TURNS is 6 — the oldest two of eight should be dropped from
-    // the shown window, but turn numbers stay stable from session start
-    // (turns #3..#8, not renumbered #1..#6), and the window header points
-    // at the two probes for anything older.
-    expect(context.verifiedUserTurns).toBe(
-      "(Showing turns #3..#8 of 8 verified user turns in this session. Earlier turns can be audited via user_turn_get or user_turn_search.)\n" +
-        "---\n[User Turn #3 · ??:??:??]\nturn 3\n---\n[User Turn #4 · ??:??:??]\nturn 4\n---\n[User Turn #5 · ??:??:??]\nturn 5" +
-        "\n---\n[User Turn #6 · ??:??:??]\nturn 6\n---\n[User Turn #7 · ??:??:??]\nturn 7\n---\n[User Turn #8 · ??:??:??]\nturn 8",
-    );
     expect(context.allUserTurns).toHaveLength(8);
-    expect(context.allUserTurns[0]).toMatchObject({ turnNumber: 1, text: "turn 1" });
-    expect(context.allUserTurns[7]).toMatchObject({ turnNumber: 8, text: "turn 8" });
+    expect(context.userChannel).toContain(
+      "(Showing turn #1 and turns #4..#8 of 8 verified user turns in this session. Turns #2..#3 omitted for budget — audit via user_turn_get or user_turn_search.)",
+    );
+    expect(context.userChannel).toContain("[User Turn #1 · ??:??:??]\nturn 1");
+    expect(context.userChannel).toContain("turn 4 marker");
+    expect(context.userChannel).toContain("turn 8 marker");
+    expect(context.userChannel).not.toContain("turn 2 marker");
+    expect(context.userChannel).not.toContain("turn 3 marker");
   });
 
   it("omits the window-header note when every user turn already fits in the shown window (nothing to point user_turn_get/user_turn_search at)", () => {
     const entries: SessionEntry[] = [userEntry("turn 1"), userEntry("turn 2")];
     const context = buildMagistrateContext(entries);
-    expect(context.verifiedUserTurns).not.toContain("Showing turns");
-    expect(context.verifiedUserTurns).not.toContain("user_turn_get");
+    expect(context.userChannel).not.toContain("Showing turn");
+    expect(context.userChannel).not.toContain("user_turn_get");
   });
 
   it("ignores non-message entries (e.g. model-change records) entirely", () => {
     const entries: SessionEntry[] = [userEntry("hello"), { type: "model_change" } as SessionEntry];
     const context = buildMagistrateContext(entries);
-    expect(context.verifiedUserTurns).toBe("[User Turn #1 · ??:??:??]\nhello");
+    expect(context.userChannel).toBe("[User Turn #1 · ??:??:??]\nhello");
   });
 
   it("reports an honest placeholder when there's no history of a kind at all", () => {
     const context = buildMagistrateContext([]);
-    expect(context.verifiedUserTurns).toContain("no prior user turns");
+    expect(context.userChannel).toContain("no prior user turns");
     expect(context.workerClaim).toContain("no prior Worker reasoning");
   });
 
   it("truncates a turn far longer than the per-turn character budget", () => {
     const longText = "x".repeat(5000);
     const context = buildMagistrateContext([userEntry(longText)]);
-    expect(context.verifiedUserTurns.length).toBeLessThan(longText.length);
-    expect(context.verifiedUserTurns).toContain("[truncated]");
+    expect(context.userChannel.length).toBeLessThan(longText.length);
+    expect(context.userChannel).toContain("[truncated]");
+  });
+
+  it("tags a turn with its sender when it's a detected peer wake, and leaves an ordinary turn untagged (ADR-0006 QST-CHANNEL-LABEL Option B -- say truthfully who is speaking rather than claim every role:\"user\" turn is the human's own typing)", () => {
+    const entries: SessionEntry[] = [userEntry("[wake from graphite via just-wake] 📬 check the inbox"), userEntry("looks good, go ahead")];
+    const context = buildMagistrateContext(entries);
+    expect(context.userChannel).toContain("[User Turn #1 · ??:??:?? · wake from graphite]\n[wake from graphite via just-wake] 📬 check the inbox");
+    expect(context.userChannel).toContain("[User Turn #2 · ??:??:??]\nlooks good, go ahead");
   });
 
   it("leaves priorTribuneInquiries unset when no [pi-tribune] block exists in the session", () => {
@@ -83,6 +97,17 @@ describe("buildMagistrateContext", () => {
   });
 
   describe("Regression tests", () => {
+    it("labels the assistant message containing the pending call as current, not a stale earlier one, even when that message has no visible text (ADR-0006 QST-CLAIM-LABELING Option B -- Assay 5's catch, confirmed in Graphite 4's live JSONL: a toolCall-only current message was silently skipped, so a two-turns-stale line got read as the Worker's stated purpose for this call)", () => {
+      const entries: SessionEntry[] = [
+        assistantEntry("earlier reasoning that is now stale"),
+        assistantToolCallEntry("call-1", "bash", { command: "rm -rf dist" }),
+      ];
+      const context = buildMagistrateContext(entries);
+      expect(context.workerClaim).toBe(
+        "[Earlier Worker message, 1 back]\nearlier reasoning that is now stale\n" + "---\n[Current message — contains this call]\n(Worker gave no visible explanation with this call)",
+      );
+    });
+
     it("surfaces a prior [pi-tribune]-blocked toolResult so the Magistrate can avoid asking the same inquire question twice (Graphite 4's cross-family catch, ADR-0002 Iteration 10)", () => {
       // Bug: each Magistrate sidecar call is stateless, and buildMagistrateContext
       // only ever read role:"user"/"assistant" text, never role:"toolResult" --

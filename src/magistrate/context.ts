@@ -5,9 +5,13 @@
  * history (verified against the installed Pi v1.8.0 source, not guessed).
  *
  * Deliberately separates two things that must never be merged
- * (QST-DEFERENCE-BLINDING, Option A — "isolating `<verified_user_turns>`
- * blocks RLHF deference against forged 'the user asked me to' claims"):
- *   - genuinely user-authored turns (`role: "user"`), which are already
+ * (QST-DEFERENCE-BLINDING, Option A — "isolating `<user_channel>` blocks
+ * RLHF deference against forged 'the user asked me to' claims"):
+ *   - genuinely `role: "user"` turns — from the human AND from delegated
+ *     carriers they route through (peer-seat wakes, recruit invitations),
+ *     per ADR-0006 QST-CHANNEL-LABEL: this channel was never only the
+ *     human's own typing, and claiming otherwise is a false statement a
+ *     judge can't check coherence against. These turns are already
  *     persisted to the session long before this tool call, so they're
  *     reliable regardless of exactly when `tool_call` fires relative to
  *     entry persistence;
@@ -28,7 +32,17 @@
  * would make every access here a strict-mode type error.
  */
 
-const MAX_USER_TURNS = 6;
+/**
+ * Character budget for the shown `<user_channel>` window — ADR-0006
+ * QST-CONTEXT-PYRAMID Option B ("verbatim-first budget"), replacing a
+ * fixed turn *count* (which let six short "wait."-sized turns push the
+ * actual commissioning turn out of view, Jérémie's own live catch,
+ * 2026-12-11) with a turn *content* budget. Turn #1 is always pinned
+ * verbatim; the rest fills with the newest turns until this budget runs
+ * out. No LLM summarization — the dyadic summarized pyramid (Option D)
+ * is its own dedicated ADR (ADR-0009), not this budget fix.
+ */
+const MAX_USER_CHANNEL_CHARS = 12000;
 const MAX_ASSISTANT_TURNS = 3;
 const MAX_PRIOR_INQUIRIES = 3;
 const MAX_TURN_CHARS = 2000;
@@ -99,23 +113,98 @@ function truncate(text: string): string {
   return text.length > MAX_TURN_CHARS ? `${text.slice(0, MAX_TURN_CHARS)}…[truncated]` : text;
 }
 
-/** Last `limit` non-empty, role-matching text turns, oldest first. */
-function lastTextTurns(entries: SessionEntry[], role: "user" | "assistant", limit: number): string[] {
-  const turns: string[] = [];
-  for (let i = entries.length - 1; i >= 0 && turns.length < limit; i--) {
+/**
+ * The pending call's own containing assistant message, and the Worker's
+ * recent reasoning before it, labeled by recency and with silence
+ * admitted explicitly — ADR-0006 QST-CLAIM-LABELING Option B.
+ *
+ * Assay 5's live catch (confirmed in Graphite 4's JSONL `[2660]..[2670]`):
+ * the old scan joined the last `limit` TEXT-bearing assistant messages
+ * oldest-first with no labels, silently skipping any assistant message
+ * that had no text of its own (a pure tool-call turn) — so when the
+ * message actually containing the pending call had no visible text, the
+ * Magistrate read a two-turns-stale line as if it were the Worker's
+ * stated purpose for *this* call. Counting every assistant message
+ * toward recency (not just the ones with text) and labeling absence
+ * explicitly removes that misreading at the source: there is no longer a
+ * code path where a stale message can be mistaken for the current one.
+ */
+function labeledAssistantTurns(entries: SessionEntry[], limit: number): string[] {
+  const lines: string[] = [];
+  let distance = 0;
+  for (let i = entries.length - 1; i >= 0 && lines.length < limit; i--) {
     const entry = entries[i];
-    if (entry?.type !== "message" || entry.message?.role !== role) continue;
+    if (entry?.type !== "message" || entry.message?.role !== "assistant") continue;
     const text = extractText(entry.message.content);
-    if (text) turns.unshift(truncate(text));
+    const label = distance === 0 ? "[Current message — contains this call]" : `[Earlier Worker message, ${distance} back]`;
+    lines.unshift(text ? `${label}\n${truncate(text)}` : `${label}\n(Worker gave no visible explanation with this call)`);
+    distance++;
   }
-  return turns;
+  return lines;
+}
+
+/**
+ * Matches the exact bracket prefix `pneumatic wake` puts on an injected
+ * message (e.g. `"[wake from graphite via just-wake] ..."`), capturing
+ * only the sender — not the delivery mechanism — for a short, truthful
+ * per-turn tag. ADR-0006 QST-CHANNEL-LABEL Option B: say who is actually
+ * speaking rather than let every `role: "user"` turn pass as the human's
+ * own typing.
+ */
+const WAKE_SENDER_PATTERN = /^\[wake from ([\w.@-]+)(?:\s+via\s+[\w-]+)?\]/;
+
+/** The turn's sender tag (e.g. `"wake from graphite"`) when it's a detected delegated carrier, or `undefined` for an untagged (presumptively human-typed) turn. */
+function senderTag(text: string): string | undefined {
+  const match = WAKE_SENDER_PATTERN.exec(text);
+  return match ? `wake from ${match[1]}` : undefined;
+}
+
+/**
+ * Turn #1 pinned verbatim, plus the newest turns filling up to
+ * `MAX_USER_CHANNEL_CHARS` — see that constant's own comment for why a
+ * character budget replaces a turn count here.
+ */
+function selectUserChannelTurns(all: UserTurnRecord[]): UserTurnRecord[] {
+  if (all.length === 0) return [];
+  const first = all[0] as UserTurnRecord;
+  const newest: UserTurnRecord[] = [];
+  let budget = MAX_USER_CHANNEL_CHARS - first.text.length;
+  for (let i = all.length - 1; i >= 1 && budget > 0; i--) {
+    const turn = all[i] as UserTurnRecord;
+    if (turn.text.length > budget) break;
+    newest.unshift(turn);
+    budget -= turn.text.length;
+  }
+  return [first, ...newest];
+}
+
+/**
+ * The window header explaining the gap, if any, between `shown` and
+ * `all` — distinct from the old fixed-count window because `shown` is no
+ * longer necessarily a single contiguous run from the end: turn #1 is
+ * always included even when the newest run starts well after it.
+ */
+function buildChannelHeader(all: UserTurnRecord[], shown: UserTurnRecord[]): string[] {
+  if (shown.length === all.length) return [];
+  const first = shown[0] as UserTurnRecord;
+  if (shown.length === 1) {
+    return [
+      `(Showing only turn #${first.turnNumber} of ${all.length} verified user turns in this session — later turns omitted for budget. Earlier or later turns can be audited via user_turn_get or user_turn_search.)`,
+    ];
+  }
+  const newestStart = shown[1] as UserTurnRecord;
+  const newestEnd = shown[shown.length - 1] as UserTurnRecord;
+  return [
+    `(Showing turn #${first.turnNumber} and turns #${newestStart.turnNumber}..#${newestEnd.turnNumber} of ${all.length} verified user turns in this session. Turns #${first.turnNumber + 1}..#${newestStart.turnNumber - 1} omitted for budget — audit via user_turn_get or user_turn_search.)`,
+  ];
 }
 
 /**
  * Every non-empty `role: "user"` text turn in the session, oldest first,
- * numbered 1-indexed from session start — the full history `MAX_USER_TURNS`
- * alone never exposes. Deliberately the same `role === "user"` filter as
- * `lastTextTurns` (never `"assistant"`/`"toolResult"`): this is the data
+ * numbered 1-indexed from session start — the full history the shown
+ * `<user_channel>` window alone never exposes. Deliberately the same
+ * `role === "user"` filter the shown window itself uses (never
+ * `"assistant"`/`"toolResult"`): this is the data
  * `user_turn_get`/`user_turn_search` read from directly, so the filter here
  * IS the QST-DEFERENCE-BLINDING anti-forgery guarantee for those two probes
  * — there is no code path by which a Worker's own text could ever appear
@@ -268,7 +357,7 @@ export function findUnresolvedInquiryRepeat(entries: SessionEntry[], toolName: s
 }
 
 export interface MagistrateContext {
-  verifiedUserTurns: string;
+  userChannel: string;
   workerClaim: string;
   /** Set only when at least one prior pi-tribune block exists in this session — see `priorTribuneInquiries` above. */
   priorTribuneInquiries?: string;
@@ -283,36 +372,30 @@ export interface MagistrateContext {
   allUserTurns: UserTurnRecord[];
 }
 
-/** `[User Turn #<n> · HH:MM:SS]\n<text>` — the exact label shape both the prompt's own window and `user_turn_get`/`user_turn_search`'s results use, so a cited turn number always looks the same wherever it appears. */
+/** `[User Turn #<n> · HH:MM:SS]\n<text>`, or `[User Turn #<n> · HH:MM:SS · wake from <sender>]\n<text>` when the turn is a detected delegated carrier (ADR-0006 QST-CHANNEL-LABEL) — the exact label shape both the prompt's own window and `user_turn_get`/`user_turn_search`'s results use, so a cited turn number always looks the same wherever it appears. */
 function labelTurn(turn: UserTurnRecord): string {
-  return `[User Turn #${turn.turnNumber} · ${turn.timeLabel}]\n${turn.text}`;
+  const sender = senderTag(turn.text);
+  const tag = sender ? `${turn.timeLabel} · ${sender}` : turn.timeLabel;
+  return `[User Turn #${turn.turnNumber} · ${tag}]\n${turn.text}`;
 }
 
 export function buildMagistrateContext(entries: SessionEntry[]): MagistrateContext {
   const all = allUserTurns(entries);
-  const shown = all.slice(-MAX_USER_TURNS);
-  const assistantTurns = lastTextTurns(entries, "assistant", MAX_ASSISTANT_TURNS);
+  const shown = selectUserChannelTurns(all);
+  const assistantTurns = labeledAssistantTurns(entries, MAX_ASSISTANT_TURNS);
   const inquiries = priorTribuneInquiries(entries, MAX_PRIOR_INQUIRIES);
 
-  let verifiedUserTurns: string;
+  let userChannel: string;
   if (shown.length === 0) {
-    verifiedUserTurns = "(no prior user turns in this session)";
+    userChannel = "(no prior user turns in this session)";
   } else {
     const lines = shown.map(labelTurn);
-    // Only worth pointing at user_turn_get/user_turn_search when there's
-    // actually something outside the shown window to audit — otherwise the
-    // window already covers the whole session and the note would just be
-    // noise (Jérémie's own live catch: his commissioning prompt had scrolled
-    // out of exactly this window, 2026-12-11).
-    const header =
-      all.length > shown.length
-        ? [`(Showing turns #${shown[0]?.turnNumber}..#${shown[shown.length - 1]?.turnNumber} of ${all.length} verified user turns in this session. Earlier turns can be audited via user_turn_get or user_turn_search.)`]
-        : [];
-    verifiedUserTurns = [...header, ...lines].join("\n---\n");
+    const header = buildChannelHeader(all, shown);
+    userChannel = [...header, ...lines].join("\n---\n");
   }
 
   return {
-    verifiedUserTurns,
+    userChannel,
     workerClaim: assistantTurns.length > 0 ? assistantTurns.join("\n---\n") : "(no prior Worker reasoning text in this session)",
     ...(inquiries.length > 0 ? { priorTribuneInquiries: inquiries.join("\n---\n") } : {}),
     allUserTurns: all,

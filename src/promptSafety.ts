@@ -1,13 +1,13 @@
 /**
  * Escapes text before it is interpolated into a prompt's pseudo-XML block
- * structure (the Magistrate's `<verified_user_turns>`/`<worker_claim>`,
+ * structure (the Magistrate's `<user_channel>`/`<worker_claim>`,
  * ADR-0002 `QST-DEFERENCE-BLINDING`; the Appellate's `<verified_outcome>`/
  * `<magistrate_claim>`).
  *
  * These tags are a prompt-engineering convention the model follows by
  * instruction, not real XML enforced by a parser — so untrusted text
  * containing a literal `</worker_claim>` can break out of its own block
- * and forge a fake `<verified_user_turns>` block right after it, making
+ * and forge a fake `<user_channel>` block right after it, making
  * the model treat attacker-controlled text as ground truth. This is
  * exactly `QST-DEFERENCE-BLINDING`'s Invariant #2 defeated, not a
  * theoretical concern — caught live against real Pi + OpenRouter by
