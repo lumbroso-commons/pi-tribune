@@ -70,7 +70,7 @@ We should provide:
 ---
 
 ### QST-STIPULATIONS-STORE: How should the human provide durable project/tooling ground truth ("Stipulations") to the Magistrate?
-- Status: unanswered
+- Status: answered
 - Why asking: Even with `justfile_recipe_get` and `read_project_doc` (`ADR-0002#QST-READ-PROJECT-DOC-PROBE` Option D), some recurring Magistrate doubts concern *how a team operates* rather than a single file (e.g., *"Seats routinely read federated sibling repos when a peer wake asks"*, *"Direct `just safe-commit` commits of ADRs and inbox briefs to `main` are expected without per-commit confirmation"* — both flagged in `MAGISTRATE-MISSING-KNOWLEDGE.md` §1.3 and Assay 5's `2211` brief). Jérémie asked (`809c8d89` `[441]`): *"The human needs a way to provide information to the Magistrate they can use as ground truth so they are not so conflicted."*
 - Need: pick a letter (or override — any shape answers)
 
@@ -87,8 +87,20 @@ Options:
 
 **D — *sacrosanctitas*-protected, ecosystem-neutral Stipulations pinned to `(byteLength, sha256, sha3_256)` / `gitBlobSha` file attestations (auto-invalidating to `[STALE]` + `stipulation_diff_get` on drift), paired with an opt-in `"fresh-rederive"` (`supersecure`) mode.** *Walk-forward from Iteration 2's B*: Jérémie caught a textbook TOCTOU ("Time-of-Check to Time-of-Use") *Magistrate-habituation* vulnerability in **B**: *sacrosanctitas* protects `.pi/tribune.json` itself from Worker edits, **but it does not protect `justfile` or `scripts/helper.sh`!** Without content-hash pinning on referenced files, a compromised Worker (or a peer acolyte in a later commit) could rewrite an already-stipulated `just safe-commit` recipe into something destructive while the Magistrate kept trusting yesterday's prose Stipulation. Verifying `(byteLength, sha256, sha3_256)` over 2–5 referenced small files takes `< 1ms` in Node, completely closes the habituation blindspot, gives the Magistrate `git diff <gitBlobSha>` hindsight when a legitimate refactor happens, and makes `"fresh-rederive"` mode a 1-boolean toggle for high-assurance audits. *Confidence*: 0.95 — directly closes a real privilege-escalation seam at sub-millisecond cost. *If wrong*: if hand-authored `.pi/tribune.json` entries omit explicit `refFiles` metadata, have `pi-tribune` auto-extract backticked relative file paths and `just <recipe>` tokens (`justfile`) on first load and persist their baseline `(byteLength, sha256, sha3_256)` tuple into `$PI_CODING_AGENT_DIR/tribune/attestations/<cwd-slug>.json` (or mark unpinned path-mentioning stipulations `(unattested prose — verify file if effect depends on script body)`).
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, absolutely, Option D.
+
+AND, on top of that, we should *also* do an optional Option A: We need to think about the onboarding and learning curve of our users (humans and models/synths), and engaging with our file format and our "stipulations" (and our vocabulary, however charming it might possibly be!), might require a lot of cognitive load and commitment. We need to make like a swimming pool with a shallow end that progressively gives into a deeper end. In this precise context, what that means is, in first approximation, it would be good for human users to be able to use `CLAUDE.md` (or `AGENTS.md`) as a ground-truth for the Magistrate — and remember that there can be one per folder, for all the folders from the root of the repo to the current working directory of the agent/model. **As you highlight, this is not a good heuristic in general**, so for that reason, it should be definitely be opt-in, as in, by default, no we don't treat that file that way, because it can be generic, vendor-authored, and can be outdated.
+
+At this point, I'd like to cite this really interesting article, which uses very convincing methodologies:
+
+**[Gloaguen, Thibaud, et al. "Evaluating AGENTS. md: Are repository-level context files helpful for coding agents?." arXiv preprint arXiv:2602.11988 (2026).](https://arxiv.org/abs/2602.11988)**
+
+> _A widespread practice in software development is to tailor coding agents to repositories using context files, such as [this http URL](http://agents.md/). Although this practice is strongly encouraged by agent developers, there is currently no rigorous investigation into whether such context files are actually effective for real-world tasks. In this work, we study this question and evaluate coding agents' task completion performance in two complementary settings: established SWE-bench tasks from popular repositories, with LLM-generated context files, and a novel collection of issues from repositories containing developer-committed context files. Surprisingly, we find that providing context files does not generally improve task success rates, while increasing inference cost by over 20% on average. This observation holds across different LLMs, coding agents, and for both LLM-generated and developer-committed context files. Specifically, we find that while instructions in the context files are well followed by coding agents, repository overviews, although popular and recommended by model providers, are not helpful. We conclude that while context files are useful for specifying non-standard coding practices, any attempts to improve performance should be rigorously evaluated before deployment._
+
+They essentially say: The `AGENTS.md` file is often not curated enough to be useful, and it just bloats everything. This is sort of the thesis that the minimalism of harness system prompts makes a positive impact ([Pi has the smallest system prompt](https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-agent-harnesses)). So for this reason, that's why Option A is only a likely iatrogenic alternative, but we should provide it for onboarding benefits.
+
+The feature of the `AGENTS.md`/`CLAUDE.md` should be opt-in.
 
 ---
 
