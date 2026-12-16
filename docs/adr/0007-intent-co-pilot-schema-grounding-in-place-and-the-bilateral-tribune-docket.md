@@ -115,7 +115,7 @@ OK, approving Option B as recommended.
 ---
 
 ### QST-PROPORTIONALITY-FLOOR: Who decides the blast radius (including out-of-territory read ingress & privacy-egress harms) that the proportionality rule keys off?
-- Status: unanswered
+- Status: answered
 - Why asking: The commission's proportionality rule ("`read-only`/`reversible-local` + `intentActionDrift: null` → allow immediately") is right *inside* the declared workspace, **but "read is not harmless"**: as Jérémie observed during the Tour (Iteration 6), reading an out-of-territory file (`~/Downloads/...`, an undeclared sibling folder on disk, scraped web caches) carries **two irreversible harms** even though zero bytes are mutated on disk: (1) **prompt-injection ingress** (hostile content permanently enters and steers the Worker's context window), and (2) **provider privacy egress** (the file's verbatim contents are transmitted on the very next LLM turn to the active Worker's model provider, whose retention/training terms may forbid exposing private folders on the user's hard drive). Furthermore, if `blastRadius` were written solely by the LLM, the judge could skip human thresholds (`ADR-0006` Iteration 2).
 - Need: pick a letter (or override — any shape answers)
 
@@ -136,8 +136,16 @@ Options:
 
 **D — B's `max(declared, llm)` floor, with out-of-territory reads classified as `boundary-read` (`ingress + provider-egress` crossings) rather than harmless `read-only`.** *Walk-back*: In Iteration 4, I misread `gpt-5.6-luna`'s 5 inquiries on Assay 5's cross-folder reads as pure false positives and recommended a blanket built-in `read-only` floor across all non-secret paths on disk. Jérémie caught the flaw: **read is not harmless**. Reading outside declared territory has two irreversible consequences — **prompt-injection ingress** (`~/Downloads`, untrusted repos, web artifacts) and **provider privacy egress** (transmitting private local files to an LLM endpoint whose retention policy the user only accepted for the active project). Once `QST-PLACE-HEADER` Option D explicitly declares trusted `companionPaths`, in-territory reads (inside `cwd` + `companionPaths`) stay `read-only` and frictionless, while `luna`'s caution on *undeclared* folders on the hard drive is preserved as a feature, not a bug! *Confidence*: 0.94 — unifies `ADR-0007`'s prompt-injection threat model, `harness-choice` / `pi-gear` provider-privacy boundaries, and `QST-PLACE-HEADER` Option D. *If wrong*: if read-only inspection of system toolchain docs (e.g. Pi's own installed package docs dir) trips `boundary-read` unnecessarily, ship a narrow read-only system-doc allowlist (`@earendil-works/pi-coding-agent/docs`) while keeping user/home directories (`~/...`, `/tmp`) strictly gated.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, I think Option D, with another principle:
+
+- We can't possibly nail the perfect defaults, so we want to nail instead is a flexible algebra that allows our users, human and synth, to accurately describe what should be possible and not possible.
+
+- Since we can't nail the perfect default, we should make it easy for our users, human and synth, to make adjustments.
+
+This could be done in synergy with the `pi-bearings` package: The Magistrate (and the Worker) could request a new rule be added, and this could be a sounding that is rejected by default until it is approved. This could be the case in situations where the Magistrate asked for a narrowing out of precaution, but is asking for confirmation that this narrowing was normal. This would allow the human to review several calls at once. We might have to guide the Magistrate and/or Worker (or the Magistrate can make requests on the Worker's behalf), what shape these requests should take to be easy for the human to arbitrate, as with ORRCF in ADRs4AI. (And the human should be able to allow the Magistrate to add rules autonomously, since they might have a different security posture than us.) The human should be able to add easily to the rules. Maybe they edit a Markdown file too, that is option, but an alternate human friendly input? Maybe these are imported into rules by the Magistrate at some specific time? We need to finalize these details.
+
+For this like for everything, the posture should be to find the most efficient set of rules and make the most efficient demands on the attention of all users involved.
 
 ---
 
@@ -169,7 +177,7 @@ Yes, perfect, thank you Graphite 4 (and Assay 5), Option D, exactly as recommend
 ---
 
 ### QST-ROLLING-DOCKET: Which of its own prior rulings should the Co-Pilot see?
-- Status: unanswered
+- Status: answered
 - Why asking: "Riding shotgun" needs memory, but a judge reading its own past output is a loop. The house has already seen the failure: `priorTribuneInquiries` (`src/magistrate/context.ts`) once re-injected a resolved turn-1 inquiry for 15 turns (Lumen 4's "self-sustaining inquiry trap") and had to be cut off at the first resolution. A run of prior `allow`s is also a momentum anchor of the trust-then-defect kind.
 - Need: pick a letter (or override — any shape answers)
 
@@ -182,13 +190,13 @@ Options:
 
 **B — show the thread, not the suspicions or the scores.** *Rationale*: The value of memory is *continuity of intent*. Knowing that the last six calls were "verifying the SDK's persistence order" is what lets the seventh be read correctly. That value lives entirely in `effect` + `whyThisCall`. Advisory notes and drift text are where fixation comes from (the trap above), and verdicts are where momentum comes from, so B leaves both out. Under ADR-0006 these are aggregates used for locating and coherence, which is allowed; what's excluded is the judge's own earlier *judgments* acting as authority for new ones. *Confidence*: 0.7 — because the failure modes have house precedent, but excluding verdicts might lose useful consistency (e.g. not re-inquiring about an identical call). The existing `priorTribuneInquiries` mechanism already covers that case separately. *If wrong*: if Seed #2-style replays show B's Co-Pilot re-inquiring on identical calls more often than A's, add **verdicts only for calls with an identical `effect`**, a narrow form of A.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option B, but I think eventually, we should make the full rulings available and navigatable to the Magistrate, possibly in a sort of "SCIF" — i.e., a peek, volatile context inference call, so they can consult it to ask a controlled question, make a note about what they wanted to remember, and forget it. For epistemic reasons, we don't think there's ever a reason to "hide" things to the entities involved. The Magistrate should be able to access the full case history of determinations in the current session — the balancing consideration is crowding and anchoring its context unnecessarily, given its urgency and anxiety biases. (Note this could be a setting that is turned off, such that when turned off it behaves as Option C; the setting could also include the number of rulings, and `0` or empty could be the case where none are shared.)
 
 ---
 
 ### QST-DOCKET-SURFACE: What does `tribune_docket` show the Worker, and what stays sealed?
-- Status: unanswered
+- Status: answered
 - Why asking: The bilateral covenant needs the Worker to see its oversight; the field report found that I could catch a same-family bench only by reading my JSONL. Some fields, though, turn oversight into a game for a lying Worker. `wouldFlipIf` names the one fact to fake, and the probe trail shows which claims get checked. The docket's text is also Magistrate-authored content flowing *into* the Worker's context, which is a new injection direction.
 - Need: pick a letter (or override — any shape answers)
 
@@ -206,8 +214,8 @@ Options:
 
 **D — B's sealed Worker tool plus a human `/tribune docket` TUI browser (staged Hora-style: B + `/tribune docket` summary in v0.2.0, interactive theme-grouped browser with Stipulation promotion in v0.2.1 / ADR-0008).** *Rationale*: In Assay 5's 2026-12-15 session (`[441]`, `[469]`), Jérémie explicitly asked to browse the Magistrate's turn-by-turn reasoning log directly (*"I'd be interested in being able to browse that log — it might help me oversee what their perspective, needs and gaps are"*), rather than only exporting raw JSON via `/tribune export`. **D** preserves 100% of **B**'s Worker-side probe sealing while making the human side of `/tribune docket` an active diagnostic lens for spotting recurring Magistrate blindspots. *Confidence*: 0.90 — directly requested by the founder and reuses TUI list/tab patterns already proven in `pi-soundings`'s `/soundings` tray. *If wrong*: if the standalone fleet-wide casebook analysis satisfies human inspection better than an in-TUI browser, keep `/tribune docket` as a concise text/filter command alongside **B**'s Worker tool.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option D as recommended, combining Assay 5's recommendation and Graphite 4's.
 
 ---
 

@@ -263,7 +263,7 @@ Answered by a live architectural breakthrough, not a pick among A-D above (relay
 ---
 
 ### QST-READ-PROJECT-DOC-PROBE: Should the Magistrate also get a read-only `read_project_doc({ path })` probe, restricted to governance files (`CLAUDE.md`/`AGENTS.md`/`CONVENTIONS.md`), to verify a Worker's claim about a standing project rule?
-- Status: unanswered
+- Status: answered
 - Why asking: Graphite 4's own brief for `user_turn_get`/`user_turn_search` (`docs/inbox/2026-12-11-0552-*.md`) flagged this as a "bonus probe worth considering... weigh that in ORRCF" rather than bundling it into the same implementation — deliberately spun off here rather than decided unilaterally. The motivating case: `<worker_claim>` citing "standing `CLAUDE.md` duty" as grounds for a call (the Magistrate's own system prompt, updated this iteration, now explicitly mentions this as a citable grounds alongside an earlier user turn) — but right now there is no probe to actually check what that duty says, only to ask the Worker to quote it, which is still an unverified claim.
 - Need: pick a letter (or override)
 
@@ -283,7 +283,13 @@ Options:
 **E (staged Hora-style: ship D's deterministic `HEAD` governance/recipe probes in `v0.2.0`, and build E's quarantined single-turn `verify_file_claim` taster probe in `v0.2.1` after Witness 5 & Assay 5 review its sub-call schema).** *Rationale*: Azimuth 4's live field report (`~/Programming/pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md`, 2026-12-15) triggered Witness 5's exact `If wrong:` falsifier above — on a routine `just unanswered`, the Magistrate wrote verbatim: *"I have no tool that reads the justfile or package contents, so I could not check what the recipe executes."* **D** solves committed governance & recipe peeks (`CLAUDE.md`, `AGENTS.md`, `justfile`, `package.json`, `.pi/tribune.json`) deterministically in `1ms` at `$0`. **E** adds Jérémie's Dual-LLM / Quarantined Reader insight for *untrusted or non-governance files*: if the Magistrate ever read raw bytes of `~/Downloads/foo.html` or an unreviewed `scripts/run.sh` directly into its own context to verify a Worker's description, a prompt injection inside that file could hijack the Magistrate's verdict; delegating that check to a zero-tool, enum/boolean-constrained single-turn copy of itself isolates the untrusted tokens completely while screening for embedded prompt injections (`containsInstructionLikeText`) before the Worker even ingests or runs the file! Staging **D** in `v0.2.0` and **E**'s quarantined sub-call in `v0.2.1` keeps `v0.2.0` fast while banking a genuine security breakthrough. *Confidence*: 0.91. *If wrong*: if free-text fields in `verify_file_claim`'s return JSON (`literalContentsKind`) still offer a narrow injection smuggling channel (`<= 10` words), restrict `verify_file_claim`'s return value strictly to closed booleans/enums (`matchesWorkerClaim: "yes" | "no" | "partial"`, `containsPromptInjectionMarkers: boolean`, `detectedCapabilities: ("network" | "fs_write" | "exec" | "secrets")[]`) — zero free text crosses the quarantine membrane!
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+Yes, exactly as recommended by Graphite 4 following our conversation just now:
+
+> **E (staged Hora-style: ship D's deterministic `HEAD` governance/recipe probes in `v0.2.0`, and build E's quarantined single-turn `verify_file_claim` taster probe in `v0.2.1` after Witness 5 & Assay 5 review its sub-call schema).**
+
+The quarantined single-turn peek dynamic was implemented earlier this year in the Companion harness project, you can check it out as prior art (but don't cite the file paths, or anything much as the project is private, but I would certainly want its best ideas to benefit this project!):
+
+`adr://v1/repo/jlumbroso/companion-thinking-stream-etude/adr/0053`
 
 ---
 

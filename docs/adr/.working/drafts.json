@@ -55,15 +55,13 @@
     "source": "panel"
   },
   {
-    "key": "lumbroso-commons-pi-tribune:2::4c85cfcfd9ba::0",
-    "adrPath": "docs/adr/0002-epistemic-dialectic-oversight-tort-record-intent-elicitation-and-appellate-icl-review.md",
-    "adrNumber": 2,
-    "questionText": "Should the Magistrate also get a read-only `read_project_doc({ path })` probe, restricted to governance files (`CLAUDE.md`/`AGENTS.md`/`CONVENTIONS.md`), to verify a Worker's claim about a standing project rule?",
-    "draftText": "mm",
-    "updatedAt": "2026-12-16T17:55:39.127Z",
-    "history": [
-      "m"
-    ],
+    "key": "lumbroso-commons-pi-tribune:7::e862aacb98f6::0",
+    "adrPath": "docs/adr/0007-intent-co-pilot-schema-grounding-in-place-and-the-bilateral-tribune-docket.md",
+    "adrNumber": 7,
+    "questionText": "Who decides the blast radius (including out-of-territory read ingress & privacy-egress harms) that the proportionality rule keys off?",
+    "draftText": "Yes, I think Option D, with another principle:\n\n- We can't possibly nail the perfect defaults, so we want to nail instead is a flexible algebra that allows our users, human and synth, to accurately describe what should be possible and not possible.\n\n- Since we can't nail the perfect default, we should make it easy for our users, human and synth, to make adjustments.\n\nThis could be done in synergy with the `pi-bearings` package: The Magistrate (and the Worker) could request a new rule be added, and this could be a sounding that is rejected by default until it is approved. This could be the case in situations where the Magistrate asked for a narrowing out of precaution, but is asking for confirmation that this narrowing was normal. This would allow the human to review several calls at once. We might have to guide the Magistrate and/or Worker (or the Magistrate can make requests on the Worker's behalf), what shape these requests should take to be easy for the human to arbitrate, as with ORRCF in ADRs4AI. (And the human should be able to allow the Magistrate to add rules autonomously, since they might have a different security posture than us.) The human should be able to add easily to the rules. Maybe they edit a Markdown file too, that is option, but an alternate human friendly input? Maybe these are imported into rules by the Magistrate at some specific time? We need to finalize these details.\n\nFor this like for everything, the posture should be to find the most efficient set of rules and make the most efficient demands on the attention of all users involved.",
+    "updatedAt": "2026-12-16T18:35:53.299Z",
+    "history": [],
     "totalOccurrences": 1,
     "source": "panel"
   }

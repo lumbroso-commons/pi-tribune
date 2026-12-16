@@ -46,7 +46,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 ## Questions
 
 ### QST-OMAKASE-EXECUTION-POLICY: How should `pi-tribune` (and our house ADRs4AI templates) treat "omakase" unpinned registry execution (`npx -y <pkg>`, `uvx <pkg>`, `bunx <pkg>`) versus lockfile-pinned offline execution?
-- Status: unanswered
+- Status: answered
 - Why asking: Azimuth 4 (`pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md` §1.2 & §2) documented that `npx -y @adrs4ai/docket` triggers repeated Magistrate `inquire`s — rightly so, because `-y` + an unpinned package name downloads and executes mutable remote registry code ("chef's choice") that no local Witness Probe can inspect. Today Tier 1 treats `npx -y foo` like any ordinary command (so a naive `Bash(npx:*)` allow rule would silently fast-pass arbitrary remote code execution!), while Tier 2 catches it ad-hoc without distinguishing it cleanly from offline `npm exec --no -- <bin>`.
 - Need: pick a letter (or override — any shape answers)
 
@@ -59,8 +59,13 @@ Options:
 
 **B — classify omakase execution in Tier 1 (`ask`, immune to broad `Bash(npx:*)` wildcards) while giving offline `npm exec --no` a clean fast-path.** *Rationale*: **A** leaves a dangerous Tier-1 footgun (`allow: ["Bash(npx:*)"]` equals arbitrary remote code execution if an injected Worker runs `npx -y evil-pkg`), whereas **C** is too abrupt for general `pi.dev` users who occasionally run a legitimate one-off `npx` tool and expect a threshold confirmation rather than a hard deny. **B** makes the security boundary crisp, teaches the user *why* (`"Omakase unpinned registry execution"`), and rewards pinning dependencies (`npm exec --no -- adrs4ai-docket`) with zero friction. *Confidence*: 0.92 — directly resolves both the security gap and the ADRs4AI dogfooding friction documented by Azimuth 4. *If wrong*: if parsing `npx`/`npm exec`/`uvx`/`bunx` flags in `match.ts` misses exotic wrapper flags, default ambiguous invocations of those four binaries conservatively to `ask` unless `--no` is present.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+I think I agree with the recommendation but I want to provide context to ensure we are on the same page: The Magistrate *independently* identified this problem, they did not need it to be explained. But it seemed to Azimuth like they were being micromanaged, especially since Azimuth was only following their guidelines to use the approved toolchain, so Azimuth was not being considered very well. I wanted to diffuse the situation, by affirming the Magistrate's judgment, especially in light of all the horror stories we hear about packages getting silently hijacked and having malware injected in them that is silently installed on many filesystems throughout the world. So I coined the "omakase" concept, which you renamed "omakase execution" — it's to affirm the impulse to version an executable you call, or at least affirm the Magistrate's impulse.
+
+We should provide:
+- guidance on the model for why this matters and how to circumvent it;
+- streamline the agreement for specific commands that it is okay to omakase execute, and record that exception;
+- make this do-able by models or requestable by models.
 
 ---
 
@@ -88,7 +93,7 @@ Options:
 ---
 
 ### QST-MAGISTRATE-SOUNDINGS: Should the Magistrate be able to file non-blocking, project-wide questions to the human via `pi-soundings`?
-- Status: unanswered
+- Status: answered
 - Why asking: Assay 5 (`809c8d89` `[466]..[469]`) observed that 5 of 6 `openai/gpt-5.6-luna` inquiries asked the *Worker* a general project-policy question (*"is read-only inspection of sibling repos under a peer's request normal here?"*) that only the *human* can authoritatively settle — yet the Magistrate's only channels today are `inquire` (asks the Worker) or `escalate` (blocks one pending call). Now that `pi-soundings` exposes `pi:soundings:ask` (`protocol: 1`), the Magistrate has a non-blocking channel to ask the human once at the project level.
 - Need: pick a letter (or override — any shape answers)
 
@@ -100,13 +105,17 @@ Options:
 
 **B — gated as a v0.2.1 Hora step right after `ADR-0007`'s core Co-Pilot lands in v0.2.0.** *Rationale*: It fulfills Jérémie's original vision of *"Permission Epiphanies happening naturally through `pi-tribune`"* (`2026-12-11-0622`) using `pi-soundings`'s exact `dependencies: {}` event bus, with two hard safety rails Assay 5 identified: (1) `reversible: false` guarantees ground truth is never silently defaulted while the human is away, and (2) per-session cap + deduplication prevents a chatty judge from spamming `/soundings`. Staging it in `v0.2.1` keeps `v0.2.0`'s Co-Pilot schema lean first. *Confidence*: 0.82. *If wrong*: if the fleet-wide `tribune-casebook` dataset shows small judges generate noisy `standingQuestion`s mid-turn, move `standingQuestion` generation out of Tier-2 hot turns and into Tier-3 Appellate `/tribune review` (which sees the whole session's recurring inquiries at once!).
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option B, I would say that:
+
+- if `pi-soundings` is not available, we degrade gracefully (maybe let the model know the package would allow them this vector of communication), so this results in Option A;
+
+- if `pi-soundings` is available, I think it will be important that the originator of questions, between the Worker and the Magistrate be distinguished; as the human user, we load context before answering a question, and it would be jarring to answer a mix-and-match of Worker and Magistrate questions, or to do so without at least some metadata to inform us; maybe they are counted/tracked separately, or maybe they are counted/tracked together but when browsing soundings, they are grouped by originator, at any rate, we need to write a brief to put this topic on the `pi-soundings`'s team's consideration (which includes Graphite 4 and Witness 5!).
 
 ---
 
 ### QST-PEER-SOUNDINGS: Should we support git-logged, human-editable inter-model "Peer Soundings" (with blind-first option mode)?
-- Status: unanswered
+- Status: answered
 - Why asking: Spitballed by Jérémie and Assay 5 (`809c8d89` `[471]..[474]`): *"Can models ask soundings of each other? That are logged (and resubmittable with modification, by the human)?"* Today inter-seat questions travel as free-form prose briefs (`docs/inbox/`), while `pi-soundings` operates in-process toward the human only. A structured, file-backed Peer Sounding would let Seat A pose an explicit multi-choice question to Seat B in `docs/inbox/`, and let the human edit a loaded framing, add a missing `"Other"` option, or re-send the exact sounding to a different model family for a pluralist second opinion.
 - Need: pick a letter (or override — any shape answers)
 
@@ -118,8 +127,8 @@ Options:
 
 **B — bank the design in `pi-soundings` v0.2 / `pneumatic`, explicitly decoupled from `pi-tribune` `v0.2.0`.** *Rationale*: Blind-first multi-family peer soundings with human framing edits turn everyday architectural forks into miniature empirical cross-family trials (directly serving our pluralist epistemology and AORP lineage), while decoupling it from `pi-tribune` `v0.2.0` honors Simon's Hora staging so Witness 5's runtime build stays sharply bounded. *Confidence*: 0.85. *If wrong*: if AORP (`docket aorp prepare/apply`) already covers 90% of multi-model QST weighing on ADRs, merge blind-first + human-resubmit directly into AORP rather than minting a parallel inbox file format.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option B as recommended.
 
 ---
 

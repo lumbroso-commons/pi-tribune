@@ -205,7 +205,7 @@ Options:
 ---
 
 ### QST-CONTEXT-PYRAMID: How should the Magistrate's view of a long session be widened?
-- Status: unanswered
+- Status: answered
 - Why asking: The tunnel-vision diagnosis (§3) is right: `MAX_USER_TURNS = 6` counts turns rather than content, so six "Wait."-sized turns push the commission out of view. Iteration 1 objected to LLM summaries as such. Iteration 2 accepts that aggregates are first-class (Simon's (b)), so the question becomes which aggregates, and with what single constraint.
 - Need: pick a letter (or override — any shape answers)
 
@@ -219,8 +219,10 @@ Options:
 
 **B first, then D — budget fix now, pyramid as the next stable intermediate step.** *Walk-back*: Iteration 1 picked C and ruled out LLM summaries. Under the Simon frame, that ban was the same provenance reflex the founder rejected; aggregates are how higher levels are *supposed* to see. *Rationale*: B fixes the observed failure (count vs. content) in a few lines with no new machinery, a working Hora sub-assembly. D then adds the cache-friendly pyramid, and the only constraint carried over is self-loop: a component's own summary can't be the authority for its own crossing. The ">95% cache hit" figure should be measured, not assumed, since Magistrate calls are sporadic relative to the 5-minute TTL. *Confidence*: 0.7 — because B is clearly right and cheap, while D's value to a *small* judge (versus attention dilution) still needs a Bar Exam run. *If wrong*: if a Bar Exam run shows small judges degrade on summarized context compared with index-plus-probe, stop at **C**.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, as recommended: B first, then D.
+
+We should probably dedicate an ADR to specifying the Dyadic summarized pyramid, so we are in alignment, and it fulfills both cache friendly, progressive recomputation friendly / streamable properties, and also makes epistemic sense, while being token friendly to compute.
 
 ---
 
