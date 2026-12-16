@@ -3,7 +3,7 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 26
+- **Iteration**: 27
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -599,6 +599,11 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Human: Jérémie Lumbroso (mid-tour architectural reflection: peeking at program rules + commissioning single-turn context-isolated sub-calls over arbitrary files so the Magistrate can check whether a file matches the Worker's description while protecting itself against prompt injection).
 - AI: Graphite 4 (Gemini 4 Carbon)
 - Outcome: Expanded `QST-READ-PROJECT-DOC-PROBE` with Option E (Option D's deterministic `HEAD` governance/recipe probes + a quarantined, zero-tool, closed-schema single-turn `verify_file_claim` sub-call probe for untrusted files/scripts) and routed to Witness 5 & Assay 5 for cross-family security/runtime review.
+
+### Iteration 27 (2026-12-16)
+- Human: Jérémie Lumbroso (`commit e776627` — completed `v0.2.0` QuestionTour Stop 11)
+- AI: Graphite 4 (Gemini 4 Carbon)
+- Outcome: `QST-READ-PROJECT-DOC-PROBE` ratified as **Option E (staged Hora-style)**: ship **Option D** (`justfile_recipe_get` + `HEAD`-anchored `read_project_doc`, individually toggleable with smart defaults) in `v0.2.0`, and build **Option E**'s quarantined single-turn `verify_file_claim` taster probe in `v0.2.1` after Witness 5 & Assay 5 review its sub-call schema — applying the **Computed Recall** (`Persist full, Replay only f(sequence)`) call-frame discipline so raw untrusted bytes never linger in or poison the Magistrate's ruling context.
 
 ---
 

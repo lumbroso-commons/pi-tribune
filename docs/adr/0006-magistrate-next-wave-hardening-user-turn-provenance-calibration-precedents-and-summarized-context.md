@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0006: Magistrate next-wave hardening — user-turn provenance, calibration precedents, and summarized context
 
 - **Date**: 2026-12-11
-- **Iteration**: 3
-- **Status**: Draft
+- **Iteration**: 4
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Graphite 4 (architecture), Lumen 4 (dogfood), Assay 5 (red-team author)
 
 **Maxim (Strike №157, Jérémie's words, struck 2026-12-11):** ***"We discuss and confirm thresholds, not keystrokes."*** Badge form: *Thresholds, not keystrokes.*
@@ -287,6 +287,15 @@ The self-loop rule is what keeps "we" safe: the plural is real because no member
 
 *Vocabulary:* "threshold" is the prose and mission word (crossable with care, not a cage). "Membrane class" stays the config-level technical term, and the QST-MEMBRANE-CLASSES handle stays stable. Mint's critique of Iteration 2's wording is accepted: *walls* was carceral, and *the human authors* was unilateral. The substance survives in the verbs.
 
+### Ratified `v0.2.0` Tour Rulings (Iteration 4, Jérémie Lumbroso, `5c3fcc2` & `e776627`, 2026-12-16)
+
+1. **`QST-CLAIM-LABELING` → Option B**: Label `<worker_claim>` entries by recency (`[Current message — contains this call]` vs. `[Earlier Worker message, N back]`) and explicitly admit silence when the pending call carries no visible prose; exclude third-party summarized thinking traces.
+2. **`QST-SELF-LOOP` → Option B (Generalized Across Substrates)**: Enforce structural anti-self-loop across direct self-messaging and session-authored carriers (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/settings*.json`) at threshold crossings — **modeled generically as extensible inter-agent / external-channel messages** (bracketed `role: "user"` prefixes today, `pi.events` or SMS/webhook bridges tomorrow; zero hardcoded `pneumatic` coupling inside `pi-tribune`). Coordinate universal Worker `sessionUuid` provenance via `pi-bearings` (`pi:bearings:turn`), and dispatch an RFC brief to **Plenum 5** (`pneumatic`) weighing indirect origin-chain loop detection (`Option C` horizon).
+3. **`QST-MEMBRANE-CLASSES` → Option D + Configurable Magistrate Rule Inference (`"deny" | "ask" | "allow"`)**: Ship human-declared `.pi/tribune.json` `"thresholds"` over sensible built-in defaults (**D**), **and** pair with a 3-mode rule-learning/proposal setting (`ruleProposals: "deny" | "ask" | "allow"`): `"deny"` disables rule proposals; `"ask"` routes Magistrate/Worker threshold-narrowing & rule proposals through `pi-soundings` as non-reversible (rejected-by-default until approved) soundings; `"allow"` permits autonomous or *nisi* reversible rule additions for casual-posture users (unified specification in `ADR-0007#QST-RULE-PROPOSAL-CHANNEL`).
+4. **`QST-CHANNEL-LABEL` → Option B + Bilateral Anti-Oracle Epistemics (`Haverals & Martin, arXiv:2510.08831`)**: Rename `<verified_user_turns>` to `<user_channel>` with truthful speaker tags (`human` vs. delegated inter-agent/channel turns, affirming delegation inside thresholds), **and** explicitly instruct the Co-Pilot in epistemic symmetry: guard against **both** oracle failure modes — humans treating AI as infallible oracles, and AI treating an off-the-cuff human slip or typo as an infallible oracle silently overriding months of settled project standards. Hold claims and instructions to epistemic coherence regardless of speaker.
+5. **`QST-CONTEXT-PYRAMID` → Option B Now (`v0.2.0`), Option D in Dedicated `ADR-0009`**: Pin Turn #1 verbatim + fill newest turns up to a character budget in `v0.2.0` (**B**), and specify the cache-aligned, progressive/streamable **Dyadic Summarized Context Pyramid** (**D**) in **`ADR-0009`**.
+6. **Remaining `v0.2.1` Calibration Questions**: `QST-CALIBRATION-PRECEDENT` (with `(byteLength, sha256, sha3_256)` file attestation per `ADR-0008`) and `QST-TRACK-RECORD` remain open for the `v0.2.1` learning wave.
+
 *Pending answers.* The Iteration-2 frame, preserved for the record (superseded in wording by the maxim above):
 
 > **The human authors the walls, not the keystrokes.** Inside human-declared membranes, any legitimate carrier (human turn, peer wake, brief, skill, charter, summary, precedent) may authorize work, judged by coherence. At a membrane crossing, policy the human wrote decides. Two invariants are enforced structurally, never by guessing at text pedigree: **(1) no subsystem authors the authority for its own crossing; (2) walls move only by the human's config.**
@@ -349,6 +358,12 @@ The self-loop rule is what keeps "we" safe: the plural is real because no member
 - Contributors: Jérémie Lumbroso (maxim), Mint 5 (strike), Lumen 4 (data), Assay 5 (Claude Opus 5.5; fold)
 - Changes: Maxim adopted as governing frame. "Discuss" and "confirm" mapped onto invariants 1 and 2. Vocabulary moved from walls to thresholds (substance unchanged, Iteration-2 text preserved). Seed #2's B3 evidence recorded on QST-MEMBRANE-CLASSES (0.85).
 - Outcome: Draft (seven questions open)
+
+### Iteration 4 (2026-12-16)
+- Trigger: Jérémie Lumbroso completed all five `v0.2.0` Tour stops in `ADR-0006` (`commits 5c3fcc2` and `e776627`), plus anti-habituation cross-reference (`608ff6d`).
+- Contributors: Jérémie Lumbroso (rulings & bilateral anti-oracle / extensible inter-agent framing), Graphite 4 & Witness 5 (fold & cross-hive dispatches).
+- Changes: Promoted status `Draft → Accepted` (with `QST-CALIBRATION-PRECEDENT` and `QST-TRACK-RECORD` carried openly for `v0.2.1`); folded rulings on `QST-CLAIM-LABELING` (B), `QST-SELF-LOOP` (B, substrate-generalized + Plenum 5 origin-chain brief), `QST-MEMBRANE-CLASSES` (D + `"deny" | "ask" | "allow"` rule-learning loop), `QST-CHANNEL-LABEL` (B + Haverals & Martin bilateral anti-oracle epistemics), and `QST-CONTEXT-PYRAMID` (B in `v0.2.0`, D spun into `ADR-0009`).
+- Outcome: Accepted (`v0.2.0` build cleared).
 
 ---
 

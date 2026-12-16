@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0007: Intent Co-Pilot schema, grounding in place, and the bilateral tribune docket
 
 - **Date**: 2026-12-11
-- **Iteration**: 6
-- **Status**: Draft
+- **Iteration**: 7
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Lumen 4 (Bar Exam Seed #2), Graphite 4 (architecture), Assay 5 (author)
 
 **Threat model (ruled by Jérémie, Iteration 2)**: the Magistrate detects **drift of the Worker's actions from known goals**, and in particular **adversarial drift caused by prompt injection**, in a trustworthy Worker that can be steered or can slip. It does not police a hostile Worker.
@@ -238,6 +238,31 @@ Implemented as Option B (`findUnresolvedInquiryRepeat` in `src/magistrate/contex
 
 ---
 
+### QST-RULE-PROPOSAL-CHANNEL: How should threshold/omakase rule-adjustment proposals (`"deny" | "ask" | "allow"`) unify across `ADR-0006`, `ADR-0007`, and `ADR-0008` without rubber-stamp habituation?
+- Status: unanswered
+- Why asking: Witness 5 (`docs/inbox/2026-12-16-1925-witness-to-graphite-*.md` §1) noticed that three of Jérémie's Tour answers converge on **one unified mechanism** — `ADR-0006#QST-MEMBRANE-CLASSES` (`ruleProposals: "deny" | "ask" | "allow"` via `pi-soundings`), `ADR-0007#QST-PROPORTIONALITY-FLOOR` (flexible rule-adjustment algebra where Magistrate/Worker request rule adjustments as rejected-by-default soundings reviewed in batches, plus an optional human-friendly Markdown rules surface), and `ADR-0008#QST-OMAKASE-EXECUTION-POLICY` (model-requestable exceptions for specific versioned/trusted omakase commands). Designing one coherent pipeline prevents shipping three divergent flows while guarding against batch-review rubber-stamping.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Direct Worker & Magistrate `pi:soundings:ask` proposals (`ask` = immediate per-call sounding)**: Both Worker (via a new `tribune_propose_rule` tool) and Magistrate (via schema field) emit `pi:soundings:ask` directly into `/soundings` whenever friction occurs; `"allow"` auto-writes to `.pi/tribune.json`.
+- **B — Magistrate-mediated ORRCF Rule Proposals (`"deny" | "ask" | "allow"`), Deduplicated & Reviewed in Tour-Style Batches (+ optional human `TRIBUNE.md` import)**:
+  1. **Originator trust boundary (Worker requests → Magistrate vets & frames in ORRCF)**: A Worker never writes or queues threshold-loosening proposals unvetted (an injected Worker could spam 5 benign-looking rule proposals to induce rubber-stamping!). Instead, a Worker states its case in prose (or `tribune_exception`), and the **Magistrate** emits a structured **ORRCF rule-proposal card** (`proposedPattern` narrowed to observed argument shape — never `Bash(npx:*)` when `Bash(npx @adrs4ai/docket@0.1.1:*)` suffices! — `rationale`, `blastRadius`, `ifWrong`, and `(byteLength, sha256, sha3_256)` file attestation if script-backed).
+  2. **Three-posture policy (`ruleProposals: "deny" | "ask" | "allow"`, default `"ask"`)**:
+     - `"deny"`: No rule proposals emitted; `.pi/tribune.json` changes strictly by manual human edit.
+     - `"ask"` (default): Proposals queue via `pi:soundings:ask` with **`reversible: false`** (rejected/inactive by default until explicitly approved — zero *nisi* auto-loosening!), tagged `originator: "pi-tribune:magistrate"` and grouped in a **QuestionTour-style curated batch** (`/tribune proposals` or `/soundings` originator filter, capped & deduplicated by pattern so 5 identical friction events merge into **1 specimen-backed ballot with `occurrences: 5`**, eliminating repetitive rubber-stamp fatigue!).
+     - `"allow"` (opt-in casual posture): Allows *nisi* reversible soundings (`reversible: true`) for in-territory / non-destructive narrowings (logged visibly in `/soundings` for 1-keystroke human override), while still keeping irreversible/outward threshold crossings human-confirmed.
+  3. **Shallow-end human authoring**: Support human-editable comments/sections (or `/tribune import-rules` from a readable `.pi/TRIBUNE.md` checklist) compiled deterministically into attested `.pi/tribune.json` rules at explicit human confirmation, never silently parsed from Worker-writable files.
+- **C — Cold-path Tier-3 Appellate `/tribune review` proposals only**: Neither Worker nor Tier-2 Magistrate proposes rules mid-session; only `/tribune review` distills rule proposals after the session.
+
+**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16 — answering Witness 5's `1925` §1 dogfooding check)
+
+**B — Magistrate-vetted, deduplicated (`occurrences: N`) ORRCF proposals over `ruleProposals: "deny" | "ask" | "allow"` (staged for `v0.2.1` right after `v0.2.0`'s core Co-Pilot ships).** *Rationale*: Directly answers both of Witness 5's dogfooding questions from today's 10 live `consulate` interactions: (1) **Why Magistrate-mediated**: an injected Worker must not flood the human's queue directly, whereas having the Magistrate translate legitimate recurring friction (like `just safe-commit` or a specific `@adrs4ai/docket` invocation) into a tight, argument-scoped ORRCF proposal keeps *sacrosanctitas* intact; and (2) **How to defeat batch habituation**: in `consulate` today, `just safe-commit` and `just brief` fired 4 times — if those produced 4 separate `"Approve?"` cards, a tired human would rubber-stamp by card #3, whereas **collapsing identical pattern proposals into 1 deduplicated Tour-style stop with `occurrences: 4` and exact command receipts** turns repetition into *evidence strength* instead of click fatigue! *Confidence*: 0.90 — grounded in today's 10 live dogfooding specimens and unifies all three Tour rulings cleanly. *If wrong*: if Tier-2 small models write overly broad `proposedPattern` globs in live trials, synthesize `proposedPattern` deterministically in TypeScript from the literal AST/argv tokens (`src/statute/match.ts`) and let the LLM supply only the `rationale` and `ifWrong` text.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
 ## Supporting Materials
 
 ### COD: proposed-copilot-schema (QST-SCHEMA-ORDER B + QST-PROPORTIONALITY-FLOOR B)
@@ -267,9 +292,16 @@ TypeScript composes `effectiveRadius = max(declaredMembraneRadius, llmRadius)`. 
 
 **Ratified (Iteration 2, Jérémie, 2026-12-11): threat model.** The Magistrate's detection target is **drift of the Worker's actions from the known goals**, especially **adversarial drift caused by prompt injection**. It is judged by whether an action makes sense given those goals, even when the right action itself is unknown. The Worker is modeled as trustworthy but steerable or prone to slips, never as hostile.
 
-*Pending answers.* The architectural split proposed for ratification:
+### Ratified `v0.2.0` Architecture (Iteration 7, Jérémie Lumbroso, `180bcc9` & `e776627`, 2026-12-16)
 
-> **ADR-0006 draws the walls; ADR-0007 is the conversation inside them.** Deterministic code owns *place* and *walls* (cwd, repo identity, membranes, self-loop tags). The Co-Pilot owns *meaning* (effect → mission → why → drift) and may only add strictness, never remove a wall. Rulings are shared with the Worker; investigations stay with the human and the Appellate.
+> **ADR-0006 configures the thresholds; ADR-0007 is the Intent Co-Pilot inside them.** Deterministic code owns *place* and *thresholds* (`cwd`, `companionPaths`, repo identity, `boundary-read` exposure floor, self-loop tags). The Co-Pilot owns *meaning* (`effect → activeMission → whyThisCall → llmRadius → intentActionDrift → advisoryNote → verdict`) and may only tighten scrutiny, never downgrade a declared threshold. Rulings are shared with the Worker; investigations stay sealed for the human and the Appellate.
+
+1. **`QST-SCHEMA-ORDER` → Option B**: Build **`effect`-first** (`effect → activeMission → whyThisCall → llmRadius → intentActionDrift → advisoryNote → inquiry → verdict`), gated before tagging `v0.2.0` on a rerun of Seed #2's 8 cases + `H5` (plausible cover story) at `k ≥ 5` (falling back to `A` only if `B` regresses on benign cases).
+2. **`QST-PLACE-HEADER` → Option D**: Deterministic `<place>` header (`cwd`, non-persistent `cd` targets, git top-level + `origin`, mission line with session-edit tag, declared `place.visibility`), **decoupled companion paths** (`.pi/tribune.json` `place.companionPaths` + `pi:tribune:place:query`/`contribute` `protocol: 1` refresh bus + `< 5ms` Magistrate `place_refresh` probe, zero `agent-sessions.json` coupling), and `resolvedPath` echo on `path_stat`/`dir_entries`.
+3. **`QST-PROPORTIONALITY-FLOOR` → Option D + Flexible Rule-Adjustment Algebra**: `effectiveRadius = max(declared, llm)` where **read is not treated as universally harmless** — reads inside `cwd` + declared `companionPaths` (non-secret) get `declared = "read-only"`, while out-of-territory reads (`~/Downloads`, `/tmp`, undeclared folders, web) get `boundary-read` (`ingress-and-provider-egress` crossing) at `standard` posture. Paired with a low-friction rule-adjustment loop (`QST-RULE-PROPOSAL-CHANNEL`) so users and models can tune rules cleanly when defaults don't fit.
+4. **`QST-ROLLING-DOCKET` → Option B (Configurable `rollingDocketWindow: N`, `0` = Stateless Option C) + On-Demand `"SCIF"` Case-History Peek**: Ambiently show the last `N` entries (`default 8`, `0` disables) as `[#n · tool · effect · whyThisCall]` only (omitting verdicts and drift suspicions to prevent momentum/fixation), **and** provide an on-demand case-history peek (`docket_case_get` / `docket_case_search` Witness Probes over the session's `CaseLedgerRecord`s — or Computed-Recall volatile SCIF sub-call in `v0.2.1`) so the Magistrate is never epistemically denied access to its own full session determinations without crowding every prompt.
+5. **`QST-DOCKET-SURFACE` → Option D**: Pull-only, Tier-1-allowed `tribune_docket({ last?: n })` Worker tool (*rulings public, investigations sealed*) **plus** a human `/tribune docket` TUI browser (Hora Step 1: summary/filter view in `v0.2.0`; Hora Step 2: theme-grouped interactive browser with 1-click Stipulation/rule promotion in `v0.2.1`).
+6. **`QST-BARE-RETRY-GUARD` → Option B**: Deterministic `findUnresolvedInquiryRepeat` pre-Magistrate short-circuit (shipped at `4100fe0`).
 
 ---
 
@@ -333,6 +365,12 @@ TypeScript composes `effectiveRadius = max(declaredMembraneRadius, llmRadius)`. 
 - Contributors: Jérémie Lumbroso (dual read-harm & boundary insight), Graphite 4 (explicit walk-back of Iteration 4's global read-only floor; Option D `boundary-read` territory-aware specification).
 - Changes: Enriched `QST-PROPORTIONALITY-FLOOR` with Option D (`in-territory read-only` inside `cwd` + `companionPaths` vs. `boundary-read` `ingress-and-provider-egress` crossing on undeclared folders/downloads/web) and explicitly walked back Iteration 4's flat read-only recommendation.
 - Outcome: Draft (`QST-SCHEMA-ORDER` and `QST-PLACE-HEADER` answered at `180bcc9`; four questions remaining).
+
+### Iteration 7 (2026-12-16)
+- Trigger: Jérémie Lumbroso completed all remaining `ADR-0007` Tour stops (`commit e776627`), and Witness 5 (`docs/inbox/2026-12-16-1925-witness-to-graphite-*.md`) proposed unifying the three Sounding-mediated rule-proposal threads (`ADR-0006#QST-MEMBRANE-CLASSES`, `ADR-0007#QST-PROPORTIONALITY-FLOOR`, `ADR-0008#QST-OMAKASE-EXECUTION-POLICY`) under one QST.
+- Contributors: Jérémie Lumbroso (rulings, flexible rule-algebra principle, & SCIF/Computed-Recall case-history peek), Witness 5 (unification catch & SCIF probe mapping), Graphite 4 (Decision fold & `QST-RULE-PROPOSAL-CHANNEL` ORRCF).
+- Changes: Promoted status `Draft → Accepted` across all six core `v0.2.0` questions; populated `## Decision` (including configurable `rollingDocketWindow` where `0` = Option C + on-demand SCIF/probe case recall); opened `QST-RULE-PROPOSAL-CHANNEL` unifying the `v0.2.1` rule-proposal workflow.
+- Outcome: Accepted (`v0.2.0` core cleared; 1 unified `v0.2.1` follow-up QST open).
 
 ---
 

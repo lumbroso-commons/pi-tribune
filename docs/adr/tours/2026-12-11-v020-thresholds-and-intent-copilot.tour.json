@@ -15,7 +15,9 @@
     "rationale": "pi-tribune v0.1.2 is live on npm. These 10 open questions across ADR-0006 and ADR-0007 define the atomic v0.2.0 workload: Strike №157 ('We discuss and confirm thresholds, not keystrokes'), Simon's near-decomposable delegation + anti-self-loop, and the Intent Co-Pilot ('Why?'). Seed #2 (32 single-shot trials) empirically supports the place header, declared posture, and recency labels; the remaining recommendations are argued rather than benchmarked yet, and Stop 6 gates its effect-first pick on a pre-tag rerun (8 cases + H5, k >= 5).",
     "context": "Cold-walked by Assay 5 (241d68a). Two v0.2.1 learning questions (calibration precedent & track-record counters) were deferred out of this tour so every one of these 10 stops belongs directly to v0.2.0. Witness 5 is holding and ready to build as soon as your rulings land."
   },
-  "retired": false,
+  "retired": true,
+  "retired_at": "2026-12-16T19:50:00Z",
+  "retired_commit": "49831f0",
   "minted_at": "2026-12-12T00:26:00Z",
   "minted_commit": "241d68a",
   "entries": [

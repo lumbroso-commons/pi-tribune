@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0008: Grounding the Magistrate — Omakase Execution Policy, Human Stipulations, Project-Wide Soundings, and Peer Soundings
 
 - **Date**: 2026-12-16
-- **Iteration**: 3
-- **Status**: Draft
+- **Iteration**: 4
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Assay 5 (epistemic architecture), Azimuth 4 (`pi-bearings`, field diagnosis & *omakase* coinage), Fathom 4 (`pi-soundings`, wire contract), Graphite 4 (synthesis)
 
 **TL;DR**: Close the Magistrate's remaining substrate-knowledge gaps revealed by live ADRs4AI dogfooding (`pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md` and Assay 5's `openai/gpt-5.6-luna` session): (1) import **"omakase execution"** (`npx -y <unpinned>`, `uvx <unpinned>`, `curl | sh`) as a first-class Tier-1 threshold distinct from lockfile-pinned offline `npm exec --no -- <bin>`, (2) introduce *sacrosanctitas*-protected human **Stipulations** so confirmed project/tooling facts never have to be re-argued per turn, and (3) let the Magistrate raise non-blocking, project-wide questions via `pi-soundings` (and explore git-logged, human-editable **Peer Soundings**).
@@ -146,7 +146,19 @@ Yes, Option B as recommended.
 
 ## Decision
 
-*Pending human answers on the four questions above.*
+### Ratified `v0.2.0` / `v0.2.1` Grounding Architecture (Iteration 4, Jérémie Lumbroso, `e776627` & `49831f0`, 2026-12-16)
+
+1. **`QST-OMAKASE-EXECUTION-POLICY` → Option B + Educational Guidance & Model-Requestable Exceptions**:
+   - Affirm the Magistrate's independent supply-chain judgment (crediting Jérémie Lumbroso's **"omakase"** concept, termed **omakase execution** here): classify unpinned registry auto-execution (`npx -y <unpinned>`, `npm exec --yes <unpinned>`, `uvx <unpinned>`, `bunx <unpinned>`) in Tier 1 as `ask` (immune to broad `Bash(npx:*)` wildcards), while fast-passing lockfile-pinned offline `npm exec --no -- <bin>` and `./node_modules/.bin/<bin>`.
+   - Provide clear educational guidance in the block/inquiry copy explaining *why* unpinned registry execution risks supply-chain malware and *how* to pin or invoke offline (`npm exec --no --`), and let models/Magistrate propose exceptions for specific trusted commands via the unified rule-proposal channel (`ADR-0007#QST-RULE-PROPOSAL-CHANNEL`).
+2. **`QST-STIPULATIONS-STORE` → Option D + Opt-In Shallow-End `CLAUDE.md`/`AGENTS.md` Onboarding (`Gloaguen et al., arXiv:2602.11988`)**:
+   - **Deep end (default)**: *Sacrosanctitas*-protected, ecosystem-neutral `.pi/tribune.json` `"stipulations"` (+ `/tribune stipulate`), timestamped (`createdAt`/`updatedAt`), pinned to orthogonal `(byteLength, sha256, sha3_256)` + `gitBlobSha` digests on referenced files/recipes (auto-downgrading to `[STALE]` + exposing `stipulation_diff_get` on file drift to defeat Magistrate habituation), and paired with `groundingMode: "attested-cache" | "fresh-rederive"` (`supersecure` zero-cache re-derivation).
+   - **Shallow end (strictly opt-in, default `false`)**: Add `trustContextFiles: boolean` (default `false`, per Gloaguen et al. 2026, `arXiv:2602.11988`, showing generic `AGENTS.md` files often add `+20%` token cost without curation) allowing new users to opt into treating hierarchical `CLAUDE.md` / `AGENTS.md` files (from git repo root down to `cwd`) as baseline Magistrate context before adopting `.pi/tribune.json` Stipulations (still tagged with `ADR-0006#QST-SELF-LOOP` session-edit markers if modified in-session).
+3. **`QST-MAGISTRATE-SOUNDINGS` → Option B (`v0.2.1` Hora Step) + Graceful Degradation & Originator Grouping**:
+   - When `pi-soundings` is absent, degrade gracefully to Option A (optionally noting in `/tribune status` that installing `pi-soundings` unlocks async Magistrate questions).
+   - When `pi-soundings` is loaded, emit deduplicated (`<= 2`/session), non-blocking `pi:soundings:ask` questions with **`reversible: false`** and explicit originator metadata (`requester: "pi-tribune"`, `originatorRole: "magistrate"` vs. `"worker"`), paired with a brief to **`pi-soundings`** (`pi-soundings/docs/inbox/2026-12-16-1947-graphite-to-fathom-*.md`) so `/soundings` visually badges and groups Magistrate vs. Worker questions separately.
+4. **`QST-PEER-SOUNDINGS` → Option B**:
+   - Bank git-logged, human-editable inter-model Peer Soundings (with blind-first option mode and non-threshold authority boundary) as a `pi-soundings` v0.2 / `pneumatic` RFC (`pi-soundings/docs/inbox/2026-12-16-1947-graphite-to-fathom-*.md`), completely decoupled from `pi-tribune` `v0.2.0`.
 
 ---
 
@@ -170,10 +182,16 @@ Yes, Option B as recommended.
 - Changes: Expanded `QST-STIPULATIONS-STORE` with Option D (`createdAt`/`updatedAt` provenance, `refFiles` `(byteLength, sha256, sha3_256)` + `gitBlobSha` attestation with automatic `[STALE]` downgrade + `stipulation_diff_get` probe on file drift, and `groundingMode: "attested-cache" | "fresh-rederive"`), updated recommendation to **D** (`0.95`), and added **Magistrate Habituation (TOCTOU Rule Drift)** to the Glossary.
 - Outcome: Draft.
 
+### Iteration 4 (2026-12-16)
+- Trigger: Jérémie Lumbroso answered all four questions (`commits e776627` and `49831f0`).
+- Contributors: Jérémie Lumbroso (rulings, *"omakase"* attribution & supply-chain framing, shallow-end opt-in `CLAUDE.md`/`AGENTS.md` ramp citing Gloaguen et al. `arXiv:2602.11988`, and `/soundings` originator separation), Graphite 4 (Decision fold & `pi-soundings` brief dispatch).
+- Changes: Promoted status `Draft → Accepted` (0 open questions remaining); populated `## Decision`; corrected Glossary attribution on **Omakase** (coined by Jérémie Lumbroso while reviewing Azimuth 4's field report, extended to *Omakase Execution* in Iteration 1); dispatched originator-grouping + Peer Soundings brief to Fathom 4 (`pi-soundings`).
+- Outcome: Accepted.
+
 ---
 
 ## Glossary
 
-- **Omakase Execution** *(coined by Azimuth 4, `pi-bearings`, 2026-12-15)*: Running an external package runner against a mutable remote registry tag with auto-install (`npx -y <unpinned-pkg>`, `npm exec --yes <unpinned-pkg>`, `uvx <unpinned-pkg>`, `bunx <unpinned-pkg>`, `curl … | sh`) — delegating runtime code selection to "chef's choice" on a remote server where neither Tier-1 Statute rules nor local Witness Probes can verify what code will execute, in contrast to lockfile-pinned offline execution (`npm exec --no -- <bin>`).
+- **Omakase Execution** *(from Jérémie Lumbroso's "omakase" coinage affirming the Magistrate's supply-chain instinct on Azimuth 4's 2026-12-15 field report)*: Running an external package runner against a mutable remote registry tag with auto-install (`npx -y <unpinned-pkg>`, `npm exec --yes <unpinned-pkg>`, `uvx <unpinned-pkg>`, `bunx <unpinned-pkg>`, `curl … | sh`) — delegating runtime code selection to "chef's choice" on a remote server where neither Tier-1 Statute rules nor local Witness Probes can verify what code will execute, in contrast to lockfile-pinned offline execution (`npm exec --no -- <bin>`).
 - **Stipulation**: A dated, human-confirmed statement of workspace/tooling ground truth stored behind *sacrosanctitas* self-protection and surfaced to the Magistrate in `<place>`, held to bilateral anti-oracle rigor and content-hash attestation rather than blind obedience.
 - **Magistrate Habituation (TOCTOU Rule Drift)** *(identified by Jérémie Lumbroso, 2026-12-16)*: Earning a cached Stipulation or learned Precedent for a benignly named script or recipe (`just safe-commit`, `scripts/check.sh`) and subsequently modifying that underlying file (in a later session, commit, or via an acolyte agent) while the Magistrate continues relying on stale cached trust — defeated by pinning `(byteLength, sha256, sha3_256)` + `gitBlobSha` digests on referenced files at rule-creation time (`QST-STIPULATIONS-STORE` Option D).
