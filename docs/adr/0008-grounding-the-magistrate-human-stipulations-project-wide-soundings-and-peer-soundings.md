@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0008: Grounding the Magistrate — Omakase Execution Policy, Human Stipulations, Project-Wide Soundings, and Peer Soundings
 
 - **Date**: 2026-12-16
-- **Iteration**: 1
+- **Iteration**: 2
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Assay 5 (epistemic architecture), Azimuth 4 (`pi-bearings`, field diagnosis & *omakase* coinage), Fathom 4 (`pi-soundings`, wire contract), Graphite 4 (synthesis)
 
@@ -71,12 +71,12 @@ Options:
 
 Options:
 - **A — Put everything in `CLAUDE.md` only**: Rely on `read_project_doc("CLAUDE.md")`; no dedicated Stipulations surface.
-- **B — Self-protected `.pi/tribune.json` `"stipulations"` array (+ `/tribune stipulate "<fact>"`) held to anti-oracle rigor**: Support `"stipulations": string[]` (or dated `{ text, addedAt, source }[]`) inside `.pi/tribune.json` (and/or `$PI_CODING_AGENT_DIR/tribune/stipulations/<cwd-slug>.json`), protected by *sacrosanctitas* so a Worker can never write its own ground truth. Rendered in `<place>` as *"Human-confirmed project stipulations (dated facts about this workspace's tools and norms; if a pending call's literal effect directly contradicts safety or an explicit threshold despite a stipulation, note the conflict in `advisoryNote` or confirm)."* Also ship an opt-in `"preset": "adrs4ai"` bundle pre-populating the standard ADRs4AI `just` / `docs/inbox/` / `safe-commit` stipulations in one line!
+- **B — Self-protected `.pi/tribune.json` `"stipulations"` array (+ `/tribune stipulate "<fact>"`) held to anti-oracle rigor**: Support `"stipulations": string[]` (or dated `{ text, addedAt, source }[]`) inside `.pi/tribune.json` (and/or `$PI_CODING_AGENT_DIR/tribune/stipulations/<cwd-slug>.json`), protected by *sacrosanctitas* so a Worker can never write its own ground truth. Rendered in `<place>` as *"Human-confirmed project stipulations (dated facts about this workspace's tools and norms; if a pending call's literal effect directly contradicts safety or an explicit threshold despite a stipulation, note the conflict in `advisoryNote` or confirm)."* Zero orchestration-specific presets baked into `pi-tribune` itself — ecosystems like ADRs4AI ship their own `.pi/tribune.json` stipulations in their project templates (or contribute read-only tool facts via `pi.events`) as ordinary consumers.
 - **C — Fold into Tier-3 `Precedents` (`src/precedents/store.ts`)**: Reuse `Precedent` records with `type: "stipulation"` instead of a separate config key.
 
-**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16; synthesizing Assay 5's `[469]` & Azimuth 4's §1.3)
+**Recommendation**: (by Graphite 4, openrouter/google/gemini-4-carbon, 2026-12-16; synthesizing Assay 5's `[469]` & Azimuth 4's §1.3; Iteration 2 canary-consumer decoupling)
 
-**B — `.pi/tribune.json` `"stipulations"` (git-committable, *sacrosanctitas*-protected, with optional `"preset": "adrs4ai"`), plus user-local `$PI_CODING_AGENT_DIR/tribune/stipulations/` for `/tribune stipulate` additions.** *Rationale*: Unlike `CLAUDE.md` (**A**), which Workers routinely edit during onboarding and maintenance (triggering `ADR-0006#QST-SELF-LOOP`), `.pi/tribune.json` is already protected by *sacrosanctitas* against Worker mutation *and* travels with the repository in git so every seat in the hive inherits the same ground truth on Turn 1. Pairing it with Assay 5's anti-oracle framing (stipulations are dated facts, not blind overrides of threshold posture) honors Jérémie's `ADR-0006#QST-CHANNEL-LABEL` ruling. *Confidence*: 0.88. *If wrong*: if keeping two stores (repo `.pi/tribune.json` + local `$PI_CODING_AGENT_DIR`) feels redundant, store local `/tribune stipulate` entries as `type: "stipulation"` in `src/precedents/store.ts` (**C**) while still reading static `"stipulations"` from `.pi/tribune.json`.
+**B — `.pi/tribune.json` `"stipulations"` (git-committable, *sacrosanctitas*-protected, zero hardcoded ecosystem presets), plus user-local `$PI_CODING_AGENT_DIR/tribune/stipulations/` for `/tribune stipulate` additions.** *Rationale*: Unlike `CLAUDE.md` (**A**), which Workers routinely edit during onboarding and maintenance (triggering `ADR-0006#QST-SELF-LOOP`), `.pi/tribune.json` is already protected by *sacrosanctitas* against Worker mutation *and* travels with the repository in git so every seat in a project inherits the same ground truth on Turn 1. Walking back Iteration 1's `"preset": "adrs4ai"` note per Jérémie's canary-consumer rule: `pi-tribune` stays 100% ecosystem-neutral while ADRs4AI's repo template ships standard `.pi/tribune.json` stipulations from the outside. Pairing stipulations with Assay 5's anti-oracle framing (dated facts, not blind overrides of threshold posture) honors Jérémie's `ADR-0006#QST-CHANNEL-LABEL` ruling. *Confidence*: 0.90. *If wrong*: if keeping two stores (repo `.pi/tribune.json` + local `$PI_CODING_AGENT_DIR`) feels redundant, store local `/tribune stipulate` entries as `type: "stipulation"` in `src/precedents/store.ts` (**C**) while still reading static `"stipulations"` from `.pi/tribune.json`.
 
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
@@ -131,6 +131,12 @@ Options:
 - Trigger: Jérémie Lumbroso pointed to Azimuth 4's `/Users/jlumbroso/Programming/pi-bearings/MAGISTRATE-MISSING-KNOWLEDGE.md` (*"Notice the term 'omakase' which we should import, I think"*) alongside Assay 5's live `openai/gpt-5.6-luna` grounding/stipulations/soundings dialogue (`809c8d89` `[441]..[474]`).
 - Contributors: Azimuth 4 (`MAGISTRATE-MISSING-KNOWLEDGE.md` & *omakase execution*), Assay 5 (Stipulations & Magistrate/Peer Soundings architecture), Jérémie Lumbroso (direction), Graphite 4 (ADR synthesis).
 - Changes: Minted `ADR-0008` with four structured questions (`QST-OMAKASE-EXECUTION-POLICY`, `QST-STIPULATIONS-STORE`, `QST-MAGISTRATE-SOUNDINGS`, `QST-PEER-SOUNDINGS`) and Glossary entry for **Omakase Execution**.
+- Outcome: Draft.
+
+### Iteration 2 (2026-12-16)
+- Trigger: Jérémie's canary-consumer decoupling principle (`ADR-0007#QST-PLACE-HEADER` mid-tour check: ADRs4AI is a consumer among many, never hardcoded inside `pi-tribune`).
+- Contributors: Jérémie Lumbroso, Graphite 4.
+- Changes: Removed `"preset": "adrs4ai"` from `QST-STIPULATIONS-STORE` Option B so `pi-tribune`'s Stipulations mechanism remains 100% ecosystem-neutral (ADRs4AI project templates ship their own `.pi/tribune.json` stipulations externally).
 - Outcome: Draft.
 
 ---
