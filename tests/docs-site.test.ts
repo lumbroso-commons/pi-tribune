@@ -64,12 +64,22 @@ describe("Documentation site (site/)", () => {
       "permissionMode",
       "claudeEditImpliesWrite",
       "allowHarnessSettingRead",
+      "allowSameFamilyMagistrate",
+      "rollingDocketWindow",
+      "place",
+      "thresholds",
       "permissions.allow",
       "permissions.ask",
       "permissions.deny",
       "PI_CODING_AGENT_DIR",
       "PI_TRIBUNE_LEDGER_DIR",
       "registerWitnessProbe",
+      "user_turn_get",
+      "user_turn_search",
+      "docket_case_get",
+      "docket_case_search",
+      "sounding_resolution_get",
+      "session_authored_check",
       ...builtinProbes,
     ];
     for (const token of expectedTokens) {
@@ -83,6 +93,7 @@ describe("Documentation site (site/)", () => {
       /\bWitness\s*5\b/i,
       /\bLumen\s*4\b/i,
       /\bMint\s*5\b/i,
+      /\bAssay\s*5\b/i,
       /\bpneumatic\b/i,
       /\bHSICTA\b/,
     ];
@@ -95,7 +106,7 @@ describe("Documentation site (site/)", () => {
     }
 
     const archHtml = readSiteFile("architecture.html");
-    for (const credit of ["Graphite 4", "Witness 5", "Mint 5", "Lumen 4", "Lumbroso"]) {
+    for (const credit of ["Graphite 4", "Witness 5", "Mint 5", "Assay 5", "Lumen 4", "Lumbroso"]) {
       expect(archHtml, `site/architecture.html should credit ${credit}`).toContain(credit);
     }
   });

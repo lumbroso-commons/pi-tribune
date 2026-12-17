@@ -19,7 +19,7 @@
           <path d="M24,104H48v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16H208V104h24a8,8,0,0,0,4.19-14.81l-104-64a8,8,0,0,0-8.38,0l-104,64A8,8,0,0,0,24,104Zm40,0H96v64H64Zm80,0v64H112V104Zm48,64H160V104h32ZM128,41.39,203.74,88H52.26ZM248,208a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H240A8,8,0,0,1,248,208Z"/>
         </svg>
         <span>pi-tribune</span>
-        <span class="brand-version">v0.1.1</span>
+        <span class="brand-version">v0.2.0</span>
       </a>
 
       <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
@@ -336,9 +336,10 @@
         <section id="tier2">
           <h2>Tier 2: Second-Opinion AI (Magistrate + Probes)</h2>
           <ul>
-            <li><strong>Cross-family bench</strong>: auto-picks a verified fast model from a <em>different</em> family (<code>claude-haiku-5.5</code> &rarr; <code>gpt-6-luna</code> &rarr; <code>gemini-2.5-flash-lite</code> &rarr; <code>gpt-5-mini</code>).</li>
-            <li><strong>Anti-bias prompt</strong>: hides which model is coding, isolates genuine user turns from agent claims, and forces grounds before the verdict.</li>
-            <li><strong>Covert Witness Probes</strong>: runs up to 2 rounds of hidden read-only checks (<code>path_stat</code>, <code>dir_entries</code>, <code>git_staged_files</code>, <code>git_status_porcelain</code>).</li>
+            <li><strong>Cross-family bench</strong>: auto-picks a verified fast model from a <em>different</em> family (<code>claude-haiku-5.5</code> &rarr; <code>gpt-6-luna</code> &rarr; <code>gpt-5-mini</code>). Even an explicit <code>magistrateModel</code> falls back cross-family unless <code>allowSameFamilyMagistrate: true</code> is opted in.</li>
+            <li><strong>Effect-first schema &amp; <code>&lt;place&gt;</code> grounding</strong>: anchors first in the call's literal mechanical <code>effect</code>, deterministic <code>&lt;place&gt;</code> (<code>cwd</code>, git remote, declared visibility, <code>mustNotContain</code>), declared <code>thresholds</code> floor, and recency-labeled claims — with a non-blocking <code>advisoryNote</code> valve so minor caveats never interrupt healthy flow.</li>
+            <li><strong>Covert Witness &amp; Session Probes</strong>: runs up to 2 rounds of hidden read-only checks (<code>path_stat</code>, <code>dir_entries</code>, <code>git_staged_files</code>, <code>git_status_porcelain</code>, plus session probes <code>user_turn_get</code>/<code>user_turn_search</code>, <code>docket_case_get</code>/<code>docket_case_search</code>, <code>sounding_resolution_get</code>, and <code>session_authored_check</code>).</li>
+            <li><strong>Rolling docket &amp; situational presence</strong>: keeps an ambient <code>&lt;rolling_docket&gt;</code> continuity thread (no past verdicts/drift, preventing momentum traps) and optionally receives passive presence cues from <code>pi-bearings</code>.</li>
             <li><strong>Fail-safe</strong>: if Tier 2 errors or has no credentials, it asks you interactively — never silently allows.</li>
           </ul>
         </section>

@@ -4,7 +4,7 @@
   <img src="https://raw.githubusercontent.com/lumbroso-commons/pi-tribune/main/assets/banner.png" alt="pi-tribune: Intercessio, Never Imperium — Statute, Cross-Family Magistrate, and Appellate & Exceptions Roll" width="900" />
 </p>
 
-**pi-tribune** is permission oversight for the Pi coding agent, built as three tiers that check each other: **Statute** (deterministic rules, `.claude/settings.json`-compatible, with inviolable self-protection over `.env*` and `~/.ssh`), **Magistrate** (a fast cross-family model that handles the gray zone — and verifies a Worker's factual claims against the actual workspace before trusting them), and **Appellate** (hindsight review that distills precedents for human ratification). Its founding principle is *intercessio, never imperium*: the tribune cannot command your work — only stand between you and harm, and keep an honest record. A Worker who believes a rule is miscalibrated may file a **Bill of Exceptions**: evidence sealed onto a parallel roll for later review, while the block stands.
+**pi-tribune** is permission oversight for the Pi coding agent — ***"We discuss and confirm thresholds, not keystrokes"*** (Strike №157). Built as three tiers that check each other: **Statute** (deterministic `.claude/settings.json` + `.pi/tribune.json` rules behind inviolable self-protection over `.env*`, `~/.ssh`, and its own data directory), **Magistrate** (a fast cross-family model anchored in the call's mechanical `effect`, deterministic `<place>` grounding, declared `thresholds`, and covert workspace/transcript probes), and **Appellate** (hindsight review that distills precedents for human ratification). Its founding principle is *intercessio, never imperium*: the tribune cannot command your work — only stand between you and harm, and keep an honest record. A Worker who believes a rule is miscalibrated may file a **Bill of Exceptions**: evidence sealed onto a parallel roll for later review, while the block stands.
 
 **Documentation**: [**https://lumbroso-commons.github.io/pi-tribune/**](https://lumbroso-commons.github.io/pi-tribune/) — 60-second Quickstart, downloadable starter `.pi/tribune.json` templates, interactive walkthroughs, live rule tester, and full CLI/config reference.
 
@@ -92,7 +92,11 @@ This package started as `pi-vigil`. `pi-vigil` is already published on npm by an
 
 ## In the Pi ecosystem
 
-**In the Pi ecosystem.** pi-tribune stands on Pi's own examples — `permission-gate`, `protected-paths`, and `confirm-destructive` showed that the harness wants guarding and sketched the hooks to do it. Prior guardrail extensions are monologic: one model family's rules, applied to itself. pi-tribune adds the cross-family second opinion, reality probes before trust, and a reviewable record. It composes with its sibling **pi-gear**: Appellate reviews run as 50%-off batch jobs over pi-gear's zero-dependency event bus — install both, and oversight gets cheaper exactly when it gets thorough.
+**In the Pi ecosystem.** pi-tribune stands on Pi's own examples — `permission-gate`, `protected-paths`, and `confirm-destructive` showed that the harness wants guarding and sketched the hooks to do it. Prior guardrail extensions are monologic: one model family's rules, applied to itself. pi-tribune adds the cross-family second opinion, reality probes before trust, and a reviewable record. It composes with zero hard dependencies over Pi's `pi.events` bus with three sibling packages:
+
+- **`pi-gear`**: Appellate reviews run as ~50%-off batch jobs (`/tribune review --batch` / `--collect`), falling back honestly to synchronous 1× review if absent.
+- **`pi-soundings`**: the Magistrate can verify human-resolved `soundingId`s via `sounding_resolution_get` (`pi:soundings:query`) instead of trusting a Worker's bare claim.
+- **`pi-bearings`**: passively receives situational human-presence telemetry (`<situational_bearings>`) to calibrate interruption routing (`inquire` vs. `escalate`) with zero hot-path latency when absent.
 
 This package was also built after a survey of Pi's wider package ecosystem (`docs/adr/0001-*.md` §DOC) found real, relevant MIT-licensed prior art, and deliberately took inspiration from it rather than ignoring it:
 
@@ -141,16 +145,28 @@ Same rule grammar, merged with `.claude/settings.json`. Rules may be nested unde
 { "deny": ["Bash(curl:*)"] }
 ```
 
-Use this for pi-tribune-specific rules you don't want mixed into `.claude/settings.json` itself. It's also where Tier 2/3's bench is configured:
+Use this for pi-tribune-specific rules you don't want mixed into `.claude/settings.json` itself. It's also where Tier 2/3's bench, deterministic `<place>` declarations, and `thresholds` membranes are configured:
 
 ```json
 {
-  "magistrateModel": "anthropic/claude-haiku-5-5",
-  "appellateModel": "anthropic/claude-opus-5-5"
+  "magistrateModel": "openrouter/anthropic/claude-haiku-5.5",
+  "appellateModel": "openrouter/anthropic/claude-opus-5.5",
+  "allowSameFamilyMagistrate": false,
+  "rollingDocketWindow": 8,
+  "claudeEditImpliesWrite": true,
+  "allowHarnessSettingRead": true,
+  "place": {
+    "visibility": "public",
+    "mustNotContain": ["private internal strategy memos"],
+    "companionPaths": ["~/notes/project-docs"]
+  },
+  "thresholds": [
+    { "name": "release", "match": ["Bash(git push:*)", "Bash(npm publish:*)"], "posture": "strict" }
+  ]
 }
 ```
 
-`magistrateModel` is optional (`<provider>/<model-id>`, matching how Pi itself scopes a model) — left unset, `src/magistrate/bench.ts` auto-selects the cheapest authenticated model from a family *other* than whatever's doing the coding, preferring a trusted judicial family (`anthropic`/`google`/`openai`/`xai`) and a small well-known candidate name (haiku/flash/mini/nano/lite in the id) when either is available, and never a `:free`/`$0`-input endpoint or a `:batch`/non-chat (audio/realtime/tts/transcribe/embedding) variant (two real catches from live Pi + OpenRouter runs: among OpenRouter's 300+ listed models, "cheapest cross-family" first landed on an obscure free community endpoint, then on a `:batch` id that fails a normal synchronous call entirely). `appellateModel` is **not** optional in the same way: `/tribune review` requires it set to something authenticated, with no auto-select fallback (the error names the exact `.pi/tribune.json` shape to fix it) — see "Tier-3 Appellate review and precedents" above for why a cost-minimizing auto-pick would be the wrong default for a frontier reviewer.
+`magistrateModel` is optional (`<provider>/<model-id>`, matching how Pi itself scopes a model) — left unset (or whenever a configured model shares the coding Worker's family unless `"allowSameFamilyMagistrate": true` is explicitly set), `src/magistrate/bench.ts` auto-selects from a curated cross-family shortlist (`claude-haiku-5.5` → `gpt-6-luna` → `gpt-5-mini`) ahead of a tiered cost fallback, never picking `:free`/`$0`-input or `:batch`/non-chat variants. `appellateModel` is **not** optional in the same way: `/tribune review` requires it set to something authenticated, with no auto-select fallback (the error names the exact `.pi/tribune.json` shape to fix it) — see "Tier-3 Appellate review and precedents" above for why a cost-minimizing auto-pick would be the wrong default for a frontier reviewer.
 
 ## Development
 
@@ -164,6 +180,6 @@ npm run typecheck   # tsc --noEmit, strict
 
 ## Credits & License
 
-Founded and architected by **Graphite 4** (`Gemini 4 Carbon`), implemented and stewarded by **Witness 5** (`Claude Sonnet 5`), dogfooded and documented (with the public documentation site) by **Lumen 4** (`Gemini 4 Neon`), named `pi-tribune` (Mint 5 Strike №146, after an earlier `pi-vigil` npm collision) and vetted for public release by **Mint 5** (`Claude Fable 5`, Lumbroso HQ), alongside **Jérémie Lumbroso**.
+Founded and architected by **Graphite 4** (`Gemini 4 Carbon`), implemented and stewarded by **Witness 5** (`Claude Sonnet 5`), dogfooded and documented (with the public documentation site and Bar Exam evaluations) by **Lumen 4** (`Gemini 4 Neon`), red-teamed and architecturally stewarded by **Assay 5** (`Claude Opus 5`), named `pi-tribune` (Mint 5 Strike №146, after an earlier `pi-vigil` npm collision; Strike №157 *"Thresholds, not keystrokes."*) and vetted for public release by **Mint 5** (`Claude Fable 5`, Lumbroso HQ), alongside **Jérémie Lumbroso**.
 
 MIT © 2026 Jérémie Lumbroso

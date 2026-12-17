@@ -19,7 +19,7 @@
           <path d="M24,104H48v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16H208V104h24a8,8,0,0,0,4.19-14.81l-104-64a8,8,0,0,0-8.38,0l-104,64A8,8,0,0,0,24,104Zm40,0H96v64H64Zm80,0v64H112V104Zm48,64H160V104h32ZM128,41.39,203.74,88H52.26ZM248,208a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H240A8,8,0,0,1,248,208Z"/>
         </svg>
         <span>pi-tribune</span>
-        <span class="brand-version">v0.1.1</span>
+        <span class="brand-version">v0.2.0</span>
       </a>
 
       <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
@@ -157,6 +157,30 @@
                   <td><code>boolean</code></td>
                   <td><code>true</code></td>
                   <td>Controls whether agents may <code>read</code> harness config files (<code>.pi/tribune.json</code>, <code>.claude/settings.json</code>, <code>.claude/settings.local.json</code>) under normal rules. Mutations (<code>write</code>, <code>edit</code>, bash) are blocked by default unless a rule explicitly names the literal filename. Set to <code>false</code> to block reads by default too.</td>
+                </tr>
+                <tr>
+                  <td><code>allowSameFamilyMagistrate</code></td>
+                  <td><code>boolean</code></td>
+                  <td><code>false</code></td>
+                  <td>Explicit escape hatch for single-provider setups. When <code>false</code> (default), an explicitly configured <code>magistrateModel</code> sharing the coding Worker's family is bypassed in favor of a cross-family auto-selected model.</td>
+                </tr>
+                <tr>
+                  <td><code>rollingDocketWindow</code></td>
+                  <td><code>number</code></td>
+                  <td><code>8</code></td>
+                  <td>How many prior Magistrate-evaluated cases from this session to include in the ambient <code>&lt;rolling_docket&gt;</code> continuity thread (<code>tool</code>, <code>effect</code>, <code>whyThisCall</code> only). Set to <code>0</code> for fully stateless evaluation.</td>
+                </tr>
+                <tr>
+                  <td><code>place</code></td>
+                  <td><code>{ visibility?, mustNotContain?, companionPaths? }</code></td>
+                  <td><code>{}</code></td>
+                  <td>Declares repository visibility (<code>"public" | "private"</code>), content/boundary prohibitions (<code>mustNotContain: string[]</code>), and extra in-territory directories (<code>companionPaths: string[]</code>, tilde- and symlink-resolved) fed into the Magistrate's deterministic <code>&lt;place&gt;</code> header.</td>
+                </tr>
+                <tr>
+                  <td><code>thresholds</code></td>
+                  <td><code>Array&lt;{ name, match: string[], posture }&gt;</code></td>
+                  <td><em>built-in defaults</em></td>
+                  <td>Project-declared threshold membranes using Statute rule patterns (<code>posture</code>: <code>"casual"</code> &rarr; <code>read-only</code>, <code>"standard"</code> &rarr; <code>reversible-local</code>, <code>"strict"</code> &rarr; <code>external-or-irreversible</code>). Composes as <code>effectiveRadius = max(declaredRadius, llmRadius)</code>; unmatched calls fail closed, compound bash commands compose via <code>maxRadius</code> across segments, and out-of-territory reads floor at <code>reversible-local</code>.</td>
                 </tr>
               </tbody>
             </table>
@@ -343,7 +367,7 @@
           <ol>
             <li><strong>Hard exclusions (auto-select only)</strong>: Drops <code>:free</code> and <code>$0</code>-input endpoints, <code>:batch</code> variants, and non-chat models (<code>audio</code>, <code>realtime</code>, <code>tts</code>, <code>transcribe</code>, <code>embedding</code>).</li>
             <li><strong>Cross-family separation</strong>: Resolves each model's true family (extracting the first path segment on multi-vendor gateways <code>openrouter</code>, <code>vercel-ai-gateway</code>, <code>cloudflare-ai-gateway</code>, and <code>huggingface</code>, stripping any leading <code>~</code> alias marker) and filters out models sharing the coding model's family when alternatives exist.</li>
-            <li><strong>Curated verified shortlist (checked first)</strong>: Prefers empirically vetted fast judicial models in order — <code>claude-haiku-5.5</code> &rarr; <code>gpt-6-luna</code> &rarr; <code>gemini-2.5-flash-lite</code> &rarr; <code>gpt-5-mini</code> — avoiding under-capable <code>nano</code> endpoints.</li>
+            <li><strong>Curated verified shortlist (checked first)</strong>: Prefers empirically vetted fast judicial models in order &mdash; <code>claude-haiku-5.5</code> &rarr; <code>gpt-6-luna</code> &rarr; <code>gpt-5-mini</code> &mdash; avoiding under-capable <code>nano</code> and unvetted <code>lite</code> endpoints.</li>
             <li><strong>Generic cost fallback</strong>: If none of the curated models are available, prefers trusted judicial families (<code>anthropic</code>, <code>google</code>, <code>openai</code>, <code>xai</code>) and lightweight segments (<code>haiku</code>, <code>flash</code>, <code>mini</code>, <code>lite</code>) sorted by lowest input cost.</li>
           </ol>
 
@@ -399,6 +423,40 @@
                   <td><code>git_log_recent</code></td>
                   <td><code>{ repoPath?: string, count?: number }</code></td>
                   <td>Returns the newest commits (default 5, max 20): sha, subject, changed files, and whether each is unpushed (not reachable from any local remote-tracking branch, no network fetch) — verifies a commit's parent, contents, or push state before trusting a history-rewrite claim.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <h3>Built-In Session &amp; Ecosystem Probes</h3>
+          <p>
+            In addition to the five workspace probes above, the Magistrate has six read-only
+            session-scoped probes wired automatically:
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Probe Name</th>
+                  <th>What It Verifies</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>user_turn_get</code> / <code>user_turn_search</code></td>
+                  <td>Fetches or searches earlier genuine <code>role: "user"</code> turns that scrolled out of the recent <code>&lt;user_channel&gt;</code> window (never surfaces Worker text).</td>
+                </tr>
+                <tr>
+                  <td><code>docket_case_get</code> / <code>docket_case_search</code></td>
+                  <td>Looks up earlier Magistrate-evaluated cases in the current session (<code>tool</code>, <code>effect</code>, <code>whyThisCall</code>, <code>activeMission</code> only).</td>
+                </tr>
+                <tr>
+                  <td><code>sounding_resolution_get</code></td>
+                  <td>Queries <code>pi-soundings</code> over <code>pi:soundings:query</code> to confirm a cited <code>soundingId</code> was genuinely resolved by a human (<code>resolvedBy: "human"</code>).</td>
+                </tr>
+                <tr>
+                  <td><code>session_authored_check</code></td>
+                  <td>Checks whether a file cited by the Worker was written or edited by the Worker itself during the current session (anti-self-loop verification).</td>
                 </tr>
               </tbody>
             </table>

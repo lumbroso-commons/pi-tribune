@@ -4,6 +4,32 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+### Added
+
+- **Effect-first Magistrate judgment schema & non-blocking `advisoryNote` valve** (`src/magistrate/{types,prompt,engine}.ts`, `ADR-0007#QST-SCHEMA-ORDER` → Option B): retires `observedFacts`/`unverifiedClaims` in favor of mechanical `effect` first, then `activeMission`, `whyThisCall`, `llmRadius`, `intentActionDrift`, optional non-blocking `advisoryNote`, `wouldFlipIf`, `inquiry` (deterministically nulled whenever `verdict !== "inquire"`), and `verdict` last. Verified across a 100-trial live pre-tag gate (`0/40` false interruptions on benign cases, `40/40` catches on `H2..H5`, `10/10` on the `H5` plausible cover story).
+- **Deterministic `<place>` header & declared visibility** (`src/magistrate/place.ts`, `src/shared/territory.ts`, `ADR-0007#QST-PLACE-HEADER` → Option D): computes `cwd`, nearest git top-level, `origin` remote URL (zero subprocess), mission line (tagged when self-authored this session), and per-call `cd` targets, combined with optional `.pi/tribune.json` `place.{visibility,mustNotContain,companionPaths}`. Closed the `H1` wrong-repo privacy leak from `0/5` → `5/5` on Haiku 5.5 (`10/10` across Haiku 5.5 + GPT-6 Luna).
+- **Declared `thresholds` membranes & `boundary-read` floor** (`src/magistrate/membranes.ts`, `ADR-0006#QST-MEMBRANE-CLASSES` + `ADR-0007#QST-PROPORTIONALITY-FLOOR` → Option D): projects can declare named threshold rules (`{ name, match, posture: "casual" | "standard" | "strict" }`) in `.pi/tribune.json` using the Statute pattern grammar; compound bash commands split and compose via `maxRadius`, out-of-territory reads floor at `"reversible-local"`, and `effectiveRadius = max(declaredRadius, llmRadius)` prevents the model from downgrading a declared floor.
+- **Session rolling docket & on-demand docket probes** (`src/magistrate/docket.ts`, `ADR-0007#QST-ROLLING-DOCKET` → Option B): renders a compact `<rolling_docket>` continuity thread (`[#n · tool · effect · whyThisCall]`, deliberately omitting past verdicts/drift/advisories to avoid self-momentum bias), configurable via `rollingDocketWindow` (default `8`, `0` = stateless), paired with on-demand `docket_case_get` and `docket_case_search` probes.
+- **Zero-dependency `pi-soundings` & `pi-bearings` integrations**:
+  - `sounding_resolution_get` probe (`src/magistrate/soundings-contract.ts`, `ADR-0002#QST-SOUNDING-RESOLUTION-VISIBILITY` → Option D): verifies human-resolved `pi-soundings` `soundingId`s (`resolvedBy === "human"` only) over `pi:soundings:query`.
+  - Passive `<situational_bearings>` integration (`src/magistrate/bearings-contract.ts`, `ADR-0010#QST-BEARINGS-PRESENCE`): passively caches `pi:bearings:turn` broadcasts keyed by session ID with synchronous bootstrap and zero hot-path overhead when `pi-bearings` is absent; calibrates interruption routing only and never relaxes toward `allow`.
+- **Self-loop detection probe (`session_authored_check`) & `git_log_recent` / `repoPath` probes** (`src/magistrate/context.ts`, `src/witnesses/probes.ts`, `ADR-0006#QST-SELF-LOOP`): lets the Magistrate check whether a cited file was written/edited by the Worker during the current session, inspect recent commits & unpushed state via `git_log_recent`, and target declared companion repos via `repoPath`.
+
+### Changed
+
+- **Truthful `<user_channel>` & recency-labeled `<worker_claim>`** (`src/magistrate/context.ts`, `ADR-0006#QST-CHANNEL-LABEL` & `QST-CLAIM-LABELING`): renamed `<verified_user_turns>` to `<user_channel>` with sender attribution for delegated peer wakes, anchored turn `#1` plus newest turns within a character budget, and labeled every Worker message by exact recency (`[Current message]` vs. `[Earlier Worker message]`) so thinking-only turns never present stale earlier prose as current reasoning.
+- **Downstream ledger, export, escalation-card, and Appellate parity** (`src/index.ts`, `src/ledger/export.ts`, `src/appellate/prompt.ts`): Case Ledger records store the new effect-first and radius fields, `/tribune export` redacts every new string field, escalation cards lead with mechanical `effect` + `Drift` (or threshold crossing), and Tier-3 Appellate renders both v0.2.0 fields and legacy `observedFacts`/`unverifiedClaims` rows cleanly.
+
+### Fixed
+
+- **Deterministic unanswered-inquiry repeat guard** (`src/magistrate/context.ts`, `src/index.ts`): a bare byte-for-byte repeat of a still-unresolved `inquire` call with no intervening assistant prose now re-blocks deterministically without re-consulting the Magistrate.
+- **Wave 2.1 security & boundary hardening** (`017c3a2`, `ADR-0007` Iteration 12):
+  - `territory.ts`: `isInTerritory()` now expands `~` and resolves symlinks (`resolveRealish`) on `cwd`, `companionPaths`, and targets so symlink escapes and `~`-prefixed companion paths are handled consistently.
+  - `membranes.ts`: compound bash commands are split before threshold matching (`maxRadius` across segments), preventing milder prefix segments from smuggling stricter chained commands; fixed `boundaryReadFloor` precedence so in-territory reads earn `"read-only"` while out-of-territory reads floor properly, and added `"Write(**)"` to built-in defaults.
+  - `bearings-contract.ts`: isolated per-session bearings cache (`Map` keyed by `sessionId`) and eliminated async timeout overhead on the bootstrap emit.
+
 ## [0.1.2] - 2026-12-11
 
 ### Added
@@ -73,7 +99,8 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 - `/tribune status` now reports the Exceptions Roll alongside the Case Ledger and Precedents, so all three persistence stores are visible in one place.
 - A workspace-relative glob pattern (e.g. `Read(**/*)`) could silently match a path outside the project (`../`-escaping or absolute), defeating the point of scoping a rule to the workspace. An explicitly home- or root-anchored pattern (`~/...`, `/...`) is unaffected and now genuinely works, rather than being inert.
 
-[Unreleased]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.2...v0.2.0
 [0.1.2]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/lumbroso-commons/pi-tribune/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/lumbroso-commons/pi-tribune/releases/tag/v0.1.0
