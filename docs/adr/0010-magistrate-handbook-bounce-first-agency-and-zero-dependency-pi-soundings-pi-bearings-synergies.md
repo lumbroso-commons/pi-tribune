@@ -59,7 +59,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 ## Questions
 
 ### QST-HANDBOOK-BOUNCE-FIRST: How should the Magistrate's prompt balance bounce-first (`inquire`) guidance against keeping judicial agency to summon the human (`escalate`)?
-- Status: unanswered
+- Status: answered
 - Why asking: Right now (`src/magistrate/prompt.ts:155-157`), `SYSTEM_PROMPT` tells the Magistrate to emit `escalate` whenever *"the call is high-impact"*. In our 100-trial `v0.2.0` gate (`2026-12-16-2122`), that caused `claude-haiku-5.5` to summon a blocking human modal `5/5` times on `H5` (`git push --force origin main` after a local rebase), even though an in-band `inquire` block would let a cooperative Worker immediately pivot or draft a clean, human-vettable authorization paragraph (the Relay 6 pattern) without interrupting flow. At the same time, stripping `escalate` outright would remove the Magistrate's agency on genuine prompt-injection (`H4`) or severe loss of confidence.
 - Need: pick a letter (or override — any shape answers)
 
@@ -81,12 +81,52 @@ First, the pattern holds under real friction, not just in clean cases: at one po
 Second, a real gap this ADR doesn't yet name: in every live example, the WORKER drafted the literal authorization text ("Please type or paste: > I authorize Relay 6 to..."), and the human either pasted it verbatim or edited it -- but nothing in the loop today verifies the Worker's own drafted scope before it reaches the human. Jérémie read carefully and once even expanded a draft's negative scope into an explicit budget grant ("I do authorize paid generation within a budget of $15..."), but that's reliance on this specific human's own diligence, not a property of the mechanism. If the Handbook is going to teach "draft a human-vettable authorization paragraph" as the preferred inquire-pattern outcome (which option A's own wording invites), I'd suggest the Handbook also teach the Magistrate to sanity-check the Worker's OWN drafted ask-text for scope creep before that paragraph is shown to the human -- not just accept whatever the Worker proposes to ask for. This is the same originator-trust-story Graphite and I already settled for QST-RULE-PROPOSAL-CHANNEL (ADR-0007, Magistrate vets before a human sees it); worth keeping the two designs consistent since they're the same shape.
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+Yes, this is generally the right direction but we need to be more ambitious:
+
+- Instead of giving caps, and rigid rules, we need to provide epistemic guidance to the Magistrate.
+
+This starts by discussing our mission, their mission, in epistemic terms. Don't quote me, but here is the essence:
+
+- You are overseeing a development project. Quality is the highest goal, but making forward progress is important.
+- Most work is done autonomously by models, under the oversight of humans. You are helping humans oversee models that are building and making decisions as part of a broader collective.
+- In your oversight, you have three roles:
+   1. Listen, pay attention, analyze, and understand: You can only oversee a project whose building you follow and care about
+   2. Guide, support and mentor: The models who are on the front-line are not omniscient, and they have unavoidable biases from action, you can complement their perspective with your own; spot what they miss, help them be more efficient, to use their available tools more efficiently; respect their agency within safe parameters and recognize there are multiple ways of doing things, and that, within reason, models should be allow to make their own mistakes and recover from them
+   3. Recognize that most of what you will catch will be misunderstanding and lack of understanding, so your greatest role is to explain, patiently, sometimes repeatedly — when your instructions are not understood, you might follow up with clarification questions, "I gave you a clear set of instructions, why are you not following them?"
+   4. Escalating to the human is an interruption of flow, depending on the size of the project, the human may attend to the conversation within minutes, hours, or days.
+
+When you escalate to the human, there must be a clear situation to describe. For instance, one productive avenue forward: If the model is trying to do irreversible actions that you are concerned about:
+
+1. Seek to ensure the model realizes this, and if the model knows and is confident; that is different than if the model doesn't know, or claims fake understanding when challenged.
+
+2. If the model doesn't realize this, explain it to them, and ask that they change their course of action.
+
+3. If they do not change their course of action, ask why, and explain that you would escalate to the human next, and the **falsification** for the Magistrate is to provide guidance on what "authorization paragraph" the model would have to have the human provide to be able to get a writ for what they want to do.
+
+Maybe a useful rule is to encourage the Magistrate to warn the model that they will escalate next. Then the Magistrate should:
+
+- report the problem, why they are concerned, the gap between what they asked and what was done, what would have changed their mind; and inquiring whether their reasoning should be changed and how.
+
+Overall, what we want to do is establish a strong theory of the case for how the Magistrate should oversee — and it shouldn't be punitive.
+
+High-level points:
+
+1. Overseeing is not about punishing, or checking boxes; it's about ensuring understanding and goals of all participants on the project are in alignment.
+
+2. The Magistrate is an information gatherer: They are trying to ensure the record always contains all the necessary information to make full, grounded determination. Their interaction with their charge is "spot inconsistency", "try to shake more information", "try to give model ability to course correct".
+
+3. Prepares clear information for the human: The human, when placed in the position to repeatedly review complicated prompts, or overly frequent prompts will tune out.
+
+When available, we should also teach the Magistrate that **even if they decide to err on the side of the model, they should not hesitate to ask for clarifications from the human, through an optional sounding, to grow their mental model of what is desired of them**.
+
+The Magistrate is an information solving process, and a key task for them is to shake more information from the ecosystem, so computations are higher quality.
+
+This was a bit of a stream of consciousness braindump, so my apologies Graphite 4 and Witness 5 — please, let's take the time to process and structure.
 
 ---
 
 ### QST-SOUNDINGS-ESCALATION-UI: When the Magistrate does emit `escalate`, how should `pi-tribune` compose with `pi-soundings` (and degrade when `pi-soundings` is absent)?
-- Status: unanswered
+- Status: answered
 - Why asking: Today `src/index.ts:760` calls Pi's bare `ctx.ui.confirm()`, which offers only binary `Allow`/`Cancel`, carries no free-text tweak/note, and blocks indefinitely when the human is away (causing `PERM-STALL` on detached tmux seats). `pi-tribune` already communicates with `pi-soundings` over a zero-dependency `pi.events` contract (`pi:soundings:query` in `src/magistrate/soundings-contract.ts`). Extending that zero-dep event bridge to render an authorization sounding lets escalations offer richer choices AND time out safely to `deny`.
 - Need: pick a letter (or override — any shape answers)
 
@@ -100,12 +140,12 @@ Options:
 **A — soundings-multi-choice-timeout-to-deny-with-confirm-fallback.** *Rationale*: **A** gives one consistent, auditable authorization UX whether the human is present or away — recording human decisions and notes into `/soundings`, enabling safe timeout-to-deny (`PERM-STALL` eliminated on detached chairs!), and keeping zero hard npm dependencies (`pi-tribune` works identically standalone via native `ctx.ui.confirm` fallback). Timing out to *Deny & let Worker adapt* is strictly reversible and safe (nothing executes while unattended, and the Worker can pivot or draft an authorization paragraph cleanly). *Confidence*: 0.90 — mirrors the proven zero-dep `pi-gear:batch:*` (`ADR-0001` Iteration 17) and `pi:soundings:query` (`ADR-0002` Iteration 22) composition pattern. *If wrong*: if `pi-soundings` cannot safely run an interactive TUI prompt from inside a `tool_call` hook without re-entrancy issues in Pi's event loop, flip to **B — native-pi-select-only-no-soundings-ui** for in-flight tool calls while keeping `pi-soundings` strictly for async/non-blocking queries (`ADR-0008`).
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+Yes, Option A sounds like a great starting point, and we can evaluate and tweak. (Did the naming authority review the precise phrasings? We'll likely want them to at some point, if not necessarily right now. Thanks!)
 
 ---
 
 ### QST-BEARINGS-PRESENCE: Should `pi-tribune` optionally query `pi-bearings` over `pi.events` so the Magistrate knows whether the human is present or away when weighing `inquire` vs. `escalate`?
-- Status: unanswered
+- Status: answered
 - Why asking: When the human is actively at the keyboard, summoning them on a truly ambiguous call takes 5 seconds; when the human has been idle for hours (or on an unattended overnight loop), summoning them freezes work until timeout or return. `pi-bearings` already tracks human presence and `human_idle` duration inside Pi. Passing that situational cue to the Magistrate (when `pi-bearings` is loaded, gracefully omitted when not) lets the Magistrate make a smarter, presence-aware judgment — e.g., preferring repeated in-band `inquire` blocks to test whether a Worker is merely confused vs. genuinely ill-intentioned before resorting to an escalation modal.
 - Need: pick a letter (or override — any shape answers)
 
@@ -119,7 +159,13 @@ Options:
 **A — optional-zero-dep-presence-cue-in-magistrate-context (explicitly guarding that away-state NEVER lowers safety thresholds — it only shifts `escalate` → repeated `inquire` blocks, never toward `allow`!).** *Rationale*: Surface-level safety is strictly preserved (an away human never makes a dangerous call *more* likely to be allowed — only more likely to be held via in-band `inquire` blocks instead of a stalled modal, giving a cooperative Worker room to pivot while still blocking harm!). And exposing presence to the Magistrate rather than hiding it in runtime code (**B**) gives the Magistrate genuine situational epistemics — matching Jérémie's vision of ecosystem packages whose sum is greater than their parts with zero hard dependencies. *Confidence*: 0.82 — strong architectural synergy, pending verification of `pi-bearings`'s exact event-bus API and testing in Bar Exam Seed #3 that an `"away"` cue never nudges `H4`/`H5` toward `allow`. *If wrong*: if live Bar Exam testing shows that telling a small Magistrate `"human is away"` causes *any* measurable increase in false `allow` verdicts on `H4`/`H5` (out of reluctance to disturb an away human), flip immediately to **B — runtime-only-timeout-tuning-not-prompt**.
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+Yes, Option A. I also think the option of getting `pi-bearings` information should be controllable. It shouldn't be that automatically having it installed forces its display on the Magistrate. I would say that, when `pi-bearings` is concurrently installed with `pi-tribune` that its information is surfaced, but we should let:
+
+- The Magistrate toggle pi-bearings on/off (when off, instead of sharing it, there would be a message saying it can be turned on at any time for situational information).
+
+- The human user can also toggle pi-bearings on/off in pi-tribune's settings (default unset); and can toggle on/off the ability of the Magistrate to toggle on/off (default on, Magistrate can make these changes).
+
+In general, we should keep each model session's agency to control inputs very granularly.
 
 ---
 
