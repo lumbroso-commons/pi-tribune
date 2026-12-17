@@ -250,6 +250,56 @@ describe("runMagistrateDialectic", () => {
     expect(judgment.witnessChecks[0]?.result.error).toContain("no event bus available");
   });
 
+  it("answers sounding_resolution_list via a real pi:soundings:query round-trip with no soundingId, sorted newest-first (Fathom 4's live catch, 2026-12-16)", async () => {
+    const events = fakeEventBus();
+    events.on("pi:soundings:query", (raw) => {
+      const req = raw as { soundingId?: string; resolvedBy?: string; reply?: (result: unknown) => void };
+      expect(req.soundingId).toBeUndefined();
+      expect(req.resolvedBy).toBe("human");
+      req.reply?.({
+        protocol: 1,
+        source: "pi-soundings",
+        records: [
+          { soundingId: "snd-older", question: "Older?", status: "absolute", resolvedBy: "human", reversible: true, createdAt: 1, updatedAt: 2, answeredAt: 2 },
+          { soundingId: "snd-newer", question: "Which palette?", status: "absolute", resolvedBy: "human", chosenOptionId: "meridian_plum", reversible: true, createdAt: 3, updatedAt: 4, answeredAt: 4 },
+        ],
+        timestamp: 4,
+      });
+    });
+    const registry = fakeModelRegistry({
+      available: [BENCH_MODEL],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "sounding_resolution_list", arguments: {} }]),
+        fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "if neither resolution actually applied", verdict: "allow" }) }]),
+      ],
+    });
+
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1", events });
+    const judgment = outcome as MagistrateJudgment;
+    expect(judgment.witnessChecks[0]?.probe).toBe("sounding_resolution_list");
+    const data = judgment.witnessChecks[0]?.result.data as { records: { soundingId: string }[] };
+    expect(data.records.map((r) => r.soundingId)).toEqual(["snd-newer", "snd-older"]);
+  });
+
+  it("sounding_resolution_list degrades cleanly (ok: false, never throws) when no event bus was provided to the dialectic at all", async () => {
+    const registry = fakeModelRegistry({
+      available: [BENCH_MODEL],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "sounding_resolution_list", arguments: {} }]),
+        fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate" }) }]),
+      ],
+    });
+
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+    const judgment = outcome as MagistrateJudgment;
+    expect(judgment.witnessChecks[0]?.result.ok).toBe(false);
+    expect(judgment.witnessChecks[0]?.result.error).toContain("no event bus available");
+  });
+
   describe("rolling docket + docket_case_get/docket_case_search (ADR-0007 QST-ROLLING-DOCKET)", () => {
     let repo: string;
     const originalOverride = process.env.PI_TRIBUNE_LEDGER_DIR;

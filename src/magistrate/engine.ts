@@ -21,7 +21,7 @@ import type { DocketCase } from "./docket.ts";
 import { buildPlaceSystemText, computePlaceHeader, extractCdTargets } from "./place.ts";
 import type { PlaceHeader } from "./place.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
-import { querySoundingResolution, SOUNDING_RESOLUTION_GET_PROBE } from "./soundings-contract.ts";
+import { queryRecentSoundingResolutions, querySoundingResolution, SOUNDING_RESOLUTION_GET_PROBE, SOUNDING_RESOLUTION_LIST_PROBE } from "./soundings-contract.ts";
 import type { MagistrateOutcome, MagistrateRadius, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
 
 const MAX_PROBE_ROUNDS = 2;
@@ -206,6 +206,32 @@ async function runSoundingResolutionProbe(input: unknown, events: EventBus | und
   }
 }
 
+/**
+ * Dispatches `sounding_resolution_list` — Fathom 4's live catch,
+ * 2026-12-16: the Worker's own very next tool call after a human resolves
+ * `take_sounding` is often tool-only, with no visible prose re-citing the
+ * `soundingId` the Magistrate would need to call `runSoundingResolutionProbe`
+ * above. This lets the Magistrate look up the newest human-resolved
+ * soundings directly instead of inquiring just to ask the Worker to
+ * copy-paste an id it could look up itself. Same `resolvedBy: "human"`
+ * guarantee as `runSoundingResolutionProbe` — never a `"reversible_
+ * default"`/nisi provisional pick.
+ */
+async function runSoundingResolutionListProbe(input: unknown, events: EventBus | undefined): Promise<WitnessProbeResult> {
+  const startedAt = Date.now();
+  try {
+    if (events === undefined) {
+      return { ok: false, error: "no event bus available in this session to query pi-soundings", durationMs: Date.now() - startedAt };
+    }
+    const obj = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    const limit = typeof obj.limit === "number" ? obj.limit : undefined;
+    const records = await queryRecentSoundingResolutions(events, limit);
+    return { ok: true, data: { records }, durationMs: Date.now() - startedAt };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
+  }
+}
+
 export interface RunMagistrateOptions {
   modelRegistry: ModelRegistry;
   workerModel: Model<Api> | undefined;
@@ -326,7 +352,9 @@ export async function runMagistrateDialectic(
           ? runDocketProbe(call.name, call.arguments, docketCases)
           : call.name === SOUNDING_RESOLUTION_GET_PROBE
             ? await runSoundingResolutionProbe(call.arguments, options.events)
-            : runWitnessProbe(call.name, call.arguments, options.cwd);
+            : call.name === SOUNDING_RESOLUTION_LIST_PROBE
+              ? await runSoundingResolutionListProbe(call.arguments, options.events)
+              : runWitnessProbe(call.name, call.arguments, options.cwd);
       witnessChecks.push({ probe: call.name, input: call.arguments, result });
       const toolResult: ToolResultMessage = {
         role: "toolResult",

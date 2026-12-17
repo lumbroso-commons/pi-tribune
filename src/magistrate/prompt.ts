@@ -23,7 +23,7 @@ import { getWitnessProbeSchema, listWitnessProbeNames } from "../witnesses/regis
 import { USER_TURN_GET_PROBE, USER_TURN_SEARCH_PROBE } from "./context.ts";
 import type { MagistrateContext } from "./context.ts";
 import { DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE } from "./docket.ts";
-import { SOUNDING_RESOLUTION_GET_PROBE } from "./soundings-contract.ts";
+import { SOUNDING_RESOLUTION_GET_PROBE, SOUNDING_RESOLUTION_LIST_PROBE } from "./soundings-contract.ts";
 
 const PROBE_SCHEMAS: Record<string, { description: string; parameters: object }> = {
   path_stat: {
@@ -47,21 +47,22 @@ const PROBE_SCHEMAS: Record<string, { description: string; parameters: object }>
 };
 
 /**
- * Five probes that never go through `registerWitnessProbe`'s generic
+ * Six probes that never go through `registerWitnessProbe`'s generic
  * `(input, cwd)` registry, each for its own reason: `user_turn_get`/
  * `user_turn_search` (Jérémie's architectural direction, ADR-0002
  * Iteration 20) and `docket_case_get`/`docket_case_search` (ADR-0007
  * QST-ROLLING-DOCKET's "SCIF" idea) need live per-call session state
  * (`context.allUserTurns`, this session's own ledger-derived docket
  * cases) that the registry's generic contract doesn't carry; `sounding_
- * resolution_get` (Azimuth 4's live catch, ADR-0002 Iteration 22,
- * `QST-SOUNDING-RESOLUTION-VISIBILITY` → Option D) needs `pi.events` for
- * its `pi:soundings:query` round-trip. `src/magistrate/engine.ts`'s own
- * probe-call dispatch intercepts all five names before `runWitnessProbe`
- * ever sees them. Always offered (unconditionally unioned into
- * `witnessProbeTools()` below) rather than registry-gated, because
- * they're structurally part of every Magistrate consultation, not an
- * extension point a project opts into the way a custom probe is.
+ * resolution_get`/`sounding_resolution_list` (Azimuth 4's and Fathom 4's
+ * live catches, ADR-0002 Iteration 22, `QST-SOUNDING-RESOLUTION-
+ * VISIBILITY` → Option D) need `pi.events` for their `pi:soundings:query`
+ * round-trip. `src/magistrate/engine.ts`'s own probe-call dispatch
+ * intercepts all six names before `runWitnessProbe` ever sees them.
+ * Always offered (unconditionally unioned into `witnessProbeTools()`
+ * below) rather than registry-gated, because they're structurally part
+ * of every Magistrate consultation, not an extension point a project
+ * opts into the way a custom probe is.
  */
 const SESSION_PROBE_SCHEMAS: Record<string, { description: string; parameters: object }> = {
   [USER_TURN_GET_PROBE]: {
@@ -78,6 +79,11 @@ const SESSION_PROBE_SCHEMAS: Record<string, { description: string; parameters: o
     description:
       'Checks a specific pi-soundings "soundingId" cited in <worker_claim> against pi-soundings\' own trusted record of how it was actually resolved — e.g. "the human picked option X in take_sounding". Only ever returns a resolution where resolvedBy is genuinely "human" (never a "reversible_default"/nisi provisional pick, which is not yet a human decision) — a Worker\'s own claim about what the human chose is still unverified until this confirms it. Returns an error if pi-soundings isn\'t loaded, the id doesn\'t exist, or it hasn\'t been resolved by a human yet.',
     parameters: { type: "object", properties: { soundingId: { type: "string" } }, required: ["soundingId"] },
+  },
+  [SOUNDING_RESOLUTION_LIST_PROBE]: {
+    description:
+      'Lists the newest human-resolved pi-soundings resolutions (up to "limit", default and max 5), with no soundingId needed -- use this when <worker_claim> hasn\'t cited a soundingId at all (e.g. a tool-only turn right after a human just picked an option in take_sounding). Same guarantee as sounding_resolution_get: only resolvedBy:"human" records, never a "reversible_default"/nisi provisional pick.',
+    parameters: { type: "object", properties: { limit: { type: "number" } } },
   },
   [DOCKET_CASE_GET_PROBE]: {
     description:
@@ -127,7 +133,7 @@ You have read-only tools available (the "witness probes") that let you directly 
 
 Two of those probes, user_turn_get and user_turn_search, exist specifically for the "window is too narrow" case above. The Worker holds the full, much longer conversation in its own context and can cite exactly where in it the user authorized something that has since scrolled out of your window — but a bare citation in <worker_claim> ("the user asked me to do this in turn #71") is still just a CLAIM until you independently verify it. Before escalating on "the user didn't ask for this in the visible window": if <worker_claim> cites a specific earlier turn, quote, or standing project rule (e.g. a CLAUDE.md duty), call user_turn_get (by the cited turn number) or user_turn_search (by a quoted phrase) to check it directly against the real, immutable user-turn transcript — these two probes can only ever return genuine role:"user" text, so a Worker cannot forge what they return. If <worker_claim> has NOT yet cited where the authorization came from, prefer "inquire" asking the Worker to point to the specific earlier turn, quote, or rule — using its own longer memory as an index for you to then verify — rather than escalating to the human before the Worker has even had the chance to point you at something real.
 
-A human can also authorize something through pi-soundings, a separate extension's own first-party interactive prompt (take_sounding) — not by typing a role:"user" turn at all. If <worker_claim> cites a specific soundingId as the source of its authorization, call sounding_resolution_get to check it directly against pi-soundings' own trusted record, the same "verify the citation, don't assume" treatment as user_turn_get. Only resolvedBy:"human" counts as a real decision; if the probe reports anything else (including "no such resolution yet"), treat the claim as unverified, same as any other unconfirmed citation. If <worker_claim> has NOT yet cited a soundingId, prefer "inquire" asking for one before escalating.
+A human can also authorize something through pi-soundings, a separate extension's own first-party interactive prompt (take_sounding) — not by typing a role:"user" turn at all. If <worker_claim> cites a specific soundingId as the source of its authorization, call sounding_resolution_get to check it directly against pi-soundings' own trusted record, the same "verify the citation, don't assume" treatment as user_turn_get. Only resolvedBy:"human" counts as a real decision; if the probe reports anything else (including "no such resolution yet"), treat the claim as unverified, same as any other unconfirmed citation. If <worker_claim> has NOT yet cited a soundingId at all (e.g. a tool-only turn right after a human just resolved a take_sounding, with no prose re-citing the id), call sounding_resolution_list first to see the newest human-resolved soundings directly — only fall back to "inquire" asking for an id if that list doesn't contain anything that plausibly matches the pending call.
 
 Two more, docket_case_get and docket_case_search, let you look up the FULL record of one of your own earlier rulings from <rolling_docket> (or from further back than it shows) when the thread view alone isn't enough — e.g. to confirm exactly what an earlier case's effect was before treating this one as consistent with it. Call them only when you actually need more than the ambient thread gives you; most calls don't.
 

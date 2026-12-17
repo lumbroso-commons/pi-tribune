@@ -168,27 +168,29 @@ describe("witnessProbeTools", () => {
     clearWitnessProbes();
     registerWitnessProbe("some_future_probe", () => ({ ok: true, durationMs: 0 }));
     const tools = witnessProbeTools();
-    // Plus the five always-available session-scoped probes (ADR-0002
+    // Plus the six always-available session-scoped probes (ADR-0002
     // Iterations 20 and 22, ADR-0007 QST-ROLLING-DOCKET), never
     // registry-gated -- see the next test for those.
     expect(tools.map((t) => t.name)).toEqual(
-      expect.arrayContaining(["some_future_probe", "user_turn_get", "user_turn_search", "sounding_resolution_get", "docket_case_get", "docket_case_search"]),
+      expect.arrayContaining(["some_future_probe", "user_turn_get", "user_turn_search", "sounding_resolution_get", "sounding_resolution_list", "docket_case_get", "docket_case_search"]),
     );
-    expect(tools).toHaveLength(6);
+    expect(tools).toHaveLength(7);
   });
 
-  it("always offers user_turn_get/user_turn_search/sounding_resolution_get/docket_case_get/docket_case_search regardless of the registry, with their own schemas -- never the generic empty-parameters fallback (ADR-0002 Iterations 20 and 22, ADR-0007 QST-ROLLING-DOCKET)", () => {
+  it("always offers user_turn_get/user_turn_search/sounding_resolution_get/sounding_resolution_list/docket_case_get/docket_case_search regardless of the registry, with their own schemas -- never the generic empty-parameters fallback (ADR-0002 Iterations 20 and 22, ADR-0007 QST-ROLLING-DOCKET)", () => {
     clearWitnessProbes();
     const tools = witnessProbeTools();
-    expect(tools).toHaveLength(5);
+    expect(tools).toHaveLength(6);
     const get = tools.find((t) => t.name === "user_turn_get");
     const search = tools.find((t) => t.name === "user_turn_search");
     const sounding = tools.find((t) => t.name === "sounding_resolution_get");
+    const soundingList = tools.find((t) => t.name === "sounding_resolution_list");
     const docketGet = tools.find((t) => t.name === "docket_case_get");
     const docketSearch = tools.find((t) => t.name === "docket_case_search");
     expect(get?.parameters).toMatchObject({ required: ["turnNumber"] });
     expect(search?.parameters).toMatchObject({ required: ["query"] });
     expect(sounding?.parameters).toMatchObject({ required: ["soundingId"] });
+    expect(soundingList?.parameters).toMatchObject({ type: "object" });
     expect(docketGet?.parameters).toMatchObject({ required: ["caseNumber"] });
     expect(docketSearch?.parameters).toMatchObject({ required: ["query"] });
   });
@@ -203,7 +205,7 @@ describe("witnessProbeTools", () => {
 
       const tools = witnessProbeTools();
 
-      expect(tools).toHaveLength(6); // file_hash + the five always-present session-scoped probes
+      expect(tools).toHaveLength(7); // file_hash + the six always-present session-scoped probes
       expect(tools.find((t) => t.name === "file_hash")).toMatchObject({ name: "file_hash", description: "Compute a content hash for a file.", parameters: { required: ["path"] } });
     });
   });
