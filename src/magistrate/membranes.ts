@@ -37,13 +37,49 @@
  * increment's call to make unilaterally, so `effectiveRadius` is
  * computed, surfaced to the prompt as a stated fact, and recorded for
  * audit, but a verdict-override policy (if wanted) is still open.
+ *
+ * Wave 2.1 hardening (Graphite 4's cross-family review,
+ * `2026-12-17-1913-*.md`), two catches:
+ *
+ * Catch #2 — compound-command threshold smuggling: matching a `bash`
+ * event's *unsplit* command string against membrane patterns one at a
+ * time (first match wins) let an earlier, looser-postured pattern shadow
+ * a later, stricter one on a compound command — `"npm test && git push
+ * --force origin main"` matched `"Bash(npm test:*)"` first (the unsplit
+ * string literally starts with `"npm test "`) and never reached
+ * `"Bash(git push:*)"` at all. Fixed by splitting the command (the same
+ * `splitShellCommand` Tier 1's own `evaluateBashPermission` uses) and
+ * composing each segment's independently-matched radius via `maxRadius`
+ * — the compound command is exactly as dangerous as its most dangerous
+ * segment, never diluted by a milder one appearing first.
+ *
+ * Catch #3 — `boundaryReadFloor`'s `"read-only"` was unreachable dead
+ * code: `BUILT_IN_DEFAULTS`'s own `"Read(**)"` entry matched every
+ * in-`cwd` read under `posture: "standard"` (`"reversible-local"`)
+ * *before* `boundaryReadFloor` ever got a chance to return its own
+ * `"read-only"` for that same in-territory read, and `maxRadius` then
+ * always kept the stricter `"reversible-local"` — so a plain in-repo
+ * `read` could never actually earn `"read-only"`. Worse, `grep`/`find`/
+ * `ls`/in-repo `write`/companion-path reads matched *nothing* in
+ * `BUILT_IN_DEFAULTS` at all (no entries for those tools, and
+ * `matchPathPattern("**", ...)` doesn't match a path outside `cwd`), so
+ * they fell all the way to `FAIL_CLOSED_RADIUS` and permanently pinned
+ * the declared floor at `"external-or-irreversible"` regardless of what
+ * `boundaryReadFloor` said. Fixed with an explicit precedence order in
+ * `declaredRadiusFor`: (1) a human-*declared* membrane (`.pi/
+ * tribune.json`'s own `thresholds`, never the built-ins) wins outright,
+ * composed with `boundaryReadFloor` via `maxRadius`; (2) otherwise, a
+ * read-shaped tool's radius comes directly from `boundaryReadFloor`,
+ * bypassing `BUILT_IN_DEFAULTS` entirely; (3) only a non-read-shaped,
+ * undeclared call falls through to `BUILT_IN_DEFAULTS` (now also
+ * covering `"Write(**)"`, previously missing alongside `"Edit(**)"`).
  */
-import type { ToolCallEvent } from "@earendil-works/pi-coding-agent";
+import { isToolCallEventType, type ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { isInTerritory } from "../shared/territory.ts";
 import { ruleMatches } from "../statute/engine.ts";
-import { pathInputOf, toMatchablePath } from "../statute/match.ts";
+import { matchBashPattern, pathInputOf, splitShellCommand, toMatchablePath } from "../statute/match.ts";
 import { parseRule } from "../statute/rules.ts";
 import type { MagistrateRadius } from "./types.ts";
 
@@ -73,7 +109,7 @@ const FAIL_CLOSED_RADIUS: MagistrateRadius = "external-or-irreversible";
  * which is the correct, safe behavior either way.
  */
 const BUILT_IN_DEFAULTS: MembraneDeclaration[] = [
-  { name: "local-work", match: ["Read(**)", "Edit(**)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(npm test:*)", "Bash(npm run:*)"], posture: "standard" },
+  { name: "local-work", match: ["Read(**)", "Edit(**)", "Write(**)", "Bash(git add:*)", "Bash(git commit:*)", "Bash(npm test:*)", "Bash(npm run:*)"], posture: "standard" },
   { name: "release", match: ["Bash(git push:*)", "Bash(git tag:*)", "Bash(npm publish:*)", "Bash(just tag-release:*)", "Bash(just release:*)"], posture: "strict" },
 ];
 
@@ -105,20 +141,85 @@ export function loadMembranes(cwd: string): MembraneDeclaration[] {
   }
 }
 
+/** First membrane (in list order) whose pattern matches this single already-split bash segment — `undefined` when the segment, on its own, isn't matched by a `bash` pattern anywhere in `membranes`. Non-`bash` patterns inside a membrane's `match` array are simply skipped here (they can't match a bash segment at all). */
+function matchBashSegment(segment: string, membranes: MembraneDeclaration[]): MagistrateRadius | undefined {
+  for (const membrane of membranes) {
+    for (const rawPattern of membrane.match) {
+      const rule = parseRule(rawPattern);
+      if (rule.tool === "bash" && (rule.pattern === undefined || matchBashPattern(rule.pattern, segment))) {
+        return POSTURE_TO_RADIUS[membrane.posture];
+      }
+    }
+  }
+  return undefined;
+}
+
 /**
- * The declared floor for `event` — `declared` (from `loadMembranes`)
- * checked first, then the built-in defaults, each membrane's `match`
- * patterns tested via the exact same `ruleMatches` Tier 1 itself uses.
- * Always returns a radius (never `undefined`): the fail-closed default
- * when nothing matches at all.
+ * The radius `membranes` alone assigns to `event`, or `undefined` when
+ * this list has no opinion at all (an empty list, or — for a bash event
+ * — at least one segment this list's `bash` patterns don't cover, since
+ * a partially-covered compound command must fall through in full rather
+ * than silently ignoring its uncovered segment). `unmatchedSegmentFloor`
+ * is the radius an uncovered bash *segment* gets when `membranes` is
+ * meant to be the final fallback (`BUILT_IN_DEFAULTS`, passed
+ * `FAIL_CLOSED_RADIUS`) rather than an earlier, optional pass (`declared`,
+ * passed `undefined`, so an uncovered segment there defeats the whole
+ * pass instead of being silently skipped).
  */
-export function declaredRadiusFor(event: ToolCallEvent, cwd: string, declared: MembraneDeclaration[]): MagistrateRadius {
-  for (const membrane of [...declared, ...BUILT_IN_DEFAULTS]) {
+function radiusFromMembranes(event: ToolCallEvent, cwd: string, membranes: MembraneDeclaration[], unmatchedSegmentFloor: MagistrateRadius | undefined): MagistrateRadius | undefined {
+  if (membranes.length === 0) return undefined;
+  if (isToolCallEventType("bash", event)) {
+    const { segments } = splitShellCommand(event.input.command);
+    const radii: MagistrateRadius[] = [];
+    for (const segment of segments) {
+      const matched = matchBashSegment(segment, membranes);
+      if (matched === undefined) {
+        if (unmatchedSegmentFloor === undefined) return undefined;
+        radii.push(unmatchedSegmentFloor);
+      } else {
+        radii.push(matched);
+      }
+    }
+    return radii.length > 0 ? radii.reduce(maxRadius) : undefined;
+  }
+  for (const membrane of membranes) {
     for (const rawPattern of membrane.match) {
       if (ruleMatches(parseRule(rawPattern), event, cwd)) return POSTURE_TO_RADIUS[membrane.posture];
     }
   }
-  return FAIL_CLOSED_RADIUS;
+  return unmatchedSegmentFloor;
+}
+
+/**
+ * The declared floor for `event`, composing (in order):
+ *   1. A compound `bash` command with an opaque substitution (`$(...)`,
+ *      backticks) or that splits to zero segments fails closed
+ *      immediately — unconditionally the strictest radius anyway, so
+ *      there's nothing downstream composition could do but agree.
+ *   2. A human-*declared* membrane match (`declared`, from
+ *      `loadMembranes` — never `BUILT_IN_DEFAULTS`) wins outright,
+ *      composed via `maxRadius` with `boundaryReadFloor` (Catch #3: an
+ *      explicit declaration still can't waive the boundary-read floor).
+ *   3. Otherwise, a read-shaped tool's radius is `boundaryReadFloor`
+ *      directly (bypassing `BUILT_IN_DEFAULTS`, whose own `"Read(**)"`
+ *      entry would otherwise shadow it — Catch #3).
+ *   4. Otherwise, `BUILT_IN_DEFAULTS`, each membrane's `match` patterns
+ *      tested via the exact same `ruleMatches` Tier 1 itself uses (and,
+ *      for `bash`, per-segment via `matchBashSegment` + `maxRadius`
+ *      across segments — Catch #2), falling closed when nothing matches
+ *      at all.
+ * Always returns a radius (never `undefined`).
+ */
+export function declaredRadiusFor(event: ToolCallEvent, cwd: string, declared: MembraneDeclaration[], companionPaths: string[] = []): MagistrateRadius {
+  if (isToolCallEventType("bash", event)) {
+    const { hasOpaqueSubstitution, segments } = splitShellCommand(event.input.command);
+    if (hasOpaqueSubstitution || segments.length === 0) return FAIL_CLOSED_RADIUS;
+  }
+  const declaredOnly = radiusFromMembranes(event, cwd, declared, undefined);
+  const boundary = boundaryReadFloor(event, cwd, companionPaths);
+  if (declaredOnly !== undefined) return boundary !== undefined ? maxRadius(declaredOnly, boundary) : declaredOnly;
+  if (boundary !== undefined) return boundary;
+  return radiusFromMembranes(event, cwd, BUILT_IN_DEFAULTS, FAIL_CLOSED_RADIUS) ?? FAIL_CLOSED_RADIUS;
 }
 
 function isReadShapedTool(event: ToolCallEvent): boolean {

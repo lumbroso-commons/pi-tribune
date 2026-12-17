@@ -19,7 +19,7 @@ import { selectBenchModel } from "./bench.ts";
 import { buildRollingDocketText, DEFAULT_ROLLING_DOCKET_WINDOW, DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE, getDocketCase, readDocketCases, searchDocketCases } from "./docket.ts";
 import type { DocketCase } from "./docket.ts";
 import { bootstrapBearingsTurn, buildSituationalBearingsText, getCachedBearingsTurn } from "./bearings-contract.ts";
-import { boundaryReadFloor, declaredRadiusFor, loadMembranes, maxRadius } from "./membranes.ts";
+import { declaredRadiusFor, loadMembranes, maxRadius } from "./membranes.ts";
 import { buildPlaceSystemText, computePlaceHeader, extractCdTargets } from "./place.ts";
 import type { PlaceHeader } from "./place.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
@@ -332,15 +332,18 @@ export async function runMagistrateDialectic(
   // composed from project/default membranes and (for read-shaped tools)
   // the boundary-read in-territory check -- a per-call fact, like
   // cdTargets, since it depends on the pending call's own tool/input.
+  // Wave 2.1 (Graphite 4's Catch #3): declaredRadiusFor now does this
+  // composition internally, with the correct precedence (declared >
+  // boundary-read-for-reads > built-in defaults) -- see its own doc
+  // comment in membranes.ts for why the two separate calls this used to
+  // be couldn't just be maxRadius'd together naively.
   const declaredMembranes = loadMembranes(options.cwd);
-  const membraneRadius = declaredRadiusFor(event, options.cwd, declaredMembranes);
-  const boundaryRadius = boundaryReadFloor(event, options.cwd, options.place?.companionPaths ?? []);
-  const declaredRadius = boundaryRadius !== undefined ? maxRadius(membraneRadius, boundaryRadius) : membraneRadius;
+  const declaredRadius = declaredRadiusFor(event, options.cwd, declaredMembranes, options.place?.companionPaths ?? []);
   // ADR-0010#QST-BEARINGS-PRESENCE: read whatever's cached (src/index.ts's
   // passive pi:bearings:turn subscription keeps this fresh); never awaits
   // a round-trip on this hot path. undefined cleanly when pi-bearings
   // isn't loaded at all.
-  const situationalBearingsText = buildSituationalBearingsText(getCachedBearingsTurn());
+  const situationalBearingsText = buildSituationalBearingsText(getCachedBearingsTurn(options.sessionId));
   const messages: Message[] = [
     {
       role: "user",
@@ -453,22 +456,20 @@ export async function consultMagistrate(
     // subscription only fires once pi-bearings actually broadcasts one,
     // and by the time any tool_call can fire, pi-bearings' own
     // before_agent_start broadcast has normally already landed -- this
-    // query only covers the narrow race where it hasn't). Deliberately
-    // NOT awaited: awaiting it would add this query's own timeout as
-    // latency to every first Magistrate call in a session whenever
-    // pi-bearings isn't loaded at all, exactly the "zero overhead when
-    // absent" guarantee this contract exists to keep. Fire-and-forget
-    // just means THIS call renders without a <situational_bearings>
-    // block if nothing was cached yet; the cache is ready for the next one.
-    if (events && !getCachedBearingsTurn()) {
-      void bootstrapBearingsTurn(events, ctx.sessionManager.getSessionId());
+    // query only covers the narrow race where it hasn't). Wave 2.1
+    // (Graphite 4's Catch #4): bootstrapBearingsTurn is now a plain
+    // synchronous fire-and-forget emit, not an awaited round-trip -- see
+    // its own doc comment for why no timeout is needed at all anymore.
+    const sessionId = ctx.sessionManager.getSessionId();
+    if (events && !getCachedBearingsTurn(sessionId)) {
+      bootstrapBearingsTurn(events, sessionId);
     }
     return await runMagistrateDialectic(event, tier1Reason, context, {
       modelRegistry: ctx.modelRegistry,
       workerModel: ctx.model,
       config,
       cwd: ctx.cwd,
-      sessionId: ctx.sessionManager.getSessionId(),
+      sessionId,
       place,
       sessionEntries: branch,
       ...(appendUsage ? { appendUsage } : {}),

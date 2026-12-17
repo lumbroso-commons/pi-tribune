@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   bootstrapBearingsTurn,
   buildSituationalBearingsText,
@@ -70,29 +70,48 @@ describe("bootstrapBearingsTurn", () => {
     clearCachedBearingsTurn();
   });
 
-  it("caches the reply when pi-bearings answers pi:bearings:query", async () => {
+  it("caches the turn when pi-bearings answers pi:bearings:query by broadcasting pi:bearings:turn directly -- the real contract (Wave 2.1 Catch #4): no reply callback, no round-trip, synchronous", () => {
     const events = fakeEventBus();
+    // Mirrors what src/index.ts's own passive subscription does in production, and what the real pi-bearings@0.3.2 does on receiving a query: broadcast, don't reply().
+    events.on("pi:bearings:turn", cacheBearingsTurn);
     events.on("pi:bearings:query", (raw) => {
-      const req = raw as { requester?: string; reply?: (result: unknown) => void };
+      const req = raw as { requester?: string };
       expect(req.requester).toBe("pi-tribune");
-      req.reply?.(turn({ triggerSource: "async_callback" }));
+      events.emit("pi:bearings:turn", turn({ triggerSource: "async_callback" }));
     });
 
-    await bootstrapBearingsTurn(events, "s1");
+    bootstrapBearingsTurn(events, "s1");
     expect(getCachedBearingsTurn()?.triggerSource).toBe("async_callback");
   });
 
-  it("leaves the cache empty (never throws) when nothing responds within the timeout -- pi-bearings not loaded", async () => {
-    vi.useFakeTimers();
-    try {
-      const events = fakeEventBus(); // nobody subscribed to "pi:bearings:query" at all
-      const promise = bootstrapBearingsTurn(events, "s1");
-      await vi.advanceTimersByTimeAsync(1000);
-      await promise;
-      expect(getCachedBearingsTurn()).toBeUndefined();
-    } finally {
-      vi.useRealTimers();
-    }
+  it("returns immediately and leaves the cache empty (never throws) when nobody is listening -- pi-bearings not loaded", () => {
+    const events = fakeEventBus(); // nobody subscribed to "pi:bearings:query" at all
+    const startedAt = Date.now();
+    expect(() => bootstrapBearingsTurn(events, "s1")).not.toThrow();
+    expect(Date.now() - startedAt).toBeLessThan(50); // no timer to wait out anymore -- it's a plain synchronous emit
+    expect(getCachedBearingsTurn()).toBeUndefined();
+  });
+});
+
+describe("getCachedBearingsTurn subagent/session scoping (Wave 2.1 Catch #4 point 2)", () => {
+  afterEach(() => {
+    clearCachedBearingsTurn();
+  });
+
+  it("keeps a per-session cache: one subagent's turn doesn't overwrite another's", () => {
+    cacheBearingsTurn(turn({ sessionId: "subagent-a", triggerSource: "peer_wake", triggerSender: "a" }));
+    cacheBearingsTurn(turn({ sessionId: "subagent-b", triggerSource: "human_interactive" }));
+    expect(getCachedBearingsTurn("subagent-a")?.triggerSender).toBe("a");
+    expect(getCachedBearingsTurn("subagent-b")?.triggerSource).toBe("human_interactive");
+  });
+
+  it("falls back to the \"main\" entry when the requested sessionId has no cached turn of its own -- the common v0.2.0 case (no sessionId tagged on the broadcast at all)", () => {
+    cacheBearingsTurn(turn({ triggerSource: "peer_wake" })); // no sessionId -- lands under "main"
+    expect(getCachedBearingsTurn("some-real-session-id")?.triggerSource).toBe("peer_wake");
+  });
+
+  it("returns undefined when neither the requested session nor \"main\" has anything cached", () => {
+    expect(getCachedBearingsTurn("nothing-cached-for-this-one")).toBeUndefined();
   });
 });
 
