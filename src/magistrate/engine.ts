@@ -18,6 +18,7 @@ import { loadMagistrateConfig } from "./config.ts";
 import { selectBenchModel } from "./bench.ts";
 import { buildRollingDocketText, DEFAULT_ROLLING_DOCKET_WINDOW, DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE, getDocketCase, readDocketCases, searchDocketCases } from "./docket.ts";
 import type { DocketCase } from "./docket.ts";
+import { bootstrapBearingsTurn, buildSituationalBearingsText, getCachedBearingsTurn } from "./bearings-contract.ts";
 import { boundaryReadFloor, declaredRadiusFor, loadMembranes, maxRadius } from "./membranes.ts";
 import { buildPlaceSystemText, computePlaceHeader, extractCdTargets } from "./place.ts";
 import type { PlaceHeader } from "./place.ts";
@@ -335,10 +336,25 @@ export async function runMagistrateDialectic(
   const membraneRadius = declaredRadiusFor(event, options.cwd, declaredMembranes);
   const boundaryRadius = boundaryReadFloor(event, options.cwd, options.place?.companionPaths ?? []);
   const declaredRadius = boundaryRadius !== undefined ? maxRadius(membraneRadius, boundaryRadius) : membraneRadius;
+  // ADR-0010#QST-BEARINGS-PRESENCE: read whatever's cached (src/index.ts's
+  // passive pi:bearings:turn subscription keeps this fresh); never awaits
+  // a round-trip on this hot path. undefined cleanly when pi-bearings
+  // isn't loaded at all.
+  const situationalBearingsText = buildSituationalBearingsText(getCachedBearingsTurn());
   const messages: Message[] = [
     {
       role: "user",
-      content: [{ type: "text", text: buildMagistrateUserMessage(event, tier1Reason, context, { ...(rollingDocketText ? { rollingDocketText } : {}), cdTargets, declaredRadius }) }],
+      content: [
+        {
+          type: "text",
+          text: buildMagistrateUserMessage(event, tier1Reason, context, {
+            ...(rollingDocketText ? { rollingDocketText } : {}),
+            cdTargets,
+            declaredRadius,
+            ...(situationalBearingsText ? { situationalBearingsText } : {}),
+          }),
+        },
+      ],
       timestamp: Date.now(),
     },
   ];
@@ -432,6 +448,21 @@ export async function consultMagistrate(
     const branch = ctx.sessionManager.getBranch();
     const context = buildMagistrateContext(branch);
     const place = computePlaceHeader(ctx.cwd, branch);
+    // ADR-0010#QST-BEARINGS-PRESENCE: a session's very first consultation
+    // may have nothing cached yet (src/index.ts's passive pi:bearings:turn
+    // subscription only fires once pi-bearings actually broadcasts one,
+    // and by the time any tool_call can fire, pi-bearings' own
+    // before_agent_start broadcast has normally already landed -- this
+    // query only covers the narrow race where it hasn't). Deliberately
+    // NOT awaited: awaiting it would add this query's own timeout as
+    // latency to every first Magistrate call in a session whenever
+    // pi-bearings isn't loaded at all, exactly the "zero overhead when
+    // absent" guarantee this contract exists to keep. Fire-and-forget
+    // just means THIS call renders without a <situational_bearings>
+    // block if nothing was cached yet; the cache is ready for the next one.
+    if (events && !getCachedBearingsTurn()) {
+      void bootstrapBearingsTurn(events, ctx.sessionManager.getSessionId());
+    }
     return await runMagistrateDialectic(event, tier1Reason, context, {
       modelRegistry: ctx.modelRegistry,
       workerModel: ctx.model,

@@ -127,6 +127,13 @@ describe("buildMagistrateSystemPrompt", () => {
       expect(prompt).not.toContain("the only ground truth about what the user actually asked for");
     });
 
+    it("teaches the Sacred Epistemic Invariant: <situational_bearings> calibrates routing and provenance, but humanPresent: false is never a reason to relax toward allow (ADR-0010#QST-BEARINGS-PRESENCE)", () => {
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("It NEVER relaxes a threshold toward \"allow.\"");
+      expect(prompt).toContain("an unattended call deserves MORE scrutiny, not less");
+      expect(prompt).toContain("an away human is never a reason to guess \"allow\"");
+    });
+
     it("explicitly bounds the mandate to the pending call itself, never a workflow-completion audit of <user_channel> (Lumen 4 + Graphite 4's live catch, 2026-12-11)", () => {
       // Bug: given "<user_channel>Read <brief> and register yourself
       // in agent-sessions.json</user_channel>", the Magistrate
@@ -255,6 +262,17 @@ describe("buildMagistrateUserMessage", () => {
 
     const withoutTargets = buildMagistrateUserMessage(event, "reason", context);
     expect(withoutTargets).not.toContain("cd targets");
+  });
+
+  it("includes a <situational_bearings> block only when situationalBearingsText is given (ADR-0010#QST-BEARINGS-PRESENCE)", () => {
+    const event = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "ls" } };
+    const context = { userChannel: "x", workerClaim: "y", allUserTurns: [] };
+    const without = buildMagistrateUserMessage(event, "reason", context);
+    expect(without).not.toContain("<situational_bearings>");
+
+    const withIt = buildMagistrateUserMessage(event, "reason", context, { situationalBearingsText: "triggerSource: peer_wake, humanPresent: true" });
+    expect(withIt).toContain("<situational_bearings>");
+    expect(withIt).toContain("triggerSource: peer_wake, humanPresent: true");
   });
 
   it("includes a <prior_tribune_inquiries> block only when the context actually has one", () => {

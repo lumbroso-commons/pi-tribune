@@ -43,6 +43,7 @@ import { isSafeSessionId, ledgerFilePath } from "./ledger/paths.ts";
 import { readLedgerFile } from "./ledger/reader.ts";
 import type { CaseLedgerRecord, PostExecutionOutcomeRecord } from "./ledger/types.ts";
 import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
+import { cacheBearingsTurn } from "./magistrate/bearings-contract.ts";
 import { selectBenchModel } from "./magistrate/bench.ts";
 import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { findUnresolvedInquiryRepeat } from "./magistrate/context.ts";
@@ -570,6 +571,17 @@ export default function (pi: ExtensionAPI) {
     const event = data as { protocol?: unknown; consumer?: unknown; jobId?: unknown; succeededCount?: unknown; itemCount?: unknown; wireMechanism?: unknown };
     if (event.protocol !== 1 || event.consumer !== "pi-tribune") return;
     console.log(`${PREFIX} Appellate batch ${event.jobId} completed (${event.succeededCount}/${event.itemCount} items, ${event.wireMechanism}) — run /tribune review --collect ${event.jobId}`);
+  });
+
+  // ADR-0010#QST-BEARINGS-PRESENCE: passive subscription to a separate
+  // "pi-bearings" extension's own unprompted pi:bearings:turn broadcasts
+  // -- holds the latest payload in memory (bearings-contract.ts's own
+  // module-level cache) so reading it on the hot tool_call path below
+  // never costs a round-trip. Zero effect when pi-bearings isn't loaded
+  // at all (nothing ever emits on this channel, so this handler simply
+  // never fires).
+  pi.events.on("pi:bearings:turn", (data) => {
+    cacheBearingsTurn(data);
   });
 
   pi.on("tool_call", async (event, ctx) => {

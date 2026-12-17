@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cacheBearingsTurn, clearCachedBearingsTurn } from "../../src/magistrate/bearings-contract.ts";
 import { consultMagistrate, runMagistrateDialectic } from "../../src/magistrate/engine.ts";
 import type { MagistrateJudgment } from "../../src/magistrate/types.ts";
 import { isMagistrateJudgment } from "../../src/magistrate/types.ts";
@@ -298,6 +299,66 @@ describe("runMagistrateDialectic", () => {
     const judgment = outcome as MagistrateJudgment;
     expect(judgment.witnessChecks[0]?.result.ok).toBe(false);
     expect(judgment.witnessChecks[0]?.result.error).toContain("no event bus available");
+  });
+
+  describe("situational bearings (ADR-0010#QST-BEARINGS-PRESENCE)", () => {
+    afterEach(() => {
+      clearCachedBearingsTurn();
+    });
+
+    it("renders <situational_bearings> into the per-call user message when a turn is cached", async () => {
+      cacheBearingsTurn({ protocol: 1, source: "pi-bearings", triggerSource: "peer_wake", triggerSender: "graphite", humanIdleMs: 45, paneAttached: true, terminalFocused: true, queuedBeforePrevEndMs: null, timestamp: Date.now() });
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+      const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+      expect(userMessageText).toContain("<situational_bearings>");
+      expect(userMessageText).toContain("triggerSource: peer_wake (sender: graphite)");
+      expect(userMessageText).toContain("humanPresent: true");
+    });
+
+    it("omits <situational_bearings> entirely when nothing is cached (pi-bearings not loaded)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+      const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+      expect(userMessageText).not.toContain("situational_bearings");
+    });
+
+    it("consultMagistrate never blocks on the bearings bootstrap query -- it must not add that query's own timeout as latency to a session's first call when pi-bearings isn't loaded (the exact regression caught while building this: an awaited bootstrap pushed several integration tests over their own timeout)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+      const events = fakeEventBus(); // nobody subscribed to "pi:bearings:query" at all -- pi-bearings not loaded
+      const ctx = { modelRegistry: registry, model: undefined, cwd: "/tmp", sessionManager: { getBranch: () => [], getSessionId: () => "s1" } };
+
+      const startedAt = Date.now();
+      await consultMagistrate(EVENT, "no matching rule", ctx as never, undefined, events);
+      // The bearings query's own internal timeout is 500ms -- if
+      // consultMagistrate awaited it, this would take >=500ms. A real
+      // Magistrate dialectic call against a fake, instant-resolving model
+      // registry should complete in a handful of milliseconds.
+      expect(Date.now() - startedAt).toBeLessThan(200);
+    });
   });
 
   describe("session_authored_check (ADR-0006 QST-SELF-LOOP's 'wider forms')", () => {
