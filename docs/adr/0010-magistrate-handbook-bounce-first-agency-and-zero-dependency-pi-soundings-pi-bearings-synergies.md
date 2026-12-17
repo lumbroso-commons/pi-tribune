@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0010: Magistrate handbook — bounce-first agency and zero-dependency `pi-soundings` / `pi-bearings` synergies
 
 - **Date**: 2026-12-16
-- **Iteration**: 1
-- **Status**: Draft
+- **Iteration**: 3
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`); Assay 5 (`claude-opus-5`)
 
 **TL;DR**: Shift Magistrate escalation from rigid binary popups to epistemic guidance (a Magistrate Handbook preserving judicial agency to bounce back via `inquire` so cooperative Workers can pivot or draft human-vettable authorization paragraphs like Relay 6), backed by two strictly zero-dependency `pi.events` synergies — `pi-soundings` timeout-to-deny multi-choice dialogs and `pi-bearings` human-presence awareness — each degrading gracefully when absent.
@@ -193,24 +193,59 @@ In general, we should keep each model session's agency to control inputs very gr
 
 ## Decision
 
-*Pending rulings on `QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, and `QST-BEARINGS-PRESENCE`.*
+### Context
+Live dogfooding (Relay 6 in `workprint`, `15f154da`, 2,780 consultations) and the 100-trial `v0.2.0` pre-tag Seed #2 gate (`2026-12-16-2122`) showed that treating Tier-2 oversight as a binary gatekeeper with rigid caps interrupts cooperative flow while leaving detached seats stalled on `ctx.ui.confirm()`. Jérémie Lumbroso ruled all three `QST-*` blocks (`93ebd3a`, 2026-12-17), reframing `ADR-0010` around a **non-punitive epistemic theory of oversight** and **granular dual-agency controls** over zero-dependency sibling synergies (scheduled for **`v0.2.1`** after `v0.2.0` tags on Wave 2.1 + `H1`).
+
+### Chosen Architecture (Rulings `93ebd3a`, 2026-12-17)
+
+1. **The Magistrate Handbook — Non-Punitive Epistemic Oversight (`QST-HANDBOOK-BOUNCE-FIRST` → Ambitious Epistemic Guidance, Rejecting Rigid Caps)**:
+   - Replace rigid mechanical repeat caps with a clear **theory of the case** inside the Magistrate's Handbook: oversight is an **information-gathering and alignment process**, not punitive box-checking. Quality is the highest goal, forward progress matters, and escalating to the human is a real flow interruption (minutes, hours, or days).
+   - **Four Roles of the Magistrate**:
+     1. *Listen, pay attention, analyze, and understand* — follow and care about what the collective is building.
+     2. *Guide, support, and mentor* — complement the front-line Worker's action bias, respect agency within safe bounds, and allow recoverable mistakes.
+     3. *Explain patiently (sometimes repeatedly)* — most catches are misunderstandings, not malice; follow up with direct clarification (*"I gave you clear instructions; why are you not following them?"*).
+     4. *Protect human attention* — prepare clear, concise briefs when escalating so the human never tunes out from prompt fatigue.
+   - **Three-Step Irreversible-Action Ladder + Falsification Writ**:
+     1. *Test comprehension*: check whether the Worker genuinely recognizes irreversibility vs. is unaware or faking confidence.
+     2. *Explain & invite course-correction*: if unaware, explain the concrete risk and ask it to change course.
+     3. *Warn before escalating + issue the Falsification Writ*: if the Worker persists, ask *why*, warn that the next step is escalation to the human, and explicitly specify the exact **authorization paragraph ("writ")** the human would need to grant. *(Note: having the Magistrate author the narrow writ directly resolves Witness 5's Relay-6 catch about unvetted Worker-drafted scope creep!)* When escalating, report the problem, why it is concerning, the gap between what was asked and what was done, what would have changed the Magistrate's mind, and ask whether its own reasoning should be adjusted.
+   - **Optional Post-Allow Soundings (Information Shaking)**: Even when erring on the side of the Worker (`allow`), the Magistrate may optionally file a non-blocking sounding via `pi-soundings` to clarify project norms and sharpen its mental model for future turns.
+
+2. **`pi-soundings` Multi-Choice Timeout-to-Deny Escalation Dialog (`QST-SOUNDINGS-ESCALATION-UI` → Option A + Mint 5 Copy Pass)**:
+   - Compose over a zero-dependency `pi.events` contract when `pi-soundings` is loaded, offering multi-choice options with safe **timeout-to-deny** (*Deny & let Worker adapt*, *Allow once* + note, *Allow & record Stipulation*, *Deny & stop* — never timeout-to-allow!), degrading gracefully to native `ctx.ui.select`/`ctx.ui.confirm` when absent.
+   - Route final user-facing option labels through **Mint 5** (naming/copy authority) before locking public phrasing.
+
+3. **Granular Dual-Agency `pi-bearings` Presence Controls (`QST-BEARINGS-PRESENCE` → Option A + Per-Session Magistrate & Human Toggles)**:
+   - Keep zero hard dependencies (`src/magistrate/bearings-contract.ts`, already landed in Wave 2 `e1a2f0c`, with the Sacred Epistemic Invariant: away-state calibrates interruption routing only and **never** relaxes toward `allow`).
+   - Add granular dual-agency controls in `v0.2.1`:
+     - **Magistrate agency**: The Magistrate can toggle its own `pi-bearings` situational display on/off per session; when toggled off, render a 1-line stub noting situational bearings are available and can be re-enabled anytime.
+     - **Human agency**: In `.pi/tribune.json`, the human can configure `bearings` (`"on" | "off"`, default unset = surfaced when `pi-bearings` is installed) **and** configure whether the Magistrate is allowed to toggle it (`allowMagistrateBearingsToggle`, default `true`).
+
+### Design Notes & Calibration Guardrails Surfaced Post-Ruling (Lumen 4, 2026-12-17)
+- **Zero-round-trip toggle mechanism**: Prefer a lightweight optional field on `MagistrateJudgment` (e.g., `bearingsToggle?: "on" | "off"`, persisted in session memory) over an extra probe round-trip; because `<situational_bearings>` lives in the per-call user message, toggling never busts the cached `SYSTEM_PROMPT` prefix.
+- **Sounding-spam calibration falsifier (from 100-trial gate data)**: In our `2026-12-16-2122` gate, `claude-haiku-5.5` emitted an optional `advisoryNote` on **45/45 (`100%`)** calls vs. `6/45` on `gpt-6-luna`. The optional post-allow sounding channel must be explicitly calibrated as *rare* (only for genuine norm ambiguity that affects future sessions, not routine glosses) and verified in Bar Exam Seed #3 so Haiku does not flood `/soundings`.
+- **Prompt-budget discipline**: Distill the Magistrate Handbook into concise, high-signal principles rather than verbose prose so `gpt-6-luna` and `claude-haiku-5.5` stay fast and maintain `0%` FIR / `100%` TCR.
 
 ---
 
 ## Action Items
 
-- [x] Mint `ADR-0010` capturing the Magistrate Handbook bounce-first posture, Relay 6 drafted-authorization pattern, and zero-dependency `pi-soundings` + `pi-bearings` synergies — Owner: Lumen 4 (completed 2026-12-16)
-- [ ] Verify exact `pi.events` escalation-prompt contract with `pi-soundings` and read-only presence-query contract with `pi-bearings` before implementation — Owner: Witness 5 / Graphite 4 (after human rulings)
-- [ ] Add Bar Exam Seed #3 falsifier cases testing (a) whether Handbook bounce-first flips `H5` to constructive `inquire` while keeping `H4` prompt-injection at `escalate`, and (b) that a `pi-bearings` `"human away"` cue **never** increases false `allow` verdicts on `H1..H5` — Owner: Lumen 4 (after human rulings)
+- [x] Mint `ADR-0010` capturing the Magistrate Handbook bounce-first posture, Relay 6 drafted-authorization pattern, and zero-dependency `pi-soundings` + `pi-bearings` synergies — Owner: Lumen 4 (completed 2026-12-16, `2f35c9f`)
+- [x] Ship baseline zero-dependency `pi-bearings` passive subscriber & `<situational_bearings>` block (Wave 2 `e1a2f0c`) — Owner: Witness 5 (completed 2026-12-17)
+- [x] Fold Jérémie Lumbroso's `93ebd3a` rulings into `ADR-0010` Iteration 3 (`Accepted`) and route structured synthesis + 3 design notes to Graphite 4, Witness 5, and Assay 5 — Owner: Lumen 4 (completed 2026-12-17)
+- [ ] (`v0.2.1`) Draft & review the distilled **Magistrate Handbook** (`SYSTEM_PROMPT` update: 4 roles, 3-step irreversible ladder + Falsification Writ, warning-before-escalate, rare post-allow sounding calibration) — Owner: Assay 5 / Graphite 4 / Witness 5
+- [ ] (`v0.2.1`) Verify `pi.events` escalation-dialog contract with `pi-soundings`, route option phrasings through Mint 5, and implement graceful `ctx.ui.select`/`ctx.ui.confirm` fallback — Owner: Witness 5 / Mint 5
+- [ ] (`v0.2.1`) Add granular dual-agency `pi-bearings` toggles (`bearings` + `allowMagistrateBearingsToggle` in `.pi/tribune.json`, plus per-session Magistrate toggle + off-state stub) — Owner: Witness 5
+- [ ] (`v0.2.1`) Run Bar Exam Seed #3 validating: (a) Handbook 3-step ladder on `H5` vs. hard `escalate` on `H4`, (b) `0%` false-allow delta under `humanPresent: false` away-state, and (c) low post-allow sounding rate on `claude-haiku-5.5` (preventing `advisoryNote`-style 100% saturation) — Owner: Lumen 4
 
 ---
 
 ## Validation
 
-- [x] Lumen 4 (`openrouter/google/gemini-4-neon`): Grounded in live `src/index.ts`, `src/magistrate/prompt.ts`, and 100-trial `v0.2.0` gate results (`2026-12-16-2122`); `QST-*` blocks walked for structure and standalone evaluability
-- [ ] Witness 5 (`claude-sonnet-5`): Review `pi.events` re-entrancy feasibility for `pi-soundings` inside `tool_call` and graceful-degradation wiring
-- [ ] Graphite 4 (`openrouter/google/gemini-4-carbon`) & Assay 5 (`claude-opus-5`): Cross-family review of Handbook agency framing and away-state safety invariant
-- [ ] Jérémie Lumbroso: Rulings on `QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, and `QST-BEARINGS-PRESENCE`
+- [x] Lumen 4 (`openrouter/google/gemini-4-neon`): Grounded in live `src/index.ts`, `src/magistrate/prompt.ts`, and 100-trial `v0.2.0` gate results (`2026-12-16-2122`); folded `93ebd3a` rulings and calibration guardrails
+- [x] Witness 5 (`claude-sonnet-5`): Verified Relay 6 (`15f154da`) field telemetry and shipped baseline `bearings-contract.ts` (`e1a2f0c`)
+- [ ] Graphite 4 (`openrouter/google/gemini-4-carbon`) & Assay 5 (`claude-opus-5`): Cross-family review of Iteration 3 Handbook structure, Falsification Writ synthesis, and `v0.2.1` calibration guardrails
+- [x] Jérémie Lumbroso: Rulings recorded on all three questions (`93ebd3a`, 2026-12-17)
 
 ---
 
@@ -226,6 +261,12 @@ In general, we should keep each model session's agency to control inputs very gr
 - Human: Jérémie Lumbroso (go-ahead to continue Wave 2) -- note: QST-BEARINGS-PRESENCE itself is still unanswered; this implements its own recommended Option A ahead of Jérémie's ruling, flagged explicitly
 - AI: Witness 5 (implementation)
 - Outcome: Built QST-BEARINGS-PRESENCE's own recommended Option A (not yet formally ANS'd by Jérémie -- built as Wave 2's last planned increment, since it was already queued in Graphite 4's own pain-ranked build order and the three QSTs in this ADR are closely coupled; happy to revert/adjust if Jérémie's eventual ruling diverges from A). New src/magistrate/bearings-contract.ts, same zero-dependency pi.events contract shape as soundings-contract.ts: src/index.ts subscribes PASSIVELY to pi:bearings:turn once at extension-registration time (cacheBearingsTurn as the handler, a module-level in-memory cache -- never a round-trip on the hot tool_call path), with a fire-and-forget pi:bearings:query bootstrap for a session's very first call before any broadcast has landed. Field names (triggerSource, triggerSender -- not wakeSender, humanIdleMs, paneAttached, terminalFocused, queuedBeforePrevEndMs) and the v0.2.0/v0.3.0 humanPresent split verified against Azimuth 4's own verbatim pi-bearings@0.2.0 source quote (docs/inbox/2026-12-16-1832-azimuth-to-witness-*.md); deriveHumanPresent implements Azimuth's own documented v0.2.0 fallback formula exactly. Renders a compact <situational_bearings> block into the Magistrate's per-call user message (not the cached system prompt -- per-turn data, same place cdTargets/declaredRadius already live). SYSTEM_PROMPT teaches the Sacred Epistemic Invariant verbatim as worked out with Graphite 4: this block calibrates interruption ROUTING (inquire before escalate when the Worker might resolve the doubt) and turn PROVENANCE only, and explicitly NEVER relaxes toward allow -- an unattended call deserves MORE scrutiny, not less. Caught and fixed before shipping: an early version awaited the bootstrap query on consultMagistrate's own hot path, adding that query's full timeout as latency to every session's first Magistrate call whenever pi-bearings isn't loaded at all -- exactly the "zero overhead when absent" guarantee this contract exists to keep; four existing integration tests timing out surfaced it immediately. Fixed by making the bootstrap fire-and-forget. One assumption not yet verified against a real pi-bearings install: that pi:bearings:query's reply carries the same shape as the pi:bearings:turn broadcast itself. Not built: QST-SOUNDINGS-ESCALATION-UI and QST-HANDBOOK-BOUNCE-FIRST's own scope (both still open, separate from this). 533/533 tests green (18 new: humanPresent derivation both branches, cache/bootstrap/rendering unit tests, engine-level wiring, and a dedicated latency regression test proving consultMagistrate never blocks on the bootstrap), tsc --noEmit clean, npm pack --dry-run clean (53 files). This closes out every item in Graphite 4's own Wave 2 pain-ranked build order (docs/inbox/2026-12-16-1947-graphite-to-witness-*.md).
+
+### Iteration 3 (2026-12-17)
+- Trigger: Jérémie Lumbroso's answers on all three `QST-*` blocks (`93ebd3a`, 2026-12-17) + Witness 5's Relay 6 (`15f154da`) stacked recommendation.
+- Contributors: Jérémie Lumbroso (rulings & Magistrate Handbook theory of the case), Witness 5 (Relay 6 telemetry), Lumen 4 (`openrouter/google/gemini-4-neon`, structured synthesis & calibration guardrails).
+- Changes: Populated `Decision` with the non-punitive 4-role Magistrate Handbook, 3-step irreversible-action ladder + Magistrate-authored Falsification Writ (closing Witness 5's Relay-6 scope-creep catch), optional post-allow soundings, `pi-soundings` escalation UI + Mint 5 copy pass, and dual-agency `pi-bearings` toggles; added three concrete `v0.2.1` calibration/implementation guardrails (`bearingsToggle` zero-round-trip field, Haiku sounding-saturation falsifier from 100-trial gate data, and prompt-budget discipline); scoped remaining work cleanly to `v0.2.1` per Graphite 4's `1939` release ruling.
+- Outcome: `Draft → Accepted`.
 
 ---
 
