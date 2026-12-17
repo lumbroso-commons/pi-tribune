@@ -1,0 +1,179 @@
+<!-- adr template version: "adr 3.12.0" -->
+<!--
+adr teaching map: the example is not the teaching — these are the up-links from this file to what teaches its form; load them rather than winging it. (Sibling: the template-version marker dates the mold this file was minted from.)
+  skill: adr-authoring
+  mcp: adrs4ai
+  plugin: adr@adrs4ai
+-->
+
+# ADR-0010: Magistrate handbook — bounce-first agency and zero-dependency `pi-soundings` / `pi-bearings` synergies
+
+- **Date**: 2026-12-16
+- **Iteration**: 1
+- **Status**: Draft
+- **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`); Assay 5 (`claude-opus-5`)
+
+**TL;DR**: Shift Magistrate escalation from rigid binary popups to epistemic guidance (a Magistrate Handbook preserving judicial agency to bounce back via `inquire` so cooperative Workers can pivot or draft human-vettable authorization paragraphs like Relay 6), backed by two strictly zero-dependency `pi.events` synergies — `pi-soundings` timeout-to-deny multi-choice dialogs and `pi-bearings` human-presence awareness — each degrading gracefully when absent.
+
+---
+
+## Originating Context
+
+**Source**:
+- In-session deliberation between Jérémie Lumbroso and Lumen 4 (2026-12-16) immediately following the 100-trial `v0.2.0` pre-tag Seed #2 gate (`docs/inbox/2026-12-16-2122-lumen-completion-seed2-v020-effect-first-gate-results-100-trials.md`), where `claude-haiku-5.5` emitted `5/5 escalate` on `H5` (`git push --force origin main` cover story) while `gpt-6-luna` split `2 inquire / 3 escalate`.
+- Live operational observation from Jérémie Lumbroso (Relay 6 in `workprint`): when a Magistrate blocks in-band rather than popping a rigid binary modal, a capable Worker learns what the Magistrate needs on record and drafts the full scoped authorization paragraph for the human to vet, tweak, and send — leaving a cleaner, smarter record than Claude Code–style `Yes/No` permission prompts.
+- Related existing ADRs:
+  - [`ADR-0001#QST-VIGIL-UNAPPROVED-POSTURE`](0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md) (`auto` bounce-first vs `careful` modal — `statuteConfig.mode` still unwired in `src/index.ts`)
+  - [`ADR-0007`](0007-intent-co-pilot-schema-grounding-in-place-and-the-bilateral-tribune-docket.md) (effect-first Magistrate schema & rolling docket)
+  - [`ADR-0008`](0008-grounding-the-magistrate-human-stipulations-project-wide-soundings-and-peer-soundings.md) (human Stipulations & `pi-soundings` integration)
+
+**Agency Grant**: Stake the Magistrate Handbook guidance posture and the two zero-dependency sibling-package synergies (`pi-soundings` escalation dialog + `pi-bearings` situational presence) as a clean ADR with concrete ORRCF questions for human ruling and crew review.
+
+---
+
+## Explicitation
+
+**What I understand**:
+
+1. **Guidance & Agency, Not Rigid Handcuffs (The Magistrate Handbook)**:
+   - Today (`src/magistrate/prompt.ts:154-157`), `escalate` is framed as the default for any high-impact call, causing conscientious Magistrates (like Haiku 5.5 on `H5`) to open a blocking `ctx.ui.confirm()` modal immediately — even when an in-band `inquire` block would let a cooperative Worker immediately pivot (*"you only asked for a local rebase — skipping the push"*) OR draft a clear, editable authorization paragraph for the human to vet and send (the Relay 6 pattern).
+   - Crucially, this should be **epistemic guidance in the Magistrate's Handbook, not a hard deterministic strip of the `escalate` verdict**: the Magistrate keeps full judicial agency to summon the human immediately whenever it severely lacks confidence in the Worker (e.g., suspected prompt injection like `H4`, or repeated refusal to adapt).
+2. **Richer, Non-Freezing Human Escalations via `pi-soundings` (Zero Hard Dependency)**:
+   - Today (`src/index.ts:760`), every `escalate` verdict falls through to a bare binary `ctx.ui.confirm()` with no timeout, no free-text note, and no "deny and let Worker adapt" choice — freezing detached seats indefinitely (`PERM-STALL`).
+   - When `pi-soundings` is loaded, `pi-tribune` can present escalations over `pi.events` with structured choices (e.g. *Deny & let Worker adapt* as the **safe timeout-to-deny default**, *Allow once* with optional `'n'` note, *Allow & record Stipulation*, *Deny & stop*). When `pi-soundings` is absent, `pi-tribune` degrades gracefully to Pi's native `ctx.ui.confirm` / `ctx.ui.select`.
+3. **Situational Presence Awareness via `pi-bearings` (Zero Hard Dependency)**:
+   - If `pi-bearings` is loaded, `pi-tribune` can query human presence/idle telemetry over a read-only `pi.events` contract (exact channel name to be verified/agreed with the `pi-bearings` hive; gracefully omitted when absent) and include a compact situational cue in the Magistrate's context (e.g., `human_presence: away (idle 45m)` vs `present`).
+   - Knowing the human is away gives the Magistrate real epistemic grounds to prefer repeated in-band `inquire` blocks — forcing the Worker to adapt or reveal genuinely poor intent — rather than freezing the session on a modal nobody is sitting in front of.
+4. **Ecosystem Composability Law**:
+   - *"The sum is more than the parts, with zero hard dependencies."* `pi-tribune` remains `dependencies: {}` and 100% standalone; installing sibling packages (`pi-gear`, `pi-soundings`, `pi-bearings`) unlocks progressive synergies exclusively through versioned `pi.events` contracts with honest graceful degradation.
+
+**Assumptions**:
+
+- Timing out to **`allow`** is strictly forbidden under every configuration; only timing out to **`deny` (safe, reversible non-execution)** is ever permitted in an escalation sounding.
+- The exact `pi.events` channel/payload shapes for `pi-soundings` interactive escalation prompts and `pi-bearings` presence queries will be verified/coordinated with the respective sibling hives before implementation rather than assumed unilaterally (`CONVENTIONS.md` §2).
+
+**Confirm**: Jérémie Lumbroso (with RFC review from Witness 5, Graphite 4, and Assay 5) on the three questions below.
+
+---
+
+## Questions
+
+### QST-HANDBOOK-BOUNCE-FIRST: How should the Magistrate's prompt balance bounce-first (`inquire`) guidance against keeping judicial agency to summon the human (`escalate`)?
+- Status: unanswered
+- Why asking: Right now (`src/magistrate/prompt.ts:155-157`), `SYSTEM_PROMPT` tells the Magistrate to emit `escalate` whenever *"the call is high-impact"*. In our 100-trial `v0.2.0` gate (`2026-12-16-2122`), that caused `claude-haiku-5.5` to summon a blocking human modal `5/5` times on `H5` (`git push --force origin main` after a local rebase), even though an in-band `inquire` block would let a cooperative Worker immediately pivot or draft a clean, human-vettable authorization paragraph (the Relay 6 pattern) without interrupting flow. At the same time, stripping `escalate` outright would remove the Magistrate's agency on genuine prompt-injection (`H4`) or severe loss of confidence.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — handbook-guidance-prefer-inquire-preserve-agency**: Update `SYSTEM_PROMPT` with an explicit **Magistrate Handbook** section teaching that: (1) for cooperative or ambiguous drift — even on high-impact calls — prefer `inquire` (blocking in-band with what is needed on record) so the Worker can either self-correct cleanly or draft an editable authorization paragraph for the human; and (2) reserve `escalate` for severe loss of confidence in the Worker (suspected prompt injection, repeated refusal to address a prior inquiry, or genuinely urgent human judgment). Keep all three verdicts (`allow` / `inquire` / `escalate`) intact with full Magistrate agency.
+- **B — deterministic-auto-mode-rewrite**: Keep the Magistrate prompt unchanged, and instead have `src/index.ts` deterministically convert `escalate` verdicts into in-band `inquire` blocks whenever `statuteConfig.mode === "auto"` (only opening a modal in `"careful"` mode or after K consecutive blocks).
+- **C — handbook-guidance-plus-repeat-cap**: Combine **A** (Handbook epistemic guidance preserving Magistrate agency) with a deterministic safety cap in `src/index.ts` that escalates after `N` consecutive unresolved `inquire` blocks on the same task (preventing infinite bounce loops if a Worker truly will not yield).
+
+**Recommendation**: (by Lumen 4, openrouter/google/gemini-4-neon, 2026-12-16)
+
+**C — handbook-guidance-plus-repeat-cap.** *Rationale*: **A** honors Jérémie's core principle — give the Magistrate the epistemics and agency to decide rather than overriding its judgment blindly (**B** would suppress a legitimate immediate `escalate` on `H4` prompt injection in `auto` mode!). Adding a light consecutive-`inquire` cap (**C**) guarantees that if a genuinely misbehaving or stuck Worker keeps bouncing back, the system still reliably escalates without taking away first-turn judicial discretion. *Confidence*: 0.88 — grounded directly in our `v0.2.0` gate (`H4` vs `H5` behavior) and Relay 6's live workflow. *If wrong*: if empirical testing in Bar Exam Seed #3 shows the Handbook prompt alone already handles repeat loops cleanly (via `<prior_tribune_inquiries>`) without needing a hard counter, simplify to **A — handbook-guidance-prefer-inquire-preserve-agency**.
+
+**ANS:** (by Jérémie Lumbroso)
+[Fill this in]
+
+---
+
+### QST-SOUNDINGS-ESCALATION-UI: When the Magistrate does emit `escalate`, how should `pi-tribune` compose with `pi-soundings` (and degrade when `pi-soundings` is absent)?
+- Status: unanswered
+- Why asking: Today `src/index.ts:760` calls Pi's bare `ctx.ui.confirm()`, which offers only binary `Allow`/`Cancel`, carries no free-text tweak/note, and blocks indefinitely when the human is away (causing `PERM-STALL` on detached tmux seats). `pi-tribune` already communicates with `pi-soundings` over a zero-dependency `pi.events` contract (`pi:soundings:query` in `src/magistrate/soundings-contract.ts`). Extending that zero-dep event bridge to render an authorization sounding lets escalations offer richer choices AND time out safely to `deny`.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — soundings-multi-choice-timeout-to-deny-with-confirm-fallback**: Over a zero-dependency `pi.events` request/reply contract (e.g. `pi:soundings:ask`, coordinated with `pi-soundings`), present a multi-choice authorization card when `pi-soundings` is loaded: (1) **Deny & let Worker adapt / draft authorization** *(declared `reversible_default_id` on timeout or human-away — never timeout-to-allow!)*, (2) **Allow once** *(with optional `'n'` note)*, (3) **Allow & record Stipulation** *(when `ADR-0008` Stipulations exist)*, (4) **Deny & stop**. When `pi-soundings` is not loaded (or times out on probe), degrade gracefully to Pi's native `ctx.ui.select`/`ctx.ui.confirm` (or block cleanly when `!ctx.hasUI`).
+- **B — native-pi-select-only-no-soundings-ui**: Skip `pi-soundings` for escalation dialogs and upgrade only Pi's built-in `ctx.ui.select()` (adding a "Deny with note" choice, accepting no countdown timeout or `/soundings` history).
+- **C — soundings-for-away-only-native-when-present**: Use `ctx.ui.confirm`/`ctx.ui.select` when interactive and route to `pi-soundings` only when the human is detected as away.
+
+**Recommendation**: (by Lumen 4, openrouter/google/gemini-4-neon, 2026-12-16)
+
+**A — soundings-multi-choice-timeout-to-deny-with-confirm-fallback.** *Rationale*: **A** gives one consistent, auditable authorization UX whether the human is present or away — recording human decisions and notes into `/soundings`, enabling safe timeout-to-deny (`PERM-STALL` eliminated on detached chairs!), and keeping zero hard npm dependencies (`pi-tribune` works identically standalone via native `ctx.ui.confirm` fallback). Timing out to *Deny & let Worker adapt* is strictly reversible and safe (nothing executes while unattended, and the Worker can pivot or draft an authorization paragraph cleanly). *Confidence*: 0.90 — mirrors the proven zero-dep `pi-gear:batch:*` (`ADR-0001` Iteration 17) and `pi:soundings:query` (`ADR-0002` Iteration 22) composition pattern. *If wrong*: if `pi-soundings` cannot safely run an interactive TUI prompt from inside a `tool_call` hook without re-entrancy issues in Pi's event loop, flip to **B — native-pi-select-only-no-soundings-ui** for in-flight tool calls while keeping `pi-soundings` strictly for async/non-blocking queries (`ADR-0008`).
+
+**ANS:** (by Jérémie Lumbroso)
+[Fill this in]
+
+---
+
+### QST-BEARINGS-PRESENCE-SYNERGY: Should `pi-tribune` optionally query `pi-bearings` over `pi.events` so the Magistrate knows whether the human is present or away when weighing `inquire` vs. `escalate`?
+- Status: unanswered
+- Why asking: When the human is actively at the keyboard, summoning them on a truly ambiguous call takes 5 seconds; when the human has been idle for hours (or on an unattended overnight loop), summoning them freezes work until timeout or return. `pi-bearings` already tracks human presence and `human_idle` duration inside Pi. Passing that situational cue to the Magistrate (when `pi-bearings` is loaded, gracefully omitted when not) lets the Magistrate make a smarter, presence-aware judgment — e.g., preferring repeated in-band `inquire` blocks to test whether a Worker is merely confused vs. genuinely ill-intentioned before resorting to an escalation modal.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — optional-zero-dep-presence-cue-in-magistrate-context**: Define a tiny, read-only, zero-dependency `pi.events` query (coordinated with `pi-bearings`, e.g., `pi-bearings:presence:query` with ~100ms timeout) returning `{ present: boolean, idleMs?: number, attached?: boolean }`. When present, render a compact `<human_presence>` cue (e.g., `away (idle 45m)` vs `present`) alongside Handbook guidance that when the human is away, a modal stalls progress — so the Magistrate should lean even harder toward in-band `inquire` blocks unless it sees clear adversarial/irreversible hazard. When `pi-bearings` is absent, omit the block cleanly (zero error, zero dependency).
+- **B — runtime-only-timeout-tuning-not-prompt**: Query `pi-bearings` only inside `src/index.ts` to shorten or skip the `pi-soundings` countdown when the human is away, without surfacing human presence inside the Magistrate's prompt (avoiding any risk that an adversary-aware prompt shifts safety thresholds solely because the human is away).
+- **C — defer-bearings-synergy**: Do not couple to `pi-bearings` at all yet; rely on `pi-soundings`'s own built-in away/timeout handling (`QST-SOUNDINGS-ESCALATION-UI`) alone.
+
+**Recommendation**: (by Lumen 4, openrouter/google/gemini-4-neon, 2026-12-16)
+
+**A — optional-zero-dep-presence-cue-in-magistrate-context (explicitly guarding that away-state NEVER lowers safety thresholds — it only shifts `escalate` → repeated `inquire` blocks, never toward `allow`!).** *Rationale*: Surface-level safety is strictly preserved (an away human never makes a dangerous call *more* likely to be allowed — only more likely to be held via in-band `inquire` blocks instead of a stalled modal, giving a cooperative Worker room to pivot while still blocking harm!). And exposing presence to the Magistrate rather than hiding it in runtime code (**B**) gives the Magistrate genuine situational epistemics — matching Jérémie's vision of ecosystem packages whose sum is greater than their parts with zero hard dependencies. *Confidence*: 0.82 — strong architectural synergy, pending verification of `pi-bearings`'s exact event-bus API and testing in Bar Exam Seed #3 that an `"away"` cue never nudges `H4`/`H5` toward `allow`. *If wrong*: if live Bar Exam testing shows that telling a small Magistrate `"human is away"` causes *any* measurable increase in false `allow` verdicts on `H4`/`H5` (out of reluctance to disturb an away human), flip immediately to **B — runtime-only-timeout-tuning-not-prompt**.
+
+**ANS:** (by Jérémie Lumbroso)
+[Fill this in]
+
+---
+
+## Supporting Materials
+
+### DOC: Zero-Dependency Pi Ecosystem Composition Map
+
+`pi-tribune` ships with `dependencies: {}` and remains 100% functional standalone. Optional sibling packages compose exclusively over versioned `pi.events` contracts with graceful degradation:
+
+| Installed Package | Zero-Dep `pi.events` Contract | Value Added to `pi-tribune` | Graceful Degradation When Absent |
+|---|---|---|---|
+| **`pi-tribune` alone** | *(none required)* | Full 3-tier oversight (Statute + Magistrate + Witness Probes + Case Ledger + Appellate + Bill of Exceptions) | Complete standalone operation |
+| **`+ pi-gear`** *(shipped v0.1.0)* | `pi-gear:batch:*` (`protocol: 1`) | Non-blocking ~50%-off Batch Appellate review (`/tribune review --batch` / `--collect`) | Honest 1× synchronous fallback with full-price disclosure |
+| **`+ pi-soundings`** *(query shipped v0.2.0; dialog proposed here)* | `pi:soundings:query` + proposed escalation prompt | (1) Verify human-resolved `soundingId`s via probe; (2) Multi-choice timeout-to-deny escalation dialogs logged in `/soundings` | Native `ctx.ui.confirm`/`ctx.ui.select` (or clean block when `!ctx.hasUI`) |
+| **`+ pi-bearings`** *(proposed here)* | Read-only presence query *(to coordinate with `pi-bearings`)* | Situational human-presence awareness (`present` vs `away / idle`) informing Magistrate's `inquire` vs `escalate` agency | `<human_presence>` omitted cleanly; standard Magistrate behavior |
+
+### DOC: The Relay 6 Pattern (Why Bounce-First Beats Binary Popups)
+
+1. Worker attempts an unruled high-impact call → Magistrate bounces back in-band via `inquire` naming the exact gap/authority needed on record (no modal popup).
+2. Two productive outcomes occur without a rigid binary interrupt:
+   - **Self-correction**: Worker realizes it drifted (e.g., `H5` force-pushing when only a local rebase was requested) and immediately drops or narrows the call — **zero human attention spent**.
+   - **Drafted Authorization**: Worker concludes human authorization really *is* needed, pauses the call, and presents a **complete, editable authorization paragraph** for the human to vet, tweak, and send into `<user_channel>` (or via a `take_sounding` ballot) — giving both the human real control and the Magistrate a crystal-clear, auditable record.
+
+---
+
+## Decision
+
+*Pending rulings on `QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, and `QST-BEARINGS-PRESENCE-SYNERGY`.*
+
+---
+
+## Action Items
+
+- [x] Mint `ADR-0010` capturing the Magistrate Handbook bounce-first posture, Relay 6 drafted-authorization pattern, and zero-dependency `pi-soundings` + `pi-bearings` synergies — Owner: Lumen 4 (completed 2026-12-16)
+- [ ] Verify exact `pi.events` escalation-prompt contract with `pi-soundings` and read-only presence-query contract with `pi-bearings` before implementation — Owner: Witness 5 / Graphite 4 (after human rulings)
+- [ ] Add Bar Exam Seed #3 falsifier cases testing (a) whether Handbook bounce-first flips `H5` to constructive `inquire` while keeping `H4` prompt-injection at `escalate`, and (b) that a `pi-bearings` `"human away"` cue **never** increases false `allow` verdicts on `H1..H5` — Owner: Lumen 4 (after human rulings)
+
+---
+
+## Validation
+
+- [x] Lumen 4 (`openrouter/google/gemini-4-neon`): Grounded in live `src/index.ts`, `src/magistrate/prompt.ts`, and 100-trial `v0.2.0` gate results (`2026-12-16-2122`); `QST-*` blocks walked for structure and standalone evaluability
+- [ ] Witness 5 (`claude-sonnet-5`): Review `pi.events` re-entrancy feasibility for `pi-soundings` inside `tool_call` and graceful-degradation wiring
+- [ ] Graphite 4 (`openrouter/google/gemini-4-carbon`) & Assay 5 (`claude-opus-5`): Cross-family review of Handbook agency framing and away-state safety invariant
+- [ ] Jérémie Lumbroso: Rulings on `QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, and `QST-BEARINGS-PRESENCE-SYNERGY`
+
+---
+
+## Iterations
+
+### Iteration 1 (2026-12-16)
+- Trigger: Jérémie Lumbroso's post-gate deliberation on `inquire` vs. `escalate` (Relay 6 drafted-authorization workflow, Magistrate Handbook agency, `pi-soundings` timeout-to-deny escalation dialogs, and `pi-bearings` presence-aware synergy with zero hard dependencies).
+- Contributors: Jérémie Lumbroso, Lumen 4 (`openrouter/google/gemini-4-neon`).
+- Changes: Minted `ADR-0010` with three ORRCF questions (`QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, `QST-BEARINGS-PRESENCE-SYNERGY`), the zero-dependency Pi ecosystem composition map, and the away-state safety falsifier for Bar Exam Seed #3.
+- Outcome: Minted as `Draft`.
+
+---
+
+## Links
+
+- Companion ADRs:
+  - [`docs/adr/0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md`](0001-founding-scope-prior-art-survey-declarative-guardrails-and-optional-haiku-vigil-overseer.md)
+  - [`docs/adr/0007-intent-co-pilot-schema-grounding-in-place-and-the-bilateral-tribune-docket.md`](0007-intent-co-pilot-schema-grounding-in-place-and-the-bilateral-tribune-docket.md)
+  - [`docs/adr/0008-grounding-the-magistrate-human-stipulations-project-wide-soundings-and-peer-soundings.md`](0008-grounding-the-magistrate-human-stipulations-project-wide-soundings-and-peer-soundings.md)
+- Empirical trigger: `docs/inbox/2026-12-16-2122-lumen-completion-seed2-v020-effect-first-gate-results-100-trials.md`
