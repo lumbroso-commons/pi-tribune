@@ -558,6 +558,46 @@ describe("runMagistrateDialectic", () => {
       }
     });
 
+    it("renders a given place header's session-stable facts into the cached system prompt, and this call's own cd targets into the per-call user message (ADR-0007 QST-PLACE-HEADER)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+      const bashEvent = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "cd src && ls" } };
+      const place = { cwd: "/repo", gitTopLevel: "/repo", originUrl: "https://github.com/example/repo.git", missionLine: "Build the thing.", missionLineSelfAuthored: false };
+
+      await runMagistrateDialectic(bashEvent, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/repo", sessionId: "s1", place });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { systemPrompt: string; messages: { content: { text?: string }[] }[] }];
+      expect(firstCallContext.systemPrompt).toContain("<place>");
+      expect(firstCallContext.systemPrompt).toContain("Git origin: https://github.com/example/repo.git");
+      expect(firstCallContext.systemPrompt).toContain("Repo mission: Build the thing.");
+      const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+      expect(userMessageText).toContain("This call's own cd targets: src");
+    });
+
+    it("omits <place> entirely when no place header is given (an older caller, or a headless/unresolvable cwd)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { systemPrompt: string }];
+      // The base prompt's own description of the <place> block (present
+      // regardless) mentions the tag name -- what must NOT appear is an
+      // actually-rendered block, i.e. its closing tag or any of its fields.
+      expect(firstCallContext.systemPrompt).not.toContain("</place>");
+      expect(firstCallContext.systemPrompt).not.toContain("Worker cwd:");
+    });
+
     it("user_turn_get/user_turn_search answer from context.allUserTurns even with zero probes registered -- proving the dispatch never reaches the global witness-probe registry at all (ADR-0002 Iteration 20)", async () => {
       // Bug this guards against: if the dispatch in runMagistrateDialectic's
       // probe loop ever fell through to runWitnessProbe for these two names
@@ -619,5 +659,30 @@ describe("consultMagistrate", () => {
     const outcome = await consultMagistrate(EVENT, "no matching rule", ctx as never);
     expect(isMagistrateJudgment(outcome)).toBe(false);
     expect((outcome as { reason: string }).reason).toContain("session corrupted");
+  });
+
+  it("computes a real place header from the real cwd and threads it all the way to the system prompt (ADR-0007 QST-PLACE-HEADER, end-to-end)", async () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-consult-place-test-"));
+    try {
+      execFileSync("git", ["init", "-q"], { cwd: repo });
+      execFileSync("git", ["remote", "add", "origin", "https://github.com/example/repo.git"], { cwd: repo });
+      fs.writeFileSync(path.join(repo, "CLAUDE.md"), "### What we're building:\nA real end-to-end place-header test.\n");
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+      const ctx = { modelRegistry: registry, model: undefined, cwd: repo, sessionManager: { getBranch: () => [], getSessionId: () => "s1" } };
+
+      await consultMagistrate(EVENT, "no matching rule", ctx as never);
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { systemPrompt: string }];
+      expect(firstCallContext.systemPrompt).toContain(`Git origin: https://github.com/example/repo.git`);
+      expect(firstCallContext.systemPrompt).toContain("Repo mission: A real end-to-end place-header test.");
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
   });
 });

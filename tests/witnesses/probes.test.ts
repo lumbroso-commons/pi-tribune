@@ -29,9 +29,17 @@ describe("built-in witness probes", () => {
     });
 
     it("reports exists: false for a missing path, rather than erroring", () => {
-      const result = runWitnessProbe("path_stat", { path: path.join(tmpDir, "nope.txt") }, tmpDir);
+      const missing = path.join(tmpDir, "nope.txt");
+      const result = runWitnessProbe("path_stat", { path: missing }, tmpDir);
       expect(result.ok).toBe(true);
-      expect(result.data).toEqual({ exists: false });
+      expect(result.data).toEqual({ exists: false, resolvedPath: missing });
+    });
+
+    it("echoes the resolved absolute path alongside the fact, so a tilde/relative claim is never misread as unresolved (ADR-0007 QST-PLACE-HEADER Option D)", () => {
+      fs.writeFileSync(path.join(tmpDir, "rel2.txt"), "x");
+      const result = runWitnessProbe("path_stat", { path: "rel2.txt" }, tmpDir);
+      expect(result.ok).toBe(true);
+      expect(result.data).toMatchObject({ exists: true, resolvedPath: path.join(tmpDir, "rel2.txt") });
     });
 
     it("reports a symlink and its target without following it — exactly the self-protection-escape shape", () => {
@@ -62,9 +70,10 @@ describe("built-in witness probes", () => {
     });
 
     it("reports exists: false for a missing directory", () => {
-      const result = runWitnessProbe("dir_entries", { path: path.join(tmpDir, "nope") }, tmpDir);
+      const missing = path.join(tmpDir, "nope");
+      const result = runWitnessProbe("dir_entries", { path: missing }, tmpDir);
       expect(result.ok).toBe(true);
-      expect(result.data).toEqual({ exists: false });
+      expect(result.data).toEqual({ exists: false, resolvedPath: missing });
     });
 
     describe("Regression tests", () => {

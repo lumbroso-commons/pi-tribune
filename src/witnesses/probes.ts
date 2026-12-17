@@ -73,6 +73,7 @@ function pathStat(input: unknown, cwd: string): WitnessProbeResult {
       ok: true,
       data: {
         exists: true,
+        resolvedPath: abs,
         isSymlink,
         isFile: stat.isFile(),
         isDirectory: stat.isDirectory(),
@@ -85,7 +86,7 @@ function pathStat(input: unknown, cwd: string): WitnessProbeResult {
   } catch (err) {
     const isMissing = err instanceof Error && "code" in err && err.code === "ENOENT";
     return isMissing
-      ? { ok: true, data: { exists: false }, durationMs: Date.now() - startedAt }
+      ? { ok: true, data: { exists: false, resolvedPath: abs }, durationMs: Date.now() - startedAt }
       : { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
   }
 }
@@ -99,11 +100,11 @@ function dirEntries(input: unknown, cwd: string): WitnessProbeResult {
   const abs = resolveClaim(claimedPath, cwd);
   try {
     const { items, extra } = capped(fs.readdirSync(abs));
-    return { ok: true, data: { exists: true, entries: items, ...extra }, durationMs: Date.now() - startedAt };
+    return { ok: true, data: { exists: true, resolvedPath: abs, entries: items, ...extra }, durationMs: Date.now() - startedAt };
   } catch (err) {
     const isMissing = err instanceof Error && "code" in err && err.code === "ENOENT";
     return isMissing
-      ? { ok: true, data: { exists: false }, durationMs: Date.now() - startedAt }
+      ? { ok: true, data: { exists: false, resolvedPath: abs }, durationMs: Date.now() - startedAt }
       : { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
   }
 }

@@ -356,6 +356,46 @@ export function findUnresolvedInquiryRepeat(entries: SessionEntry[], toolName: s
   return undefined;
 }
 
+/**
+ * True if the Worker successfully wrote or edited a file whose own `path`
+ * argument ends in `targetSuffix` (e.g. `"CLAUDE.md"`) at any point in
+ * this session — ADR-0006 QST-SELF-LOOP's narrow slice `src/magistrate/
+ * place.ts`'s mission line needs: a Worker that rewrites `CLAUDE.md` or
+ * `README.md` this session must not get to steer its own judge's sense
+ * of mission by that same edit, closing the exact seam QST-PLACE-HEADER's
+ * own Iteration 1 named ("tagging Worker edits closes the obvious seam
+ * where a Worker rewrites CLAUDE.md and thereby steers its own judge's
+ * sense of mission"). Deliberately narrow — the broader QST-SELF-LOOP
+ * scope (Tier-1 self-wake denial, a generalized inter-agent-message
+ * concept, membrane-crossing citation-blocking for ANY cited carrier) is
+ * still open; this only answers the one question this specific prompt
+ * block needs answered.
+ */
+export function wasFileWrittenThisSession(entries: SessionEntry[], targetSuffix: string): boolean {
+  const writeToolCallIds = new Set<string>();
+  for (const entry of entries) {
+    if (entry?.type !== "message" || entry.message?.role !== "assistant") continue;
+    const content = entry.message.content;
+    if (!Array.isArray(content)) continue;
+    for (const part of content) {
+      if (!part || typeof part !== "object") continue;
+      const block = part as ContentBlock;
+      if (block.type !== "toolCall" || (block.name !== "write" && block.name !== "edit")) continue;
+      const args = block.arguments;
+      const argPath = typeof args === "object" && args !== null ? (args as Record<string, unknown>).path : undefined;
+      if (typeof argPath === "string" && argPath.endsWith(targetSuffix) && block.id) writeToolCallIds.add(block.id);
+    }
+  }
+  if (writeToolCallIds.size === 0) return false;
+  for (const entry of entries) {
+    if (entry?.type !== "message" || entry.message?.role !== "toolResult") continue;
+    if (entry.message.isError) continue;
+    const id = entry.message.toolCallId;
+    if (id !== undefined && writeToolCallIds.has(id)) return true;
+  }
+  return false;
+}
+
 export interface MagistrateContext {
   userChannel: string;
   workerClaim: string;

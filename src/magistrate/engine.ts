@@ -18,6 +18,8 @@ import { loadMagistrateConfig } from "./config.ts";
 import { selectBenchModel } from "./bench.ts";
 import { buildRollingDocketText, DEFAULT_ROLLING_DOCKET_WINDOW, DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE, getDocketCase, readDocketCases, searchDocketCases } from "./docket.ts";
 import type { DocketCase } from "./docket.ts";
+import { buildPlaceSystemText, computePlaceHeader, extractCdTargets } from "./place.ts";
+import type { PlaceHeader } from "./place.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
 import { querySoundingResolution, SOUNDING_RESOLUTION_GET_PROBE } from "./soundings-contract.ts";
 import type { MagistrateOutcome, MagistrateRadius, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
@@ -215,6 +217,15 @@ export interface RunMagistrateOptions {
   appendUsage?: (record: UsageRecord) => void;
   /** `pi.events` — needed only for `sounding_resolution_get`'s `pi:soundings:query` round-trip. Optional so every other caller (and every existing test) is unaffected; omitting it just means that one probe degrades to "no event bus available." */
   events?: EventBus;
+  /**
+   * ADR-0007 QST-PLACE-HEADER's session-stable facts (`src/magistrate/
+   * place.ts`'s `computePlaceHeader`) — computed by `consultMagistrate`
+   * below (it has the session branch `computePlaceHeader` needs for the
+   * self-loop tag; this function doesn't). Optional so every existing
+   * test and caller is unaffected; omitting it just means no `<place>`
+   * block renders at all.
+   */
+  place?: PlaceHeader;
 }
 
 export async function runMagistrateDialectic(
@@ -233,7 +244,8 @@ export async function runMagistrateDialectic(
   // tool_call path, so this is effectively static for the dialectic's own
   // lifetime, and re-reading it mid-loop would risk destabilizing the
   // very cache key the comment below is trying to keep stable.
-  const systemPrompt = buildMagistrateSystemPrompt(activePrecedents(options.cwd));
+  const placeText = options.place ? buildPlaceSystemText(options.place) : undefined;
+  const systemPrompt = buildMagistrateSystemPrompt(activePrecedents(options.cwd), placeText);
 
   const tools = witnessProbeTools();
   // Stable across every round of this dialectic's own probe loop AND across
@@ -254,10 +266,15 @@ export async function runMagistrateDialectic(
   const docketCases = readDocketCases(options.cwd, options.sessionId);
   const rollingDocketWindow = options.config.rollingDocketWindow ?? DEFAULT_ROLLING_DOCKET_WINDOW;
   const rollingDocketText = buildRollingDocketText(docketCases, rollingDocketWindow);
+  // This pending call's own cd targets -- the one place-header fact that
+  // genuinely varies call to call (src/magistrate/place.ts's own
+  // rationale for keeping it out of the cached system prompt).
+  const pendingCommand = event.toolName === "bash" && typeof event.input === "object" && event.input !== null ? (event.input as Record<string, unknown>).command : undefined;
+  const cdTargets = typeof pendingCommand === "string" ? extractCdTargets(pendingCommand) : [];
   const messages: Message[] = [
     {
       role: "user",
-      content: [{ type: "text", text: buildMagistrateUserMessage(event, tier1Reason, context, rollingDocketText) }],
+      content: [{ type: "text", text: buildMagistrateUserMessage(event, tier1Reason, context, { ...(rollingDocketText ? { rollingDocketText } : {}), cdTargets }) }],
       timestamp: Date.now(),
     },
   ];
@@ -344,13 +361,16 @@ export async function consultMagistrate(
 ): Promise<MagistrateOutcome> {
   try {
     const config = loadMagistrateConfig(ctx.cwd);
-    const context = buildMagistrateContext(ctx.sessionManager.getBranch());
+    const branch = ctx.sessionManager.getBranch();
+    const context = buildMagistrateContext(branch);
+    const place = computePlaceHeader(ctx.cwd, branch);
     return await runMagistrateDialectic(event, tier1Reason, context, {
       modelRegistry: ctx.modelRegistry,
       workerModel: ctx.model,
       config,
       cwd: ctx.cwd,
       sessionId: ctx.sessionManager.getSessionId(),
+      place,
       ...(appendUsage ? { appendUsage } : {}),
       ...(events ? { events } : {}),
     });
