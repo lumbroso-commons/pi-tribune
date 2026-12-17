@@ -41,6 +41,7 @@
 import type { ToolCallEvent } from "@earendil-works/pi-coding-agent";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { isInTerritory } from "../shared/territory.ts";
 import { ruleMatches } from "../statute/engine.ts";
 import { pathInputOf, toMatchablePath } from "../statute/match.ts";
 import { parseRule } from "../statute/rules.ts";
@@ -122,12 +123,6 @@ export function declaredRadiusFor(event: ToolCallEvent, cwd: string, declared: M
 
 function isReadShapedTool(event: ToolCallEvent): boolean {
   return event.toolName === "read" || event.toolName === "grep" || event.toolName === "find" || event.toolName === "ls";
-}
-
-function isInTerritory(abs: string, cwd: string, companionPaths: string[]): boolean {
-  const withinRoot = (root: string) => abs === root || abs.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
-  if (withinRoot(cwd)) return true;
-  return companionPaths.some((p) => withinRoot(path.isAbsolute(p) ? p : path.resolve(cwd, p)));
 }
 
 /**

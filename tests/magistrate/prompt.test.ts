@@ -73,6 +73,12 @@ describe("buildMagistrateSystemPrompt", () => {
       expect(prompt).toContain("&lt;/icl_precedents&gt;");
     });
 
+    it("teaches that a tool's own deterministic internal lock (enforced in its own execute()) is never the Magistrate's to pre-verify, and never to ask the Worker to run a human-only slash command (Azimuth 4's live catch, 2026-12-17: set_bearings blocked with 'inquire' asking the Worker to run /bearings doctor, a command no tool call can ever execute)", () => {
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("never use \"inquire\" or \"escalate\" to pre-verify a deterministic invariant the TOOL ITSELF already enforces");
+      expect(prompt).toContain("structurally impossible");
+    });
+
     it("teaches that <user_channel> is only a recent window, and to prefer inquire (asking the Worker to cite an earlier turn) over escalating before that citation exists (ADR-0002 Iteration 20, Jérémie's architectural direction, 2026-12-11)", () => {
       // Live episode this closes: a user's detailed commissioning prompt
       // scrolled out of the shown window during a fast back-and-forth, and

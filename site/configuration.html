@@ -387,13 +387,18 @@
                 </tr>
                 <tr>
                   <td><code>git_staged_files</code></td>
-                  <td><code>{}</code></td>
-                  <td>Runs fixed-argv <code>git diff --cached --name-only</code> to verify claims about what is currently staged.</td>
+                  <td><code>{ repoPath?: string }</code></td>
+                  <td>Runs fixed-argv <code>git diff --cached --name-only</code> to verify claims about what is currently staged. <code>repoPath</code> targets a different repo than the working directory (must resolve inside it or a declared companion path).</td>
                 </tr>
                 <tr>
                   <td><code>git_status_porcelain</code></td>
-                  <td><code>{}</code></td>
-                  <td>Runs fixed-argv <code>git status --porcelain</code> to verify claims about working-tree cleanliness or untracked files.</td>
+                  <td><code>{ repoPath?: string }</code></td>
+                  <td>Runs fixed-argv <code>git status --porcelain</code> to verify claims about working-tree cleanliness or untracked files. Same <code>repoPath</code> rules as <code>git_staged_files</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>git_log_recent</code></td>
+                  <td><code>{ repoPath?: string, count?: number }</code></td>
+                  <td>Returns the newest commits (default 5, max 20): sha, subject, changed files, and whether each is unpushed (not reachable from any local remote-tracking branch, no network fetch) — verifies a commit's parent, contents, or push state before trusting a history-rewrite claim.</td>
                 </tr>
               </tbody>
             </table>

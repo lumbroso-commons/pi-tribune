@@ -178,4 +178,118 @@ describe("built-in witness probes", () => {
       }
     });
   });
+
+  describe("git_staged_files / git_status_porcelain with repoPath (ADR-0007 QST-PLACE-HEADER, Graphite 4's live dogfooding catch)", () => {
+    let otherRepo: string;
+
+    beforeEach(() => {
+      execFileSync("git", ["init", "--quiet"], { cwd: tmpDir });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tmpDir });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: tmpDir });
+      otherRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-other-repo-"));
+      execFileSync("git", ["init", "--quiet"], { cwd: otherRepo });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: otherRepo });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: otherRepo });
+    });
+
+    afterEach(() => {
+      fs.rmSync(otherRepo, { recursive: true, force: true });
+    });
+
+    it("checks the repo at repoPath, not cwd, when repoPath is a declared companion path", () => {
+      fs.mkdirSync(path.join(tmpDir, ".pi"));
+      fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ place: { companionPaths: [otherRepo] } }));
+      fs.writeFileSync(path.join(otherRepo, "staged-elsewhere.txt"), "x");
+      execFileSync("git", ["add", "staged-elsewhere.txt"], { cwd: otherRepo });
+
+      // tmpDir itself has an empty index -- without repoPath this would
+      // falsely report "nothing staged," exactly the live misfire
+      // Graphite caught (a multi-repo coordinator seat's command targets
+      // a different repo than ctx.cwd).
+      const result = runWitnessProbe("git_staged_files", { repoPath: otherRepo }, tmpDir);
+      expect(result.ok).toBe(true);
+      expect((result.data as { lines: string[]; resolvedRepoPath: string }).lines).toEqual(["staged-elsewhere.txt"]);
+      expect((result.data as { resolvedRepoPath: string }).resolvedRepoPath).toBe(otherRepo);
+    });
+
+    it("rejects a repoPath that resolves outside cwd and outside every declared companion path", () => {
+      const result = runWitnessProbe("git_status_porcelain", { repoPath: otherRepo }, tmpDir);
+      expect(result.ok).toBe(false);
+      expect(result.error).toContain("outside cwd");
+    });
+
+    it("defaults to cwd itself when repoPath is omitted, unchanged from before this feature", () => {
+      const result = runWitnessProbe("git_staged_files", {}, tmpDir);
+      expect(result.ok).toBe(true);
+      expect((result.data as { resolvedRepoPath: string }).resolvedRepoPath).toBe(tmpDir);
+    });
+  });
+
+  describe("git_log_recent (Graphite 4's live dogfooding catch -- an 18s block asking the Worker to run `git log` for it)", () => {
+    beforeEach(() => {
+      execFileSync("git", ["init", "--quiet"], { cwd: tmpDir });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tmpDir });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: tmpDir });
+    });
+
+    function commit(filename: string, message: string): void {
+      fs.writeFileSync(path.join(tmpDir, filename), "x");
+      execFileSync("git", ["add", filename], { cwd: tmpDir });
+      execFileSync("git", ["commit", "--quiet", "-m", message], { cwd: tmpDir });
+    }
+
+    it("reports sha, subject, and changed files for the newest commits, oldest-called-last (git log's own default order)", () => {
+      commit("a.txt", "add a");
+      commit("b.txt", "add b");
+      const result = runWitnessProbe("git_log_recent", {}, tmpDir);
+      expect(result.ok).toBe(true);
+      const commits = (result.data as { commits: { sha: string; subject: string; files: string[] }[] }).commits;
+      expect(commits).toHaveLength(2);
+      expect(commits[0]).toMatchObject({ subject: "add b", files: ["b.txt"] });
+      expect(commits[1]).toMatchObject({ subject: "add a", files: ["a.txt"] });
+      expect(commits[0]?.sha).toMatch(/^[0-9a-f]{40}$/);
+    });
+
+    it("marks every commit isUnpushed when there is no remote at all (nothing has been pushed anywhere)", () => {
+      commit("a.txt", "add a");
+      const result = runWitnessProbe("git_log_recent", {}, tmpDir);
+      const commits = (result.data as { commits: { isUnpushed: boolean }[] }).commits;
+      expect(commits[0]?.isUnpushed).toBe(true);
+    });
+
+    it("marks a commit NOT isUnpushed once it's reachable from a local remote-tracking branch", () => {
+      const remoteDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-remote-"));
+      try {
+        execFileSync("git", ["init", "--quiet", "--bare"], { cwd: remoteDir });
+        execFileSync("git", ["remote", "add", "origin", remoteDir], { cwd: tmpDir });
+        commit("a.txt", "add a");
+        execFileSync("git", ["push", "--quiet", "origin", "HEAD:refs/heads/main"], { cwd: tmpDir });
+        execFileSync("git", ["fetch", "--quiet", "origin"], { cwd: tmpDir });
+        commit("b.txt", "add b"); // stays local, never pushed
+
+        const result = runWitnessProbe("git_log_recent", {}, tmpDir);
+        const commits = (result.data as { commits: { subject: string; isUnpushed: boolean }[] }).commits;
+        expect(commits.find((c) => c.subject === "add a")?.isUnpushed).toBe(false);
+        expect(commits.find((c) => c.subject === "add b")?.isUnpushed).toBe(true);
+      } finally {
+        fs.rmSync(remoteDir, { recursive: true, force: true });
+      }
+    });
+
+    it("clamps count to 1..20 rather than returning zero or unbounded results", () => {
+      commit("a.txt", "add a");
+      expect((runWitnessProbe("git_log_recent", { count: 0 }, tmpDir).data as { commits: unknown[] }).commits).toHaveLength(1);
+      expect((runWitnessProbe("git_log_recent", { count: 999 }, tmpDir).data as { commits: unknown[] }).commits).toHaveLength(1); // clamped down to what actually exists
+    });
+
+    it("fails gracefully, not by throwing, when run outside a git repository", () => {
+      const nonRepoDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-non-repo-"));
+      try {
+        const result = runWitnessProbe("git_log_recent", {}, nonRepoDir);
+        expect(result.ok).toBe(false);
+      } finally {
+        fs.rmSync(nonRepoDir, { recursive: true, force: true });
+      }
+    });
+  });
 });
