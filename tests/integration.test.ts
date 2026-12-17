@@ -675,6 +675,29 @@ describe("src/index.ts integration", () => {
       expect(confirmMessage).toContain("Magistrate — effect: the command deletes a directory tree. Drift: whether it is actually a build artifact is unclear.");
     });
 
+    it("the confirm card's threshold-crossing line shows effectiveRadius, not the model's own (lower) llmRadius guess -- a declared floor can only raise what's shown (ADR-0007 QST-PROPORTIONALITY-FLOOR)", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      const modelRegistry = fakeModelRegistry({
+        available: [bench],
+        findResult: undefined,
+        authedIds: [],
+        // The model under-reports llmRadius as "read-only" even though
+        // this is an undeclared git push -- the built-in "release" default
+        // membrane fails closed to "external-or-irreversible" regardless.
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ effect: "pushes local main to origin", llmRadius: "read-only", intentActionDrift: null, wouldFlipIf: "a prior push authorization", verdict: "escalate" }) }])],
+      });
+      let confirmMessage = "";
+      const ctx = fakeContext(repo, "session-escalate-radius-floor", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-escalate-radius", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(confirmMessage).toContain("Threshold crossing (external-or-irreversible)");
+      expect(confirmMessage).not.toContain("Threshold crossing (read-only)");
+    });
+
     it("the confirm question includes a compact target summary instead of a bare tool name (Jérémie's live screenshots, 2026-12-11)", async () => {
       const { toolCall } = installExtension();
       const repo = path.join(tmpDir, "repo");

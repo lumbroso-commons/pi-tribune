@@ -24,6 +24,7 @@ import { USER_TURN_GET_PROBE, USER_TURN_SEARCH_PROBE } from "./context.ts";
 import type { MagistrateContext } from "./context.ts";
 import { DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE } from "./docket.ts";
 import { SOUNDING_RESOLUTION_GET_PROBE, SOUNDING_RESOLUTION_LIST_PROBE } from "./soundings-contract.ts";
+import type { MagistrateRadius } from "./types.ts";
 
 const PROBE_SCHEMAS: Record<string, { description: string; parameters: object }> = {
   path_stat: {
@@ -214,6 +215,14 @@ export interface MagistrateUserMessageExtras {
    * prompt instead (`buildMagistrateSystemPrompt`'s own `placeText`).
    */
   cdTargets?: string[];
+  /**
+   * ADR-0007 QST-PROPORTIONALITY-FLOOR's declared floor (`src/
+   * magistrate/membranes.ts`'s `declaredRadiusFor`/`boundaryReadFloor`,
+   * composed in `engine.ts`) — passed into the prompt as a stated fact,
+   * per Option B's own wording, so the model's own `llmRadius` can only
+   * raise it, never contradict a wall it didn't declare itself.
+   */
+  declaredRadius?: MagistrateRadius;
 }
 
 export function buildMagistrateUserMessage(event: ToolCallEvent, tier1Reason: string, context: MagistrateContext, extras: MagistrateUserMessageExtras = {}): string {
@@ -228,6 +237,7 @@ export function buildMagistrateUserMessage(event: ToolCallEvent, tier1Reason: st
     `Pending tool call: ${event.toolName}`,
     `Arguments: ${escapeForPromptTag(JSON.stringify(event.input))}`,
     ...(extras.cdTargets && extras.cdTargets.length > 0 ? [`This call's own cd targets: ${escapeForPromptTag(extras.cdTargets.join(", "))}`] : []),
+    ...(extras.declaredRadius ? [`Declared blast-radius floor (from project thresholds; your own "llmRadius" may only raise this, never lower it): ${extras.declaredRadius}`] : []),
     `Why Tier 1 routed this to you (not a verdict, just context): ${escapeForPromptTag(tier1Reason)}`,
     "</worker_claim>",
   ];

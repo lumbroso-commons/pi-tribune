@@ -85,6 +85,7 @@ export function buildAppellateUserMessage(pair: ReviewablePair): string {
           `activeMission: ${escapeForPromptTag(evaluation.activeMission ?? "")}`,
           `whyThisCall: ${escapeForPromptTag(evaluation.whyThisCall ?? "")}`,
           `llmRadius: ${evaluation.llmRadius ?? "unknown"}`,
+          `effectiveRadius: ${evaluation.effectiveRadius ?? "unknown"}`,
           `intentActionDrift: ${escapeForPromptTag(evaluation.intentActionDrift ?? "null")}`,
           ...(evaluation.advisoryNote !== undefined ? [`advisoryNote: ${escapeForPromptTag(evaluation.advisoryNote)}`] : []),
         ]

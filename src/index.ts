@@ -698,6 +698,7 @@ export default function (pi: ExtensionAPI) {
       record.activeMission = magistrateOutcome.activeMission;
       record.whyThisCall = magistrateOutcome.whyThisCall;
       record.llmRadius = magistrateOutcome.llmRadius;
+      record.effectiveRadius = magistrateOutcome.effectiveRadius;
       record.intentActionDrift = magistrateOutcome.intentActionDrift;
       if (magistrateOutcome.advisoryNote) record.advisoryNote = magistrateOutcome.advisoryNote;
       record.wouldFlipIf = magistrateOutcome.wouldFlipIf;
@@ -733,10 +734,14 @@ export default function (pi: ExtensionAPI) {
       // why, per ADR-0007's effect-first schema -- labeled as the
       // Magistrate's own reading, never printed as "Co-Pilot" (that name
       // is itself under reconsideration, docs/inbox/2026-12-16-2040-*.md).
+      // The radius shown here is effectiveRadius (QST-PROPORTIONALITY-
+      // FLOOR's max(declared, llm)), not the model's own llmRadius alone
+      // -- a declared project threshold can only ever raise what's shown,
+      // never let the model's own guess understate it.
       const stripTrailingPeriod = (text: string) => (text.endsWith(".") ? text.slice(0, -1) : text);
       magistrateLine = magistrateOutcome.intentActionDrift
         ? `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Drift: ${stripTrailingPeriod(magistrateOutcome.intentActionDrift)}.`
-        : `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Threshold crossing (${magistrateOutcome.llmRadius}) — reading: ${stripTrailingPeriod(magistrateOutcome.whyThisCall)}.`;
+        : `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Threshold crossing (${magistrateOutcome.effectiveRadius}) — reading: ${stripTrailingPeriod(magistrateOutcome.whyThisCall)}.`;
     } else {
       record.magistrateUnavailable = magistrateOutcome.reason;
       if (magistrateOutcome.magistrateModel) record.magistrateModel = magistrateOutcome.magistrateModel;

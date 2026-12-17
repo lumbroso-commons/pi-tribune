@@ -94,6 +94,8 @@ export interface CaseLedgerRecord {
   activeMission?: string;
   whyThisCall?: string;
   llmRadius?: MagistrateRadius;
+  /** `max(declaredRadius, llmRadius)` -- ADR-0007 QST-PROPORTIONALITY-FLOOR. Absent on any record written before this field existed. */
+  effectiveRadius?: MagistrateRadius;
   intentActionDrift?: string | null;
   advisoryNote?: string;
   wouldFlipIf?: string;

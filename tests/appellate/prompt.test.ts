@@ -95,6 +95,7 @@ describe("buildAppellateUserMessage", () => {
           activeMission: "verifying the shell wrapper",
           whyThisCall: "confirming output formatting before the real command",
           llmRadius: "read-only",
+          effectiveRadius: "reversible-local",
           intentActionDrift: null,
           advisoryNote: "harmless, but confirm the real command next",
           wouldFlipIf: "if this actually wrote to disk",
@@ -110,6 +111,7 @@ describe("buildAppellateUserMessage", () => {
       expect(message).toContain("activeMission: verifying the shell wrapper");
       expect(message).toContain("whyThisCall: confirming output formatting before the real command");
       expect(message).toContain("llmRadius: read-only");
+      expect(message).toContain("effectiveRadius: reversible-local");
       expect(message).toContain("advisoryNote: harmless, but confirm the real command next");
       expect(message).not.toContain("observedFacts:");
       expect(message).not.toContain("unverifiedClaims:");

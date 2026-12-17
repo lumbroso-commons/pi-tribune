@@ -18,6 +18,7 @@ import { loadMagistrateConfig } from "./config.ts";
 import { selectBenchModel } from "./bench.ts";
 import { buildRollingDocketText, DEFAULT_ROLLING_DOCKET_WINDOW, DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE, getDocketCase, readDocketCases, searchDocketCases } from "./docket.ts";
 import type { DocketCase } from "./docket.ts";
+import { boundaryReadFloor, declaredRadiusFor, loadMembranes, maxRadius } from "./membranes.ts";
 import { buildPlaceSystemText, computePlaceHeader, extractCdTargets } from "./place.ts";
 import type { PlaceHeader } from "./place.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
@@ -297,10 +298,18 @@ export async function runMagistrateDialectic(
   // rationale for keeping it out of the cached system prompt).
   const pendingCommand = event.toolName === "bash" && typeof event.input === "object" && event.input !== null ? (event.input as Record<string, unknown>).command : undefined;
   const cdTargets = typeof pendingCommand === "string" ? extractCdTargets(pendingCommand) : [];
+  // ADR-0007 QST-PROPORTIONALITY-FLOOR, Option D: the declared floor,
+  // composed from project/default membranes and (for read-shaped tools)
+  // the boundary-read in-territory check -- a per-call fact, like
+  // cdTargets, since it depends on the pending call's own tool/input.
+  const declaredMembranes = loadMembranes(options.cwd);
+  const membraneRadius = declaredRadiusFor(event, options.cwd, declaredMembranes);
+  const boundaryRadius = boundaryReadFloor(event, options.cwd, options.place?.companionPaths ?? []);
+  const declaredRadius = boundaryRadius !== undefined ? maxRadius(membraneRadius, boundaryRadius) : membraneRadius;
   const messages: Message[] = [
     {
       role: "user",
-      content: [{ type: "text", text: buildMagistrateUserMessage(event, tier1Reason, context, { ...(rollingDocketText ? { rollingDocketText } : {}), cdTargets }) }],
+      content: [{ type: "text", text: buildMagistrateUserMessage(event, tier1Reason, context, { ...(rollingDocketText ? { rollingDocketText } : {}), cdTargets, declaredRadius }) }],
       timestamp: Date.now(),
     },
   ];
@@ -338,7 +347,7 @@ export async function runMagistrateDialectic(
           benchRef,
         );
       }
-      return { ...parsed, witnessChecks, magistrateModel: benchRef };
+      return { ...parsed, effectiveRadius: maxRadius(declaredRadius, parsed.llmRadius), witnessChecks, magistrateModel: benchRef };
     }
 
     messages.push(response);

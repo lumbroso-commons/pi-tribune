@@ -648,6 +648,60 @@ describe("runMagistrateDialectic", () => {
       expect(firstCallContext.systemPrompt).not.toContain("Worker cwd:");
     });
 
+    it("surfaces the declared blast-radius floor to the Magistrate's per-call user message (ADR-0007 QST-PROPORTIONALITY-FLOOR)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate" }) }])],
+      });
+      const releaseEvent = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "git push origin main" } };
+
+      await runMagistrateDialectic(releaseEvent, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+      const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+      // "git push" matches the built-in "release" default (strict posture
+      // -> external-or-irreversible) -- no .pi/tribune.json needed.
+      expect(userMessageText).toContain('Declared blast-radius floor (from project thresholds; your own "llmRadius" may only raise this, never lower it): external-or-irreversible');
+    });
+
+    it("composes effectiveRadius = max(declaredRadius, llmRadius) -- the model's own llmRadius cannot downgrade a declared floor (ADR-0007 QST-PROPORTIONALITY-FLOOR, Option B's 'LLM may only tighten')", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        // The model under-reports llmRadius as "read-only" even though the
+        // pending call is an undeclared git push (fails closed to
+        // external-or-irreversible) -- effectiveRadius must still reflect
+        // the declared floor, not the model's own (wrong) guess.
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ llmRadius: "read-only", wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+      const releaseEvent = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "git push origin main" } };
+
+      const outcome = await runMagistrateDialectic(releaseEvent, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.llmRadius).toBe("read-only");
+      expect(judgment.effectiveRadius).toBe("external-or-irreversible");
+    });
+
+    it("lets the model's own llmRadius raise above a lower declared floor, per the same max() composition", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ llmRadius: "external-or-irreversible", wouldFlipIf: "n/a", verdict: "escalate" }) }])],
+      });
+      // An ordinary local commit floors at "reversible-local" by default,
+      // but the model noticed something undeclared-but-risky and tightened.
+      const commitEvent = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "git commit -m wip" } };
+
+      const outcome = await runMagistrateDialectic(commitEvent, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.effectiveRadius).toBe("external-or-irreversible");
+    });
+
     it("user_turn_get/user_turn_search answer from context.allUserTurns even with zero probes registered -- proving the dispatch never reaches the global witness-probe registry at all (ADR-0002 Iteration 20)", async () => {
       // Bug this guards against: if the dispatch in runMagistrateDialectic's
       // probe loop ever fell through to runWitnessProbe for these two names

@@ -60,6 +60,14 @@ export interface MagistrateJudgment {
   /** 10-15 words: the Magistrate's best reconstruction of why the Worker chose this move next. */
   whyThisCall: string;
   llmRadius: MagistrateRadius;
+  /**
+   * `max(declaredRadius, llmRadius)` (ADR-0007 QST-PROPORTIONALITY-FLOOR,
+   * Option D), computed deterministically in `engine.ts` from
+   * `src/magistrate/membranes.ts`'s declared-threshold and boundary-read
+   * floors — never written by the model, so it can only ever raise
+   * `llmRadius`, never lower it.
+   */
+  effectiveRadius: MagistrateRadius;
   /** The gap between `effect` and `activeMission`/`whyThisCall`, or `null` when the call coherently serves them. */
   intentActionDrift: string | null;
   /** Optional non-blocking margin note for the docket. Absent (not `null`) when there's nothing to add. */
