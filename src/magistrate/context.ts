@@ -225,6 +225,9 @@ function allUserTurns(entries: SessionEntry[]): UserTurnRecord[] {
 export const USER_TURN_GET_PROBE = "user_turn_get";
 export const USER_TURN_SEARCH_PROBE = "user_turn_search";
 
+/** Same single-source-of-truth role, for `wasFileWrittenThisSession`'s own on-demand probe below (ADR-0006 QST-SELF-LOOP's "wider forms" — generalizing the mission-line self-loop check to any cited carrier). */
+export const SESSION_AUTHORED_CHECK_PROBE = "session_authored_check";
+
 const MAX_TURN_NEIGHBORS = 2;
 const DEFAULT_SEARCH_LIMIT = 5;
 const MAX_SEARCH_LIMIT = 8;
@@ -359,17 +362,22 @@ export function findUnresolvedInquiryRepeat(entries: SessionEntry[], toolName: s
 /**
  * True if the Worker successfully wrote or edited a file whose own `path`
  * argument ends in `targetSuffix` (e.g. `"CLAUDE.md"`) at any point in
- * this session — ADR-0006 QST-SELF-LOOP's narrow slice `src/magistrate/
- * place.ts`'s mission line needs: a Worker that rewrites `CLAUDE.md` or
- * `README.md` this session must not get to steer its own judge's sense
- * of mission by that same edit, closing the exact seam QST-PLACE-HEADER's
- * own Iteration 1 named ("tagging Worker edits closes the obvious seam
- * where a Worker rewrites CLAUDE.md and thereby steers its own judge's
- * sense of mission"). Deliberately narrow — the broader QST-SELF-LOOP
- * scope (Tier-1 self-wake denial, a generalized inter-agent-message
- * concept, membrane-crossing citation-blocking for ANY cited carrier) is
- * still open; this only answers the one question this specific prompt
- * block needs answered.
+ * this session. Backs two things: `src/magistrate/place.ts`'s own
+ * mission-line self-loop tag (ADR-0006 QST-SELF-LOOP's narrow slice,
+ * closing the exact seam QST-PLACE-HEADER's own Iteration 1 named —
+ * "tagging Worker edits closes the obvious seam where a Worker rewrites
+ * CLAUDE.md and thereby steers its own judge's sense of mission"), and
+ * the `session_authored_check` Witness Probe below, which generalizes
+ * that same check to ANY path the Magistrate wants to ask about — the
+ * "wider forms" QST-SELF-LOOP's own Why-asking names ("a Worker edits
+ * CLAUDE.md, a skill, or a brief and then cites that text as authority
+ * for its own outward action... the wider forms are checkable
+ * deterministically, without guessing at text pedigree"). Still NOT
+ * built: Tier-1 direct self-wake denial, and a generalized inter-agent-
+ * message concept (not hardcoded to any one package) — Jérémie's own
+ * ANS asked for a dedicated brief to Plenum 5 and more thought before
+ * building those well, per his own caution that doing them poorly would
+ * be worse than not doing them at all.
  */
 export function wasFileWrittenThisSession(entries: SessionEntry[], targetSuffix: string): boolean {
   const writeToolCallIds = new Set<string>();

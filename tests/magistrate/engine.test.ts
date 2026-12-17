@@ -300,6 +300,62 @@ describe("runMagistrateDialectic", () => {
     expect(judgment.witnessChecks[0]?.result.error).toContain("no event bus available");
   });
 
+  describe("session_authored_check (ADR-0006 QST-SELF-LOOP's 'wider forms')", () => {
+    it("reports true when the Worker itself wrote the cited file this session", async () => {
+      const sessionEntries = [
+        { type: "message", message: { role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "write", arguments: { path: "docs/inbox/2026-12-17-brief.md", content: "..." } }] } },
+        { type: "message", message: { role: "toolResult", content: [], isError: false, toolCallId: "call-1" } },
+      ];
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "toolCall", id: "call-2", name: "session_authored_check", arguments: { path: "docs/inbox/2026-12-17-brief.md" } }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate" }) }]),
+        ],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1", sessionEntries });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.witnessChecks[0]?.probe).toBe("session_authored_check");
+      expect(judgment.witnessChecks[0]?.result.data).toEqual({ sessionAuthored: true });
+    });
+
+    it("reports false when the cited file was never written this session", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "session_authored_check", arguments: { path: "CLAUDE.md" } }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }]),
+        ],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1", sessionEntries: [] });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.witnessChecks[0]?.result.data).toEqual({ sessionAuthored: false });
+    });
+
+    it("degrades cleanly (sessionAuthored: false, never throws) when no sessionEntries were given at all", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "toolCall", id: "call-1", name: "session_authored_check", arguments: { path: "CLAUDE.md" } }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }]),
+        ],
+      });
+
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.witnessChecks[0]?.result.ok).toBe(true);
+      expect(judgment.witnessChecks[0]?.result.data).toEqual({ sessionAuthored: false });
+    });
+  });
+
   describe("rolling docket + docket_case_get/docket_case_search (ADR-0007 QST-ROLLING-DOCKET)", () => {
     let repo: string;
     const originalOverride = process.env.PI_TRIBUNE_LEDGER_DIR;

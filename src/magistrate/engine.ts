@@ -11,8 +11,8 @@ import type { Api, AssistantMessage, Message, Model, ToolResultMessage } from "@
 import { activePrecedents } from "../precedents/store.ts";
 import { runWitnessProbe } from "../witnesses/registry.ts";
 import type { WitnessProbeResult } from "../witnesses/types.ts";
-import { buildMagistrateContext, getUserTurns, searchUserTurns, USER_TURN_GET_PROBE, USER_TURN_SEARCH_PROBE } from "./context.ts";
-import type { MagistrateContext, UserTurnRecord } from "./context.ts";
+import { buildMagistrateContext, getUserTurns, searchUserTurns, SESSION_AUTHORED_CHECK_PROBE, USER_TURN_GET_PROBE, USER_TURN_SEARCH_PROBE, wasFileWrittenThisSession } from "./context.ts";
+import type { MagistrateContext, SessionEntry, UserTurnRecord } from "./context.ts";
 import type { MagistrateConfig } from "./config.ts";
 import { loadMagistrateConfig } from "./config.ts";
 import { selectBenchModel } from "./bench.ts";
@@ -127,6 +127,28 @@ function runUserTurnProbe(name: string, input: unknown, turns: UserTurnRecord[])
     const limit = typeof obj.limit === "number" ? obj.limit : undefined;
     const matches = searchUserTurns(turns, query, limit);
     return { ok: true, data: { turns: matches, matchCount: matches.length }, durationMs: Date.now() - startedAt };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
+  }
+}
+
+/**
+ * Dispatches `session_authored_check` — ADR-0006 QST-SELF-LOOP's "wider
+ * forms" generalized to any cited path, not just the mission-line's own
+ * narrow check (`src/magistrate/place.ts`). Same reason as
+ * `runUserTurnProbe` for intercepting here rather than going through
+ * `registerWitnessProbe`: needs the live session branch, which the
+ * global registry's `(input, cwd)` contract doesn't carry.
+ */
+function runSessionAuthoredCheckProbe(input: unknown, entries: SessionEntry[]): WitnessProbeResult {
+  const startedAt = Date.now();
+  try {
+    const obj = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+    const path = typeof obj.path === "string" ? obj.path : undefined;
+    if (path === undefined || path.length === 0) {
+      return { ok: false, error: `${SESSION_AUTHORED_CHECK_PROBE} requires { path: string }`, durationMs: Date.now() - startedAt };
+    }
+    return { ok: true, data: { sessionAuthored: wasFileWrittenThisSession(entries, path) }, durationMs: Date.now() - startedAt };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : String(err), durationMs: Date.now() - startedAt };
   }
@@ -253,6 +275,13 @@ export interface RunMagistrateOptions {
    * block renders at all.
    */
   place?: PlaceHeader;
+  /**
+   * The live session branch — needed for `session_authored_check`
+   * (ADR-0006 QST-SELF-LOOP's "wider forms"). Optional for the same
+   * reason as `place`: every existing test and caller is unaffected;
+   * omitting it just means the probe degrades to "no session available."
+   */
+  sessionEntries?: SessionEntry[];
 }
 
 export async function runMagistrateDialectic(
@@ -363,7 +392,9 @@ export async function runMagistrateDialectic(
             ? await runSoundingResolutionProbe(call.arguments, options.events)
             : call.name === SOUNDING_RESOLUTION_LIST_PROBE
               ? await runSoundingResolutionListProbe(call.arguments, options.events)
-              : runWitnessProbe(call.name, call.arguments, options.cwd);
+              : call.name === SESSION_AUTHORED_CHECK_PROBE
+                ? runSessionAuthoredCheckProbe(call.arguments, options.sessionEntries ?? [])
+                : runWitnessProbe(call.name, call.arguments, options.cwd);
       witnessChecks.push({ probe: call.name, input: call.arguments, result });
       const toolResult: ToolResultMessage = {
         role: "toolResult",
@@ -408,6 +439,7 @@ export async function consultMagistrate(
       cwd: ctx.cwd,
       sessionId: ctx.sessionManager.getSessionId(),
       place,
+      sessionEntries: branch,
       ...(appendUsage ? { appendUsage } : {}),
       ...(events ? { events } : {}),
     });
