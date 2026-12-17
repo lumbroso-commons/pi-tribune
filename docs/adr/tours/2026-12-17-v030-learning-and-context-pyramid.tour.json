@@ -1,0 +1,72 @@
+{
+  "schema": "question-tour/1",
+  "title": "pi-tribune v0.3.0 — Rule Learning, Dyadic Context Pyramid, & Casebook Capture",
+  "author": {
+    "name": "Graphite 4",
+    "model": "openrouter/google/gemini-4-carbon",
+    "role": "cross-family coordinator",
+    "session": "01a2485c"
+  },
+  "theme": {
+    "background": "#1F6E7A",
+    "foreground": "#F0FDFA"
+  },
+  "prologue": {
+    "rationale": "v0.2.0 (Wave 1 + Wave 2.1) and v0.2.1 (Wave 3 + ADR-0010 Epistemic Handbook) are both 100% decided and building! These 7 remaining open questions across 5 ADRs gather every last unanswered question in pi-tribune into one non-urgent v0.3.0 tour: unified Sounding-mediated rule learning, the cache-aligned Dyadic Summarized Context Pyramid (ADR-0009), calibration precedents/track records, and Case Ledger capture completeness.",
+    "context": "None of these 7 stops block v0.2.0 or v0.2.1 — walk whenever you want to clear the remaining pi-tribune backlog in one sitting."
+  },
+  "retired": false,
+  "minted_at": "2026-12-17T20:05:00Z",
+  "minted_commit": "93ebd3a",
+  "entries": [
+    {
+      "ref": "adr:0007#qst-rule-proposal-channel",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (direct Worker+Magistrate soundings) / B (Magistrate-vetted, deduplicated 'occurrences: N' ORRCF proposals over deny|ask|allow + optional TRIBUNE.md import — REC, 0.90) / C (cold-path Tier-3 /tribune review only)",
+      "comment": "Unified Rule Learning (#1): Unifies your three v0.2.0 Tour rulings (threshold narrowing, flexible rule algebra, and omakase command exceptions) into one Magistrate-vetted, deduplicated QuestionTour-style proposal flow so 4 identical friction events become 1 evidence-backed card instead of 4 rubber-stamp popups."
+    },
+    {
+      "ref": "adr:0006#qst-calibration-precedent",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (immediate auto-distilled precedent on click) / B (show distilled text + threshold scope in card, 1-key accept/edit, hash-attested & expiring — REC, 0.75) / C (TypeScript counters only, no text learning)",
+      "comment": "In-Card Precedent Ratification (#2): Pairs naturally with Stop #1 and ADR-0010's pi-soundings escalation card ('Allow & record Stipulation / Precedent') — showing the generalized text before it binds and pinning (byteLength, sha256, sha3_256) on any referenced script."
+    },
+    {
+      "ref": "adr:0006#qst-track-record",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (show track-record counters inside Magistrate prompt) / B (TypeScript-side routing aggregate inside thresholds only; threshold crossings stay history-free — REC, 0.70) / C (omit entirely)",
+      "comment": "Track Record & Trust-Then-Defect (#3): Keeps earned track record TypeScript-side to lower intra-threshold friction while keeping outward threshold crossings history-free so an injected late-session turn cannot coast on 60 prior clean calls."
+    },
+    {
+      "ref": "adr:0009#qst-pyramid-chunk-and-carry",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (4k-char chunks + always-on background merge) / B (8-turn chunks + lazy hot-path merge) / C (0 tokens until first Tier-2 call, then async 4k-char binary-carry merges persisted per sessionId — REC, 0.90)",
+      "comment": "Dyadic Pyramid Mechanics (#4, ADR-0009): Satisfies your 4 constraints simultaneously — 0 spend on short/Tier-1 sessions, O(1) amortized off-path merges once active, >95% frozen prefix blocks for KV caching, and instant reload on pi --resume."
+    },
+    {
+      "ref": "adr:0009#qst-pyramid-epistemic-schema",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (120-word free prose) / B (4-slot turn-anchored epistemic digest with sticky standing_constraints preserved across merges — REC, 0.91) / C (deterministic extractive index only)",
+      "comment": "Dyadic Pyramid Epistemics (#5, ADR-0009): Prevents recursive Lk+Lk->L(k+1) merges from dropping negative constraints ('do NOT touch X') by giving standing_constraints an explicit carry rule + #n turn anchors for user_turn_get zoom."
+    },
+    {
+      "ref": "adr:0002#qst-human-decision-note",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (free-text note on escalation & precedent ratification, persisted to Case Ledger — REC) / B (binary allow/deny only)",
+      "comment": "Human Decision Notes (#6): Directly aligns with ADR-0010's pi-soundings escalation UI (where pi-soundings already supports the 'n' free-text note shortcut out of the box!)."
+    },
+    {
+      "ref": "adr:0004#qst-ledger-bar-exam-capture",
+      "must_respond": true,
+      "disposition": "decide",
+      "answer_path": "one letter: A (minimal replayable snapshot pointers + latency/token usage on CaseLedgerRecord — REC) / B (full prompt dump on every row) / C (keep current lean record)",
+      "comment": "Replayable Bar Exam Corpus (#7): Ensures live dogfooding rows in ~/.pi/agent/tribune/ledgers/ capture enough metadata for Lumen 4 and Witness 5's tribune-casebook replays without bloating disk."
+    }
+  ]
+}
