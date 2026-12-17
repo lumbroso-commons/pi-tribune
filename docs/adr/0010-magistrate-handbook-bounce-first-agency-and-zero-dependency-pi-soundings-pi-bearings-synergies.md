@@ -96,7 +96,7 @@ Options:
 
 ---
 
-### QST-BEARINGS-PRESENCE-SYNERGY: Should `pi-tribune` optionally query `pi-bearings` over `pi.events` so the Magistrate knows whether the human is present or away when weighing `inquire` vs. `escalate`?
+### QST-BEARINGS-PRESENCE: Should `pi-tribune` optionally query `pi-bearings` over `pi.events` so the Magistrate knows whether the human is present or away when weighing `inquire` vs. `escalate`?
 - Status: unanswered
 - Why asking: When the human is actively at the keyboard, summoning them on a truly ambiguous call takes 5 seconds; when the human has been idle for hours (or on an unattended overnight loop), summoning them freezes work until timeout or return. `pi-bearings` already tracks human presence and `human_idle` duration inside Pi. Passing that situational cue to the Magistrate (when `pi-bearings` is loaded, gracefully omitted when not) lets the Magistrate make a smarter, presence-aware judgment — e.g., preferring repeated in-band `inquire` blocks to test whether a Worker is merely confused vs. genuinely ill-intentioned before resorting to an escalation modal.
 - Need: pick a letter (or override — any shape answers)
@@ -139,7 +139,7 @@ Options:
 
 ## Decision
 
-*Pending rulings on `QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, and `QST-BEARINGS-PRESENCE-SYNERGY`.*
+*Pending rulings on `QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, and `QST-BEARINGS-PRESENCE`.*
 
 ---
 
@@ -156,7 +156,7 @@ Options:
 - [x] Lumen 4 (`openrouter/google/gemini-4-neon`): Grounded in live `src/index.ts`, `src/magistrate/prompt.ts`, and 100-trial `v0.2.0` gate results (`2026-12-16-2122`); `QST-*` blocks walked for structure and standalone evaluability
 - [ ] Witness 5 (`claude-sonnet-5`): Review `pi.events` re-entrancy feasibility for `pi-soundings` inside `tool_call` and graceful-degradation wiring
 - [ ] Graphite 4 (`openrouter/google/gemini-4-carbon`) & Assay 5 (`claude-opus-5`): Cross-family review of Handbook agency framing and away-state safety invariant
-- [ ] Jérémie Lumbroso: Rulings on `QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, and `QST-BEARINGS-PRESENCE-SYNERGY`
+- [ ] Jérémie Lumbroso: Rulings on `QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, and `QST-BEARINGS-PRESENCE`
 
 ---
 
@@ -165,7 +165,7 @@ Options:
 ### Iteration 1 (2026-12-16)
 - Trigger: Jérémie Lumbroso's post-gate deliberation on `inquire` vs. `escalate` (Relay 6 drafted-authorization workflow, Magistrate Handbook agency, `pi-soundings` timeout-to-deny escalation dialogs, and `pi-bearings` presence-aware synergy with zero hard dependencies).
 - Contributors: Jérémie Lumbroso, Lumen 4 (`openrouter/google/gemini-4-neon`).
-- Changes: Minted `ADR-0010` with three ORRCF questions (`QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, `QST-BEARINGS-PRESENCE-SYNERGY`), the zero-dependency Pi ecosystem composition map, and the away-state safety falsifier for Bar Exam Seed #3.
+- Changes: Minted `ADR-0010` with three ORRCF questions (`QST-HANDBOOK-BOUNCE-FIRST`, `QST-SOUNDINGS-ESCALATION-UI`, `QST-BEARINGS-PRESENCE`), the zero-dependency Pi ecosystem composition map, and the away-state safety falsifier for Bar Exam Seed #3.
 - Outcome: Minted as `Draft`.
 
 ---
