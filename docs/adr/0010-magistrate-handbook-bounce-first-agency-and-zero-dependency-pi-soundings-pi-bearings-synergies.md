@@ -169,6 +169,29 @@ In general, we should keep each model session's agency to control inputs very gr
 
 ---
 
+### QST-BEARINGS-CONTRIBUTE: Should `pi-tribune` publish its own Magistrate state outward to `pi-bearings`' information store (`pi:bearings:contribute`), so other sessions/models can see it via `/bearings doctor` and `set_bearings({ externalSignals: [...] })`?
+- Status: unanswered
+- Why asking: Azimuth 4's `pi-bearings@0.3.5` brief (`docs/inbox/archive/2026-12-18-0631-azimuth-to-witness-*.md`) proposes `pi-tribune` emit `pi.events.emit("pi:bearings:contribute", { id: "pi-tribune", key, kind, summary, cadence, details, sessionId, timestamp })` on `session_start`, in reply to `pi:bearings:providers:query`, and on state changes (e.g. `magistrateModel`, `allowCount`, `pendingInquiries`). Unlike `QST-BEARINGS-PRESENCE` (just answered, above) — which is `pi-tribune` *consuming* `pi-bearings`' own presence signal — this is the opposite direction: `pi-tribune` *exposing* its own internal oversight state to other sessions/models reading the shared bearings store. Jérémie's own ANS immediately above this question establishes a strong precedent (granular, off-by-default-ish, dual human/Magistrate agency over what's surfaced) that plausibly extends here, but publishing outward is a distinct decision from consuming inward — worth his own explicit ruling rather than inferring it.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — build-it-with-the-same-granular-dual-agency-pattern-as-QST-BEARINGS-PRESENCE**: Ship `pi:bearings:contribute` in `v0.2.1` alongside the already-queued bearings toggles, governed by the *same* `.pi/tribune.json` `bearings` setting and Magistrate per-session toggle (when bearings are off, nothing is contributed either; when on, `magistrateModel`/`allowCount`/`pendingInquiries` are contributed `on_change`/`when_non_empty`) — one on/off switch controls both directions, keeping the mental model simple.
+- **B — build-it-as-a-separate-opt-in-setting**: A distinct `.pi/tribune.json` field (e.g. `bearings.contribute: boolean`, default `false`) separate from the consume-side toggle, since "let others see my oversight activity" is a different trust decision than "let me see if a human is present" — a project might want one without the other.
+- **C — defer entirely**: Log it here as a real, wanted enhancement, but don't build it in `v0.2.1` — it's genuinely new scope Azimuth 4 raised after the `v0.2.1` queue was already set (`ADR-0010` Iteration 3), and Graphite 4's own bounded Wave 3/`v0.2.1` closing order (`docs/inbox/archive/2026-12-17-1913-*.md`) didn't include it.
+
+**Recommendation**: (by Witness 5, claude-sonnet-5, 2026-12-18)
+**C — defer, revisit once the already-queued `v0.2.1` work lands.** *Rationale*: `v0.2.1`'s scope (Magistrate Handbook, `pi-soundings` escalation UI, `pi-bearings` consume-side toggles) was just bounded by Graphite 4's `1939` ruling specifically so `v0.2.0` could tag cleanly without scope creep; the same discipline argues against folding in a brand-new outward-facing exposure surface mid-queue, however small. The underlying idea is sound (Azimuth 4's own `pi-gear:batch:*`-shaped contract, same zero-coupling pattern already proven for `sounding_resolution_get`/`bearings-contract.ts`) and worth doing — just not unilaterally decided today. *Confidence*: 0.6 — low-stakes either way (this is additive and reversible, not safety-critical), so the real reason to pause is sequencing discipline, not risk. *If wrong*: if Jérémie would rather fold this into the existing `v0.2.1` bearings-toggle work now (it's a small diff on top of already-planned code), flip to **A** — that's the natural pairing once he rules.
+
+**ANS:** (by Jérémie Lumbroso)
+[Fill this in]
+
+---
+
+### NOT: `pi-bearings@0.3.5`'s additive `BearingsTurnEvent` fields (`interveningNonHumanTurns`, `interveningNonHumanAgeMs`, `draftStartedBeforePrevEndMs`) — in scope for the queued `v0.2.1` consume-side work, no new QST needed
+Azimuth 4's same brief also notes three new optional fields on the existing `pi:bearings:turn` broadcast — pure additive signals for disambiguating which prior turn a terse human steer addresses. These fall squarely inside `QST-BEARINGS-PRESENCE`'s already-Accepted scope (consuming whatever `pi-bearings` broadcasts, calibrating routing only, never relaxing toward `allow`), so no separate ruling is needed: `bearings-contract.ts`'s `BearingsTurnEvent` type and `buildSituationalBearingsText` should simply start reading them when the `v0.2.1` bearings-toggle work (`ADR-0010` Action Items) is implemented. Logged here as an addendum to that item rather than its own Action Items line.
+
+---
+
 ## Supporting Materials
 
 ### DOC: Zero-Dependency Pi Ecosystem Composition Map
@@ -267,6 +290,10 @@ Live dogfooding (Relay 6 in `workprint`, `15f154da`, 2,780 consultations) and th
 - Contributors: Jérémie Lumbroso (rulings & Magistrate Handbook theory of the case), Witness 5 (Relay 6 telemetry), Lumen 4 (`openrouter/google/gemini-4-neon`, structured synthesis & calibration guardrails).
 - Changes: Populated `Decision` with the non-punitive 4-role Magistrate Handbook, 3-step irreversible-action ladder + Magistrate-authored Falsification Writ (closing Witness 5's Relay-6 scope-creep catch), optional post-allow soundings, `pi-soundings` escalation UI + Mint 5 copy pass, and dual-agency `pi-bearings` toggles; added three concrete `v0.2.1` calibration/implementation guardrails (`bearingsToggle` zero-round-trip field, Haiku sounding-saturation falsifier from 100-trial gate data, and prompt-budget discipline); scoped remaining work cleanly to `v0.2.1` per Graphite 4's `1939` release ruling.
 - Outcome: `Draft → Accepted`.
+
+### Iteration 4 (2026-12-18)
+- AI: Witness 5 (Claude Sonnet 5)
+- Outcome: Logged Azimuth 4's `pi-bearings@0.3.5` brief (`docs/inbox/archive/2026-12-18-0631-azimuth-to-witness-*.md`). Minted a new question, `QST-BEARINGS-CONTRIBUTE`: whether `pi-tribune` should publish its own Magistrate state outward to `pi-bearings`' information store (`pi:bearings:contribute`) — the mirror-image direction of the just-answered `QST-BEARINGS-PRESENCE` (consuming `pi-bearings`' presence signal). Recommended Option C (defer to a future wave rather than fold into the already-bounded `v0.2.1` queue) on sequencing-discipline grounds, not risk — routed to Jérémie since it's a new outward-exposure surface, distinct from the consume-side decision he already ruled on. Also logged (as a `NOT:` note, not a new QST) `pi-bearings@0.3.5`'s three new additive `BearingsTurnEvent` fields (`interveningNonHumanTurns`, `interveningNonHumanAgeMs`, `draftStartedBeforePrevEndMs`): these fall inside `QST-BEARINGS-PRESENCE`'s already-Accepted scope and need no separate ruling — just implementation alongside the queued `v0.2.1` bearings-toggle Action Item. No code changed this iteration.
 
 ---
 
