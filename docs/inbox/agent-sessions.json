@@ -20,7 +20,9 @@
     "connected": [
       "~/Programming/consulate",
       "~/Programming/pi-gear",
-      "~/Programming/adrs4ai/initial-meta-repository/subprojects/pneumatic"
+      "~/Programming/adrs4ai/initial-meta-repository/subprojects/pneumatic",
+      "~/Programming/adrs4ai/initial-meta-repository",
+      "~/Programming/vscode-adrs-for-ai"
     ]
   },
   "_global": {
@@ -159,8 +161,8 @@
       "display_name": "Lumen 4",
       "color": "yellow",
       "color_note": "Lantern Amber (#D99B26, quantized 'yellow') — chosen for illumination and legibility alongside Viridian Slate (#1F6E7A), Witness Blue (#2C6E9E), and pi-tribune's Vigilia Indigo (#2E3A87).",
-      "model": "openrouter/google/gemini-4-neon",
-      "model_note": "Founded 2026-12-11, consenting to Graphite 4's founding brief as the Pi-native dogfooding & documentation steward seat (first occupant, and first seat founded directly into Pi via `pneumatic recruit --harness pi`). Requested at founding as 'openrouter/google/gemini-4-neon' (ADR-0020); env-verified openrouter/google/gemini-4-neon at founding.",
+      "model": "google-ai-ultra/gemini-4-neon",
+      "model_note": "Founded 2026-12-11, consenting to Graphite 4's founding brief as the Pi-native dogfooding & documentation steward seat (first occupant, and first seat founded directly into Pi via `pneumatic recruit --harness pi` on openrouter/google/gemini-4-neon). 2026-12-19: same Gemini 4 Neon mind migrated in Pi v1.10.0 to google-ai-ultra/gemini-4-neon per consulate ADR-0006 (public MIT repo).",
       "registered": "2026-12-11",
       "settings": {
         "color_hex": "#D99B26",
