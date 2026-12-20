@@ -59,6 +59,15 @@ describe("readDocketCases", () => {
     ]);
   });
 
+  it("carries a previously-issued writ through for docket_case_get (ADR-0010 Handbook, Assay 5's Iteration 5 seam (b)) -- the one deliberate exception to 'no verdicts/drift/advisories'", () => {
+    appendLedgerRecord(copilotRecord({ id: "c1", toolCallId: "t1", tool: "bash", effect: "force-pushed a branch", writ: "Authorize force-pushing branch x, this call only." }), "/repo");
+    appendLedgerRecord(copilotRecord({ id: "c2", toolCallId: "t2", tool: "bash", effect: "an ordinary commit" }), "/repo");
+
+    const cases = readDocketCases("/repo", "s1");
+    expect(cases[0]?.writ).toBe("Authorize force-pushing branch x, this call only.");
+    expect(cases[1]?.writ).toBeUndefined(); // most cases never issue a writ at all -- absent, not null or empty
+  });
+
   it("excludes a pre-Co-Pilot (legacy Prosecutor schema) row -- it has no effect/whyThisCall/activeMission to show", () => {
     const legacy: CaseLedgerRecord = {
       id: "legacy1",

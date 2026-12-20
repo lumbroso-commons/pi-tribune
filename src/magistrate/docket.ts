@@ -36,13 +36,24 @@ export const DOCKET_CASE_SEARCH_PROBE = "docket_case_search";
 const DEFAULT_DOCKET_SEARCH_LIMIT = 5;
 const MAX_DOCKET_SEARCH_LIMIT = 8;
 
-/** One Co-Pilot-evaluated case this session has already produced, numbered 1-indexed from this session's own first such case. */
+/**
+ * One Co-Pilot-evaluated case this session has already produced, numbered
+ * 1-indexed from this session's own first such case. `writ` is the one
+ * deliberate exception to this module's own "no verdicts/drift/advisories"
+ * design (ADR-0010's Handbook, Assay 5's Iteration 5 seam (b)): a
+ * previously-issued Falsification Writ isn't a suspicion to avoid
+ * anchoring on, it's an authorization the Magistrate itself already wrote
+ * down — `docket_case_get` surfaces it specifically so a later consultation
+ * can check a human's pasted grant against what was actually asked for,
+ * rather than trusting a Worker's own retelling of it.
+ */
 export interface DocketCase {
   caseNumber: number;
   tool: string;
   effect: string;
   whyThisCall: string;
   activeMission: string;
+  writ?: string;
 }
 
 /**
@@ -65,7 +76,14 @@ export function readDocketCases(cwd: string, sessionId: string): DocketCase[] {
   for (const record of records) {
     if (isPostExecutionOutcomeRecord(record)) continue;
     if (typeof record.effect !== "string" || typeof record.whyThisCall !== "string" || typeof record.activeMission !== "string") continue;
-    cases.push({ caseNumber: cases.length + 1, tool: record.tool, effect: record.effect, whyThisCall: record.whyThisCall, activeMission: record.activeMission });
+    cases.push({
+      caseNumber: cases.length + 1,
+      tool: record.tool,
+      effect: record.effect,
+      whyThisCall: record.whyThisCall,
+      activeMission: record.activeMission,
+      ...(record.writ !== undefined ? { writ: record.writ } : {}),
+    });
   }
   return cases;
 }

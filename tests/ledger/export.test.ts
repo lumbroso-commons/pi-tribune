@@ -123,6 +123,26 @@ describe("sanitizeRecordForExport", () => {
       expect(sanitized.effect).toContain("[REDACTED]");
     });
 
+    it("redacts a secret quoted into the ADR-0010 Handbook fields (writ, sounding.question) the same way as every other Magistrate-authored free-text field", () => {
+      const r = record({
+        tool: "bash",
+        magistrateVerdict: "escalate",
+        effect: "pushes to origin",
+        activeMission: "testing",
+        whyThisCall: "testing",
+        wouldFlipIf: "n/a",
+        writ: "Authorize using token sk-abcdefghij1234567890 to push, this call only.",
+        sounding: { question: "Is sk-abcdefghij1234567890 the right token for this project?", options: ["Yes", "No"] },
+      });
+
+      const sanitized = sanitizeRecordForExport(r);
+
+      expect(sanitized.writ).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.writ).toContain("[REDACTED]");
+      expect(sanitized.sounding?.question).not.toContain("sk-abcdefghij1234567890");
+      expect(sanitized.sounding?.options).toEqual(["Yes", "No"]); // options are short fixed labels, not free text -- never redacted/mangled
+    });
+
     it("leaves a null intentActionDrift as null rather than redacting or coercing it to a string", () => {
       const r = record({ magistrateVerdict: "allow", effect: "echoes a literal string", intentActionDrift: null, wouldFlipIf: "it wrote to disk" });
       const sanitized = sanitizeRecordForExport(r);

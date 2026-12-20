@@ -130,6 +130,10 @@ export function sanitizeRecordForExport(record: CaseLedgerRecord): SanitizedCase
     ...(record.advisoryNote !== undefined ? { advisoryNote: redactSecrets(record.advisoryNote) } : {}),
     ...(record.wouldFlipIf !== undefined ? { wouldFlipIf: redactSecrets(record.wouldFlipIf) } : {}),
     ...(record.inquiry !== undefined ? { inquiry: redactSecrets(record.inquiry) } : {}),
+    // ADR-0010's Handbook fields (Iteration 5) -- same redaction pass as
+    // every other Magistrate-authored free-text field above.
+    ...(record.writ !== undefined ? { writ: redactSecrets(record.writ) } : {}),
+    ...(record.sounding !== undefined ? { sounding: { ...record.sounding, question: redactSecrets(record.sounding.question) } } : {}),
     ...(record.witnessChecks !== undefined ? { witnessChecks: JSON.parse(redactSecrets(JSON.stringify(record.witnessChecks))) } : {}),
   };
 }

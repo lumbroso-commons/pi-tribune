@@ -99,6 +99,10 @@ export interface CaseLedgerRecord {
   intentActionDrift?: string | null;
   advisoryNote?: string;
   wouldFlipIf?: string;
+  /** ADR-0010's Epistemic Magistrate Handbook (Iteration 5): the exact authorization paragraph the Magistrate wrote, when it issued one. Rendered on the human-facing escalation card from THIS field, never re-derived from Worker text. */
+  writ?: string;
+  /** ADR-0010's Handbook non-blocking sounding valve, recorded for visibility only -- not yet wired to `pi-soundings` (`ADR-0008#QST-MAGISTRATE-SOUNDINGS`, still open). */
+  sounding?: { question: string; options: string[] };
   inquiry?: string;
   witnessChecks?: WitnessCheckRecord[];
   magistrateModel?: string;

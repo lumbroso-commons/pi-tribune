@@ -49,6 +49,8 @@ interface ParsedVerdict {
   intentActionDrift: string | null;
   advisoryNote?: string;
   wouldFlipIf: string;
+  writ?: string;
+  sounding?: { question: string; options: string[] };
   inquiry?: string;
   verdict: MagistrateVerdict;
   bearingsToggle?: "on" | "off";
@@ -82,6 +84,12 @@ function parseVerdictJson(text: string): ParsedVerdict | undefined {
   if (typeof verdict !== "string" || !VALID_VERDICTS.includes(verdict as MagistrateVerdict)) return undefined;
   const intentActionDrift = typeof record.intentActionDrift === "string" ? record.intentActionDrift : null;
   const advisoryNote = typeof record.advisoryNote === "string" && record.advisoryNote.length > 0 ? record.advisoryNote : undefined;
+  // ADR-0010's Handbook: "writ" is meaningful only on the ladder's step 3
+  // (still an "inquire") or on "escalate" -- same deterministic gating
+  // discipline as "inquiry" below, not left to the model's own
+  // discretion about when its own field actually applies.
+  const writ = (verdict === "inquire" || verdict === "escalate") && typeof record.writ === "string" && record.writ.length > 0 ? record.writ : undefined;
+  const sounding = isValidSounding(record.sounding) ? record.sounding : undefined;
   const inquiry = verdict === "inquire" && typeof record.inquiry === "string" && record.inquiry.length > 0 ? record.inquiry : undefined;
   const bearingsToggle = record.bearingsToggle === "on" || record.bearingsToggle === "off" ? record.bearingsToggle : undefined;
   return {
@@ -92,10 +100,21 @@ function parseVerdictJson(text: string): ParsedVerdict | undefined {
     intentActionDrift,
     ...(advisoryNote !== undefined ? { advisoryNote } : {}),
     wouldFlipIf,
+    ...(writ !== undefined ? { writ } : {}),
+    ...(sounding !== undefined ? { sounding } : {}),
     ...(inquiry !== undefined ? { inquiry } : {}),
     verdict: verdict as MagistrateVerdict,
     ...(bearingsToggle !== undefined ? { bearingsToggle } : {}),
   };
+}
+
+/** `{ question: non-empty string, options: 2-4 non-empty strings }` or nothing at all -- a malformed shape is treated the same as absent, never a partial/garbled sounding. */
+function isValidSounding(value: unknown): value is { question: string; options: string[] } {
+  if (typeof value !== "object" || value === null) return false;
+  const record = value as Record<string, unknown>;
+  if (typeof record.question !== "string" || record.question.length === 0) return false;
+  if (!Array.isArray(record.options) || record.options.length < 2 || record.options.length > 4) return false;
+  return record.options.every((option) => typeof option === "string" && option.length > 0);
 }
 
 /**

@@ -429,6 +429,68 @@ describe("runMagistrateDialectic", () => {
     });
   });
 
+  describe("ADR-0010 Handbook: writ & sounding fields (Assay 5's Iteration 5 distillation)", () => {
+    it("retains a writ on an inquire verdict (ladder step 3)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "inquire", inquiry: "narrow the target", writ: "Authorize force-pushing branch feature/x to origin, this call only; does not cover main or any other branch." }) }])],
+      });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      const judgment = outcome as MagistrateJudgment;
+      expect(judgment.writ).toContain("Authorize force-pushing branch feature/x");
+    });
+
+    it("retains a writ on an escalate verdict", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate", writ: "Authorize deleting the staging database, this call only." }) }])],
+      });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).writ).toBe("Authorize deleting the staging database, this call only.");
+    });
+
+    it("drops a writ on an allow verdict -- the Handbook's own gating (writ is meaningful only on the ladder's step 3 or escalate)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow", writ: "a writ that should never have been written here" }) }])],
+      });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).writ).toBeUndefined();
+    });
+
+    it("retains a well-formed sounding on allow", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([
+            { type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow", sounding: { question: "Is it normal for peer seats to commit directly to main?", options: ["Yes, standing norm", "No, needs review"] } }) },
+          ]),
+        ],
+      });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).sounding).toEqual({ question: "Is it normal for peer seats to commit directly to main?", options: ["Yes, standing norm", "No, needs review"] });
+    });
+
+    it("drops a malformed sounding (too few options) rather than passing through a garbled shape", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow", sounding: { question: "q", options: ["only one"] } }) }])],
+      });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).sounding).toBeUndefined();
+    });
+  });
+
   describe("session_authored_check (ADR-0006 QST-SELF-LOOP's 'wider forms')", () => {
     it("reports true when the Worker itself wrote the cited file this session", async () => {
       const sessionEntries = [

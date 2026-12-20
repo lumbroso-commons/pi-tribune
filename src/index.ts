@@ -742,6 +742,7 @@ export default function (pi: ExtensionAPI) {
     // shape and the "lead with the Magistrate's line when Tier 1's own
     // reason is generic" rule are Mint 5's, hub ledger №153).
     let magistrateLine: string | undefined;
+    let writLine: string | undefined;
     let unavailableNote: string | undefined;
     if (isMagistrateJudgment(magistrateOutcome)) {
       record.magistrateModel = magistrateOutcome.magistrateModel;
@@ -754,6 +755,8 @@ export default function (pi: ExtensionAPI) {
       record.intentActionDrift = magistrateOutcome.intentActionDrift;
       if (magistrateOutcome.advisoryNote) record.advisoryNote = magistrateOutcome.advisoryNote;
       record.wouldFlipIf = magistrateOutcome.wouldFlipIf;
+      if (magistrateOutcome.writ) record.writ = magistrateOutcome.writ;
+      if (magistrateOutcome.sounding) record.sounding = magistrateOutcome.sounding;
       if (magistrateOutcome.inquiry) record.inquiry = magistrateOutcome.inquiry;
       if (magistrateOutcome.witnessChecks.length > 0) record.witnessChecks = magistrateOutcome.witnessChecks;
 
@@ -761,7 +764,14 @@ export default function (pi: ExtensionAPI) {
         return finish(undefined);
       }
       if (magistrateOutcome.verdict === "inquire") {
-        const reason = magistrateOutcome.inquiry ?? result.reason;
+        // ADR-0010's Handbook, ladder step 3: a non-null "writ" here means
+        // the Worker should relay this exact authorization text on to the
+        // human (e.g. by pasting it into the user channel) -- appended
+        // after the inquiry itself, never replacing it. This is the ONE
+        // place the writ legitimately reaches the Worker at all; every
+        // later rendering (the escalation card above) reads the stored
+        // ledger value instead of trusting whatever the Worker echoes back.
+        const reason = magistrateOutcome.writ ? `${magistrateOutcome.inquiry ?? result.reason}\n\nIf you intend to proceed, the human would need to authorize exactly: "${magistrateOutcome.writ}"` : (magistrateOutcome.inquiry ?? result.reason);
         // Same target-naming fix as the deny toast above, for the same
         // parallel-tool-turn ambiguity -- the exact block-reason text
         // returned to the Worker just below is untouched (its
@@ -794,6 +804,15 @@ export default function (pi: ExtensionAPI) {
       magistrateLine = magistrateOutcome.intentActionDrift
         ? `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Drift: ${stripTrailingPeriod(magistrateOutcome.intentActionDrift)}.`
         : `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Threshold crossing (${magistrateOutcome.effectiveRadius}) — reading: ${stripTrailingPeriod(magistrateOutcome.whyThisCall)}.`;
+      // ADR-0010's Handbook (Assay 5's Iteration 5 distillation), seam (a):
+      // rendered from THIS judgment object -- never re-derived from
+      // <worker_claim>/Worker text -- so a Worker relaying this to the
+      // human cannot quietly narrow or broaden what the Magistrate itself
+      // wrote before the human sees it (closing Witness 5's Relay-6
+      // scope-creep catch).
+      if (magistrateOutcome.writ) {
+        writLine = `Magistrate's writ (what you'd need to authorize for this exact call only): ${magistrateOutcome.writ}`;
+      }
     } else {
       record.magistrateUnavailable = magistrateOutcome.reason;
       if (magistrateOutcome.magistrateModel) record.magistrateModel = magistrateOutcome.magistrateModel;
@@ -809,7 +828,7 @@ export default function (pi: ExtensionAPI) {
     // a line that said nothing.
     const leadLine = magistrateLine !== undefined && result.reason === GENERIC_NO_MATCHING_RULE_REASON ? magistrateLine : result.reason;
     const secondLine = leadLine === magistrateLine ? undefined : magistrateLine;
-    const cardBody = [leadLine, secondLine, unavailableNote].filter((line): line is string => line !== undefined).join("\n");
+    const cardBody = [leadLine, secondLine, writLine, unavailableNote].filter((line): line is string => line !== undefined).join("\n");
 
     if (!ctx.hasUI) {
       return finish({ block: true, reason: `${PREFIX} ${cardBody} (no UI available to confirm)` });

@@ -74,6 +74,29 @@ export interface MagistrateJudgment {
   advisoryNote?: string;
   wouldFlipIf: string;
   /**
+   * ADR-0010's Epistemic Magistrate Handbook (Assay 5's distillation,
+   * Iteration 5): the exact authorization paragraph the human would need
+   * to grant, written by the Magistrate itself — never the Worker — so a
+   * Worker relaying it to the human can't quietly narrow or broaden its
+   * scope first (closing Witness 5's Relay-6 scope-creep catch). Set only
+   * when `verdict` is `"inquire"` (step 3 of the Handbook's ladder) or
+   * `"escalate"` — enforced deterministically in `engine.ts`'s
+   * `parseVerdictJson`, same discipline as `inquiry` below. The
+   * escalation card (`src/index.ts`) renders this field directly from
+   * this judgment object, never by re-deriving it from `<worker_claim>`
+   * text, so a Worker cannot tamper with what the human actually sees.
+   */
+  writ?: string;
+  /**
+   * ADR-0010's Handbook, non-blocking project-norm question valve —
+   * parsed and recorded on the Case Ledger for visibility, but NOT YET
+   * wired to `pi-soundings`' `pi:soundings:ask` (that's
+   * `ADR-0008#QST-MAGISTRATE-SOUNDINGS`, a separate, still-open question
+   * with its own rate-cap ruling pending — deliberately not conflated
+   * with this Handbook integration).
+   */
+  sounding?: { question: string; options: string[] };
+  /**
    * The one clarifying question to put to the Worker. Set only when
    * `verdict` is `"inquire"` — enforced deterministically in
    * `engine.ts`'s `parseVerdictJson`, not left to the model's own

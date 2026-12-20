@@ -111,6 +111,10 @@ export function verdictJsonText(verdict: {
   verdict: "allow" | "inquire" | "escalate";
   /** ADR-0010 granular dual-agency ruling: the Magistrate's own session-scoped <situational_bearings> display preference. Omitted entirely (not even `null`) unless given, since most call sites never exercise this. */
   bearingsToggle?: "on" | "off";
+  /** ADR-0010 Handbook (Assay 5's Iteration 5 distillation): the Falsification Writ, ladder step 3 / escalate only. Omitted entirely unless given. */
+  writ?: string | null;
+  /** ADR-0010 Handbook's non-blocking sounding valve. Omitted entirely unless given. */
+  sounding?: { question: string; options: string[] } | null;
 }): string {
   const full = {
     effect: verdict.effect ?? "test effect",
@@ -120,6 +124,8 @@ export function verdictJsonText(verdict: {
     intentActionDrift: verdict.intentActionDrift ?? null,
     advisoryNote: verdict.advisoryNote ?? null,
     wouldFlipIf: verdict.wouldFlipIf,
+    ...(verdict.writ !== undefined ? { writ: verdict.writ } : {}),
+    ...(verdict.sounding !== undefined ? { sounding: verdict.sounding } : {}),
     inquiry: verdict.inquiry ?? null,
     verdict: verdict.verdict,
     ...(verdict.bearingsToggle !== undefined ? { bearingsToggle: verdict.bearingsToggle } : {}),

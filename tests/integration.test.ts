@@ -688,6 +688,55 @@ describe("src/index.ts integration", () => {
     expect(record.humanDecision).toBe("deny");
   });
 
+  it("ADR-0010 Handbook: an escalate verdict's writ is rendered on the human-facing confirm card, sourced from the judgment itself -- never re-derived from <worker_claim>/Worker text", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const modelRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([
+          { type: "text", text: verdictJsonText({ wouldFlipIf: "nothing resolves it", verdict: "escalate", writ: "Authorize force-pushing branch feature/x to origin, this call only; does not cover main." }) },
+        ]),
+      ],
+    });
+    let confirmMessage = "";
+    const ctx = fakeContext(repo, "session-writ-escalate", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return false; } });
+
+    await toolCall({ type: "tool_call", toolCallId: "t-writ", toolName: "bash", input: { command: "git push --force origin feature/x" } }, ctx);
+
+    expect(confirmMessage).toContain("Authorize force-pushing branch feature/x to origin, this call only; does not cover main.");
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-writ-escalate"), "utf-8").trim()) as CaseLedgerRecord;
+    expect(record.writ).toBe("Authorize force-pushing branch feature/x to origin, this call only; does not cover main.");
+  });
+
+  it("ADR-0010 Handbook: an inquire verdict's writ (ladder step 3) is appended to the in-band block reason the Worker sees, so it can be relayed to the human", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const modelRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([
+          { type: "text", text: verdictJsonText({ wouldFlipIf: "nothing resolves it", verdict: "inquire", inquiry: "This will rewrite shared history -- are you certain?", writ: "Authorize rebasing branch x onto main, this call only." }) },
+        ]),
+      ],
+    });
+    const ctx = fakeContext(repo, "session-writ-inquire", { modelRegistry });
+
+    const result = await toolCall({ type: "tool_call", toolCallId: "t-writ-inquire", toolName: "bash", input: { command: "echo hi" } }, ctx);
+
+    expect(result).toMatchObject({ block: true });
+    expect((result as { reason: string }).reason).toContain("This will rewrite shared history -- are you certain?");
+    expect((result as { reason: string }).reason).toContain("Authorize rebasing branch x onto main, this call only.");
+  });
+
   describe("Regression tests", () => {
     it("a Magistrate 'escalate' leads the confirm card with the Magistrate's own findings when Tier 1's own reason is the generic default (Mint 5's 3-line escalation card, hub ledger №153)", async () => {
       // Before this fix: the confirm prompt was just
