@@ -4,6 +4,10 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 
 ## [Unreleased]
 
+### Added
+
+- **Granular dual-agency `pi-bearings` toggles** (`src/magistrate/{bearings-contract,config,engine,prompt,types}.ts`, `ADR-0010#QST-BEARINGS-PRESENCE`): `.pi/tribune.json` `bearings: "on" | "off"` is the human's own absolute outer gate on `<situational_bearings>`; `allowMagistrateBearingsToggle` (default `true`) additionally lets the Magistrate flip its own per-session display via an optional `bearingsToggle` field on its JSON judgment (replaced by a fixed one-line "available, toggle on anytime" stub when off). Also consumes `pi-bearings@0.3.5`'s new `interveningNonHumanTurns`/`interveningNonHumanAgeMs`/`draftStartedBeforePrevEndMs` fields when present.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

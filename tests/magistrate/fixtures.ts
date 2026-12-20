@@ -109,6 +109,8 @@ export function verdictJsonText(verdict: {
   wouldFlipIf: string;
   inquiry?: string | null;
   verdict: "allow" | "inquire" | "escalate";
+  /** ADR-0010 granular dual-agency ruling: the Magistrate's own session-scoped <situational_bearings> display preference. Omitted entirely (not even `null`) unless given, since most call sites never exercise this. */
+  bearingsToggle?: "on" | "off";
 }): string {
   const full = {
     effect: verdict.effect ?? "test effect",
@@ -120,6 +122,7 @@ export function verdictJsonText(verdict: {
     wouldFlipIf: verdict.wouldFlipIf,
     inquiry: verdict.inquiry ?? null,
     verdict: verdict.verdict,
+    ...(verdict.bearingsToggle !== undefined ? { bearingsToggle: verdict.bearingsToggle } : {}),
   };
   return `\`\`\`json\n${JSON.stringify(full)}\n\`\`\``;
 }

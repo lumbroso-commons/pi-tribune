@@ -82,6 +82,16 @@ export interface MagistrateJudgment {
    */
   inquiry?: string;
   verdict: MagistrateVerdict;
+  /**
+   * ADR-0010#QST-BEARINGS-PRESENCE's granular Magistrate-side agency
+   * (Jérémie's own dual-agency ruling): a zero-round-trip, purely
+   * session-scoped preference, orthogonal to the effect-first reasoning
+   * chain above (hence last, after `verdict`, not interleaved with it).
+   * `undefined`/omitted leaves the current session-scoped display as-is.
+   * Only takes effect when `.pi/tribune.json`'s own `allowMagistrateBearingsToggle`
+   * permits it, and never overrides the human's own `bearings: "off"`.
+   */
+  bearingsToggle?: "on" | "off";
   witnessChecks: WitnessCheckRecord[];
   /** Which model actually rendered this judgment, e.g. `"anthropic/claude-haiku-5-5"`. */
   magistrateModel: string;

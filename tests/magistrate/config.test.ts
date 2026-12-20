@@ -54,4 +54,22 @@ describe("loadMagistrateConfig", () => {
     fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), "{ not valid json");
     expect(loadMagistrateConfig(tmpDir)).toEqual({});
   });
+
+  it("reads bearings: \"off\" and allowMagistrateBearingsToggle: false (ADR-0010 granular dual-agency ruling)", () => {
+    fs.mkdirSync(path.join(tmpDir, ".pi"));
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ bearings: "off", allowMagistrateBearingsToggle: false }));
+    expect(loadMagistrateConfig(tmpDir)).toEqual({ bearings: "off", allowMagistrateBearingsToggle: false });
+  });
+
+  it("reads bearings: \"on\" and allowMagistrateBearingsToggle: true explicitly", () => {
+    fs.mkdirSync(path.join(tmpDir, ".pi"));
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ bearings: "on", allowMagistrateBearingsToggle: true }));
+    expect(loadMagistrateConfig(tmpDir)).toEqual({ bearings: "on", allowMagistrateBearingsToggle: true });
+  });
+
+  it("ignores an invalid bearings value (anything other than \"on\"/\"off\") rather than defaulting silently to something unintended", () => {
+    fs.mkdirSync(path.join(tmpDir, ".pi"));
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ bearings: "maybe" }));
+    expect(loadMagistrateConfig(tmpDir)).toEqual({});
+  });
 });

@@ -18,7 +18,7 @@ import { loadMagistrateConfig } from "./config.ts";
 import { selectBenchModel } from "./bench.ts";
 import { buildRollingDocketText, DEFAULT_ROLLING_DOCKET_WINDOW, DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE, getDocketCase, readDocketCases, searchDocketCases } from "./docket.ts";
 import type { DocketCase } from "./docket.ts";
-import { bootstrapBearingsTurn, buildSituationalBearingsText, getCachedBearingsTurn } from "./bearings-contract.ts";
+import { BEARINGS_STUB_TEXT, bootstrapBearingsTurn, buildSituationalBearingsText, getCachedBearingsTurn, resolveBearingsDisplayMode, setMagistrateBearingsToggle } from "./bearings-contract.ts";
 import { declaredRadiusFor, loadMembranes, maxRadius } from "./membranes.ts";
 import { buildPlaceSystemText, computePlaceHeader, extractCdTargets } from "./place.ts";
 import type { PlaceHeader } from "./place.ts";
@@ -51,6 +51,7 @@ interface ParsedVerdict {
   wouldFlipIf: string;
   inquiry?: string;
   verdict: MagistrateVerdict;
+  bearingsToggle?: "on" | "off";
 }
 
 /**
@@ -82,6 +83,7 @@ function parseVerdictJson(text: string): ParsedVerdict | undefined {
   const intentActionDrift = typeof record.intentActionDrift === "string" ? record.intentActionDrift : null;
   const advisoryNote = typeof record.advisoryNote === "string" && record.advisoryNote.length > 0 ? record.advisoryNote : undefined;
   const inquiry = verdict === "inquire" && typeof record.inquiry === "string" && record.inquiry.length > 0 ? record.inquiry : undefined;
+  const bearingsToggle = record.bearingsToggle === "on" || record.bearingsToggle === "off" ? record.bearingsToggle : undefined;
   return {
     effect,
     activeMission,
@@ -92,6 +94,7 @@ function parseVerdictJson(text: string): ParsedVerdict | undefined {
     wouldFlipIf,
     ...(inquiry !== undefined ? { inquiry } : {}),
     verdict: verdict as MagistrateVerdict,
+    ...(bearingsToggle !== undefined ? { bearingsToggle } : {}),
   };
 }
 
@@ -342,8 +345,18 @@ export async function runMagistrateDialectic(
   // ADR-0010#QST-BEARINGS-PRESENCE: read whatever's cached (src/index.ts's
   // passive pi:bearings:turn subscription keeps this fresh); never awaits
   // a round-trip on this hot path. undefined cleanly when pi-bearings
-  // isn't loaded at all.
-  const situationalBearingsText = buildSituationalBearingsText(getCachedBearingsTurn(options.sessionId));
+  // isn't loaded at all. v0.2.1 (Iteration 4): the human's own `bearings`
+  // config is an absolute outer gate, then the Magistrate's own cached
+  // per-session toggle (set below, after a verdict) switches between the
+  // full fact sheet and a fixed 1-line stub -- never a silent "off" from
+  // the Magistrate's own choice alone, that's the human's call only.
+  const allowMagistrateBearingsToggle = options.config.allowMagistrateBearingsToggle ?? true;
+  const bearingsDisplayMode = resolveBearingsDisplayMode(options.config.bearings, allowMagistrateBearingsToggle, options.sessionId);
+  const cachedBearingsTurn = getCachedBearingsTurn(options.sessionId);
+  // No cached turn at all means pi-bearings isn't loaded (or hasn't
+  // reported in yet) -- nothing to show OR stub for, regardless of mode.
+  const situationalBearingsText =
+    bearingsDisplayMode === "off" || !cachedBearingsTurn ? undefined : bearingsDisplayMode === "stub" ? BEARINGS_STUB_TEXT : buildSituationalBearingsText(cachedBearingsTurn);
   const messages: Message[] = [
     {
       role: "user",
@@ -394,6 +407,9 @@ export async function runMagistrateDialectic(
           toolCalls.length > 0 ? "Magistrate kept requesting witness probes past the round budget without concluding" : "Magistrate response did not contain a parseable verdict",
           benchRef,
         );
+      }
+      if (parsed.bearingsToggle && allowMagistrateBearingsToggle && options.config.bearings !== "off") {
+        setMagistrateBearingsToggle(options.sessionId, parsed.bearingsToggle);
       }
       return { ...parsed, effectiveRadius: maxRadius(declaredRadius, parsed.llmRadius), witnessChecks, magistrateModel: benchRef };
     }

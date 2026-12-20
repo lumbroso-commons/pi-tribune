@@ -51,6 +51,25 @@
  *    `pi-bearings` on `v0.2.0` doesn't tag `sessionId` on its broadcasts
  *    at all, so everything lands under `"main"` and this is a no-op for
  *    a single-session process).
+ *
+ * `v0.2.1` additions (ADR-0010 Iteration 4, Azimuth 4's `pi-bearings@
+ * 0.3.5` brief + Jérémie's granular dual-agency ruling on `QST-BEARINGS-
+ * PRESENCE`):
+ *
+ * 1. Three new additive `BearingsTurnEvent` fields (`interveningNonHuman
+ *    Turns`, `interveningNonHumanAgeMs`, `draftStartedBeforePrevEndMs`),
+ *    rendered into `<situational_bearings>` when present — pure
+ *    additional disambiguation signal, no change to the Sacred Epistemic
+ *    Invariant (still routing/provenance only, never relaxing toward
+ *    `allow`).
+ * 2. `resolveBearingsDisplayMode`: the human's `.pi/tribune.json`
+ *    `bearings` setting is the absolute outer gate (`"off"` means never
+ *    rendered, full stop); otherwise, when `allowMagistrateBearingsToggle`
+ *    (default `true`) permits it, the Magistrate's own per-session
+ *    `bearingsToggle` choice (set via `MagistrateJudgment`, cached here
+ *    by `setMagistrateBearingsToggle`) switches between the full fact
+ *    sheet and a 1-line stub noting it can be re-enabled anytime — never
+ *    "off" outright, since the human's own config already covers that.
  */
 import type { EventBus } from "@earendil-works/pi-coding-agent";
 
@@ -71,6 +90,48 @@ export interface BearingsTurnEvent {
   timestamp: number;
   /** Additive in `pi-bearings` `v0.3.0`+; absent on a `v0.2.0` emission — see `deriveHumanPresent` for the fallback this contract uses when it's missing. */
   humanPresent?: boolean;
+  /** Additive in `pi-bearings@0.3.5`+: automated turns between the human's previous turn and this new `human_interactive` one, and how long ago the first of those started -- helps disambiguate which prior turn a terse human steer addresses. Absent on an older `pi-bearings`. */
+  interveningNonHumanTurns?: number;
+  interveningNonHumanAgeMs?: number | null;
+  /** Additive in `pi-bearings@0.3.5`+: non-null when the human began typing before the preceding turn finished streaming, even if Enter wasn't pressed until later. */
+  draftStartedBeforePrevEndMs?: number | null;
+}
+
+/** The human's own `.pi/tribune.json` setting (`bearings: "on" | "off"`) or absent/"on" (default surfaced); only meaningful alongside `allowMagistrateBearingsToggle` and the Magistrate's own cached per-session choice -- see `resolveBearingsDisplayMode`. */
+export type BearingsDisplayMode = "full" | "stub" | "off";
+
+/** Keyed by `sessionId ?? "main"`, same convention as `cachedTurnsBySession` -- the Magistrate's own last `bearingsToggle` choice for this session, set only when `allowMagistrateBearingsToggle` permitted it (`engine.ts`'s own gate). */
+const magistrateBearingsToggleBySession = new Map<string, "on" | "off">();
+
+/** Records the Magistrate's own `bearingsToggle` choice from a `MagistrateJudgment` for `sessionId`'s remaining calls. Callers gate this on `allowMagistrateBearingsToggle` themselves -- this function just stores whatever it's given. */
+export function setMagistrateBearingsToggle(sessionId: string, choice: "on" | "off"): void {
+  magistrateBearingsToggleBySession.set(sessionId ?? "main", choice);
+}
+
+function getMagistrateBearingsToggle(sessionId: string): "on" | "off" | undefined {
+  return magistrateBearingsToggleBySession.get(sessionId ?? "main");
+}
+
+/**
+ * The human's `bearings` config is the absolute outer gate: `"off"`
+ * means `"off"` regardless of anything else. Otherwise (unset or
+ * `"on"`), the Magistrate's own cached per-session toggle governs
+ * between `"full"` and `"stub"` -- but only when `allowMagistrateToggle`
+ * permits it; when it doesn't, the Magistrate's own past choice (if any)
+ * is simply ignored and the display stays `"full"`.
+ */
+export function resolveBearingsDisplayMode(humanSetting: "on" | "off" | undefined, allowMagistrateToggle: boolean, sessionId: string): BearingsDisplayMode {
+  if (humanSetting === "off") return "off";
+  if (allowMagistrateToggle && getMagistrateBearingsToggle(sessionId) === "off") return "stub";
+  return "full";
+}
+
+/** The fixed 1-line stub rendered in place of the full fact sheet when the Magistrate has toggled its own `<situational_bearings>` display off for this session. */
+export const BEARINGS_STUB_TEXT = 'situational bearings are available but currently toggled off for this session -- set "bearingsToggle": "on" in your next judgment to re-enable.';
+
+/** Test-only reset, paired with `clearCachedBearingsTurn`. */
+export function clearMagistrateBearingsToggles(): void {
+  magistrateBearingsToggleBySession.clear();
 }
 
 /** Azimuth 4's own documented `v0.2.0` fallback threshold ("5 minutes"), used only when `humanPresent` itself isn't present on the event. */
@@ -147,5 +208,11 @@ export function buildSituationalBearingsText(turn: BearingsTurnEvent | undefined
   const lines = [`triggerSource: ${turn.triggerSource}${turn.triggerSender ? ` (sender: ${turn.triggerSender})` : ""}`, `humanPresent: ${present}`];
   if (turn.humanIdleMs !== null && turn.humanIdleMs !== undefined) lines.push(`humanIdleMs: ${turn.humanIdleMs}`);
   if (turn.queuedBeforePrevEndMs !== null && turn.queuedBeforePrevEndMs !== undefined) lines.push(`queuedBeforePrevEndMs: ${turn.queuedBeforePrevEndMs}`);
+  if (turn.interveningNonHumanTurns !== undefined && turn.interveningNonHumanTurns > 0) {
+    lines.push(`interveningNonHumanTurns: ${turn.interveningNonHumanTurns}${turn.interveningNonHumanAgeMs !== null && turn.interveningNonHumanAgeMs !== undefined ? ` (ageMs: ${turn.interveningNonHumanAgeMs})` : ""}`);
+  }
+  if (turn.draftStartedBeforePrevEndMs !== null && turn.draftStartedBeforePrevEndMs !== undefined) {
+    lines.push(`draftStartedBeforePrevEndMs: ${turn.draftStartedBeforePrevEndMs}`);
+  }
   return lines.join(", ");
 }

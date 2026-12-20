@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  BEARINGS_STUB_TEXT,
   bootstrapBearingsTurn,
   buildSituationalBearingsText,
   cacheBearingsTurn,
   clearCachedBearingsTurn,
+  clearMagistrateBearingsToggles,
   deriveHumanPresent,
   getCachedBearingsTurn,
+  resolveBearingsDisplayMode,
+  setMagistrateBearingsToggle,
   type BearingsTurnEvent,
 } from "../../src/magistrate/bearings-contract.ts";
 import { fakeEventBus } from "./fixtures.ts";
@@ -137,5 +141,72 @@ describe("buildSituationalBearingsText", () => {
     const text = buildSituationalBearingsText(turn({ triggerSource: "human_interactive" }));
     expect(text).toContain("triggerSource: human_interactive");
     expect(text).not.toContain("sender:");
+  });
+
+  it("renders pi-bearings@0.3.5's new interveningNonHumanTurns/interveningNonHumanAgeMs fields when reported (ADR-0010 Iteration 4)", () => {
+    const text = buildSituationalBearingsText(turn({ interveningNonHumanTurns: 3, interveningNonHumanAgeMs: 4500 }));
+    expect(text).toContain("interveningNonHumanTurns: 3 (ageMs: 4500)");
+  });
+
+  it("omits interveningNonHumanTurns entirely when it's 0 (nothing intervened -- not worth a line)", () => {
+    const text = buildSituationalBearingsText(turn({ interveningNonHumanTurns: 0 }));
+    expect(text).not.toContain("interveningNonHumanTurns");
+  });
+
+  it("renders draftStartedBeforePrevEndMs when the human began typing before the prior turn finished streaming", () => {
+    const text = buildSituationalBearingsText(turn({ draftStartedBeforePrevEndMs: 1200 }));
+    expect(text).toContain("draftStartedBeforePrevEndMs: 1200");
+  });
+
+  it("omits draftStartedBeforePrevEndMs when null or absent (older pi-bearings, or no overlap)", () => {
+    expect(buildSituationalBearingsText(turn({ draftStartedBeforePrevEndMs: null }))).not.toContain("draftStartedBeforePrevEndMs");
+    expect(buildSituationalBearingsText(turn({}))).not.toContain("draftStartedBeforePrevEndMs");
+  });
+});
+
+describe("resolveBearingsDisplayMode (ADR-0010 granular dual-agency ruling)", () => {
+  afterEach(() => {
+    clearMagistrateBearingsToggles();
+  });
+
+  it("the human's bearings: \"off\" is an absolute outer gate, regardless of the Magistrate's own cached toggle", () => {
+    setMagistrateBearingsToggle("s1", "on");
+    expect(resolveBearingsDisplayMode("off", true, "s1")).toBe("off");
+  });
+
+  it("defaults to full display when nothing has been toggled (unset human setting, no Magistrate choice yet)", () => {
+    expect(resolveBearingsDisplayMode(undefined, true, "s1")).toBe("full");
+    expect(resolveBearingsDisplayMode("on", true, "s1")).toBe("full");
+  });
+
+  it("switches to stub once the Magistrate has toggled itself off for this session, when allowed", () => {
+    setMagistrateBearingsToggle("s1", "off");
+    expect(resolveBearingsDisplayMode("on", true, "s1")).toBe("stub");
+    expect(resolveBearingsDisplayMode(undefined, true, "s1")).toBe("stub");
+  });
+
+  it("ignores the Magistrate's own toggle entirely when allowMagistrateToggle is false -- stays full", () => {
+    setMagistrateBearingsToggle("s1", "off");
+    expect(resolveBearingsDisplayMode("on", false, "s1")).toBe("full");
+  });
+
+  it("keeps each session's own toggle independent", () => {
+    setMagistrateBearingsToggle("s1", "off");
+    expect(resolveBearingsDisplayMode("on", true, "s1")).toBe("stub");
+    expect(resolveBearingsDisplayMode("on", true, "s2")).toBe("full");
+  });
+
+  it("a later \"on\" choice in the same session reverses an earlier \"off\"", () => {
+    setMagistrateBearingsToggle("s1", "off");
+    setMagistrateBearingsToggle("s1", "on");
+    expect(resolveBearingsDisplayMode("on", true, "s1")).toBe("full");
+  });
+});
+
+describe("BEARINGS_STUB_TEXT", () => {
+  it("is a non-empty, self-explanatory one-liner naming the exact re-enable mechanism", () => {
+    expect(BEARINGS_STUB_TEXT.length).toBeGreaterThan(0);
+    expect(BEARINGS_STUB_TEXT).toContain("bearingsToggle");
+    expect(BEARINGS_STUB_TEXT).toContain("on");
   });
 });

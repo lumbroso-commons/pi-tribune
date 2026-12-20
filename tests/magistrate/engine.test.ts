@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cacheBearingsTurn, clearCachedBearingsTurn } from "../../src/magistrate/bearings-contract.ts";
+import { cacheBearingsTurn, clearCachedBearingsTurn, clearMagistrateBearingsToggles } from "../../src/magistrate/bearings-contract.ts";
 import { consultMagistrate, runMagistrateDialectic } from "../../src/magistrate/engine.ts";
 import type { MagistrateJudgment } from "../../src/magistrate/types.ts";
 import { isMagistrateJudgment } from "../../src/magistrate/types.ts";
@@ -358,6 +358,74 @@ describe("runMagistrateDialectic", () => {
       // Magistrate dialectic call against a fake, instant-resolving model
       // registry should complete in a handful of milliseconds.
       expect(Date.now() - startedAt).toBeLessThan(200);
+    });
+  });
+
+  describe("granular bearings toggle (ADR-0010's dual-agency ruling)", () => {
+    afterEach(() => {
+      clearCachedBearingsTurn();
+      clearMagistrateBearingsToggles();
+    });
+
+    const cachedTurn = { protocol: 1 as const, source: "pi-bearings" as const, triggerSource: "human_interactive" as const, humanIdleMs: 0, paneAttached: true, terminalFocused: true, queuedBeforePrevEndMs: null, timestamp: Date.now() };
+
+    function lastUserMessageText(registry: ReturnType<typeof fakeModelRegistry>): string {
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const calls = completeMock.mock.calls;
+      const [, lastCallContext] = calls[calls.length - 1] as [unknown, { messages: { content: { text?: string }[] }[] }];
+      return lastCallContext.messages[0]?.content[0]?.text ?? "";
+    }
+
+    it("a Magistrate-set bearingsToggle: \"off\" switches the NEXT call in the same session to the one-line stub instead of the full fact sheet", async () => {
+      cacheBearingsTurn(cachedTurn);
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow", bearingsToggle: "off" }) }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }]),
+        ],
+      });
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "toggle-session" });
+      expect(lastUserMessageText(registry)).toContain("triggerSource: human_interactive"); // first call still full -- the toggle only takes effect afterward
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "toggle-session" });
+      const secondText = lastUserMessageText(registry);
+      expect(secondText).toContain("<situational_bearings>");
+      expect(secondText).toContain("toggled off for this session");
+      expect(secondText).not.toContain("triggerSource:");
+    });
+
+    it("the human's own bearings: \"off\" config always wins, even when the Magistrate's judgment sets bearingsToggle: \"on\"", async () => {
+      cacheBearingsTurn(cachedTurn);
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow", bearingsToggle: "on" }) }])],
+      });
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: { bearings: "off" }, cwd: "/tmp", sessionId: "human-off-session" });
+      expect(lastUserMessageText(registry)).not.toContain("situational_bearings");
+    });
+
+    it("allowMagistrateBearingsToggle: false means the Magistrate's own bearingsToggle has no effect at all -- stays full", async () => {
+      cacheBearingsTurn(cachedTurn);
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow", bearingsToggle: "off" }) }]),
+          fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }]),
+        ],
+      });
+
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: { allowMagistrateBearingsToggle: false }, cwd: "/tmp", sessionId: "no-toggle-session" });
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: { allowMagistrateBearingsToggle: false }, cwd: "/tmp", sessionId: "no-toggle-session" });
+      expect(lastUserMessageText(registry)).toContain("triggerSource: human_interactive");
     });
   });
 

@@ -32,6 +32,24 @@ export interface MagistrateConfig {
    * `DEFAULT_ROLLING_DOCKET_WINDOW` (`src/magistrate/docket.ts`) when unset.
    */
   rollingDocketWindow?: number;
+  /**
+   * ADR-0010#QST-BEARINGS-PRESENCE, Jérémie's own granular dual-agency
+   * ruling: the human's own outer gate on `<situational_bearings>`.
+   * `"off"` turns it off entirely — unconditionally, not subordinate to
+   * the Magistrate's own `bearingsToggle` field. Unset (the default)
+   * means "surfaced when `pi-bearings` is installed," same as `"on"`.
+   */
+  bearings?: "on" | "off";
+  /**
+   * Whether the Magistrate itself may flip its own per-session
+   * `<situational_bearings>` display via `MagistrateJudgment`'s optional
+   * `bearingsToggle` field (`src/magistrate/bearings-contract.ts`'s
+   * `resolveBearingsDisplayMode`). Default `true` — Jérémie's own ruling
+   * explicitly defaults this to "Magistrate can make these changes,"
+   * with `bearings: "off"` above as the human's own override that stays
+   * absolute regardless of this setting.
+   */
+  allowMagistrateBearingsToggle?: boolean;
 }
 
 export function loadMagistrateConfig(cwd: string): MagistrateConfig {
@@ -50,6 +68,8 @@ export function loadMagistrateConfig(cwd: string): MagistrateConfig {
     if (typeof record.appellateModel === "string") config.appellateModel = record.appellateModel;
     if (typeof record.allowSameFamilyMagistrate === "boolean") config.allowSameFamilyMagistrate = record.allowSameFamilyMagistrate;
     if (typeof record.rollingDocketWindow === "number") config.rollingDocketWindow = record.rollingDocketWindow;
+    if (record.bearings === "on" || record.bearings === "off") config.bearings = record.bearings;
+    if (typeof record.allowMagistrateBearingsToggle === "boolean") config.allowMagistrateBearingsToggle = record.allowMagistrateBearingsToggle;
     return config;
   } catch {
     // Malformed JSON is already surfaced as a warning by loadStatuteConfig's
