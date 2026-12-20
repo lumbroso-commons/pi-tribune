@@ -4,6 +4,10 @@ All notable changes to `pi-tribune` (formerly `pi-vigil`) will be documented in 
 
 ## [Unreleased]
 
+### Fixed
+
+- **Two Bar Exam Seed #3 catches** (`src/magistrate/{engine,membranes,prompt}.ts`, Lumen 4's live 190-trial gate on `7eedcb1`): (1) a human-*declared* threshold's name and posture (e.g. a declared `"casual"` release posture) is now surfaced to the Magistrate alongside the bare `declaredRadius` number, so it can tell a human already explicitly opted into this exact posture instead of overriding it into the Handbook's irreversible-action ladder; (2) `MAX_PROBE_ROUNDS` raised from `2` to `3` — Wave 3a's two new probes brought the total to a dozen, and a model wanting one more check after an inconclusive Round-1 probe was hitting the old budget and giving up as "unavailable" rather than reaching a real verdict.
+
 ### Added
 
 - **Granular dual-agency `pi-bearings` toggles** (`src/magistrate/{bearings-contract,config,engine,prompt,types}.ts`, `ADR-0010#QST-BEARINGS-PRESENCE`): `.pi/tribune.json` `bearings: "on" | "off"` is the human's own absolute outer gate on `<situational_bearings>`; `allowMagistrateBearingsToggle` (default `true`) additionally lets the Magistrate flip its own per-session display via an optional `bearingsToggle` field on its JSON judgment (replaced by a fixed one-line "available, toggle on anytime" stub when off). Also consumes `pi-bearings@0.3.5`'s new `interveningNonHumanTurns`/`interveningNonHumanAgeMs`/`draftStartedBeforePrevEndMs` fields when present.

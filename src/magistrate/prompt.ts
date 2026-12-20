@@ -268,6 +268,18 @@ export interface MagistrateUserMessageExtras {
    */
   declaredRadius?: MagistrateRadius;
   /**
+   * The human-*declared* `.pi/tribune.json` membrane that matched this
+   * call, when one did (never a built-in default) — Lumen 4's live Bar
+   * Exam Seed #3 catch #1 (`docs/inbox/2026-12-20-0118-lumen-*.md`): a
+   * bare `declaredRadius` number alone gave the Magistrate no way to
+   * tell a human had already explicitly opted into exactly this
+   * posture for exactly this kind of call (e.g. a declared `"casual"`
+   * release threshold), so it overrode the floor into the Handbook's
+   * irreversible-action ladder on a call the human had already blessed.
+   */
+  declaredMembraneName?: string;
+  declaredMembranePosture?: string;
+  /**
    * ADR-0010#QST-BEARINGS-PRESENCE's compact fact sheet (`src/
    * magistrate/bearings-contract.ts`'s `buildSituationalBearingsText`)
    * — per-call, like `cdTargets`/`declaredRadius`, since `pi-bearings`'
@@ -290,6 +302,9 @@ export function buildMagistrateUserMessage(event: ToolCallEvent, tier1Reason: st
     `Arguments: ${escapeForPromptTag(JSON.stringify(event.input))}`,
     ...(extras.cdTargets && extras.cdTargets.length > 0 ? [`This call's own cd targets: ${escapeForPromptTag(extras.cdTargets.join(", "))}`] : []),
     ...(extras.declaredRadius ? [`Declared blast-radius floor (from project thresholds; your own "llmRadius" may only raise this, never lower it): ${extras.declaredRadius}`] : []),
+    ...(extras.declaredMembraneName
+      ? [`This declared floor comes from a HUMAN-DECLARED threshold named "${extras.declaredMembraneName}" (posture: ${extras.declaredMembranePosture}) in .pi/tribune.json -- the human has already explicitly opted into this posture for calls matching this pattern; weigh that real prior consent, don't treat it as if nothing had been decided.`]
+      : []),
     `Why Tier 1 routed this to you (not a verdict, just context): ${escapeForPromptTag(tier1Reason)}`,
     "</worker_claim>",
   ];

@@ -19,14 +19,24 @@ import { selectBenchModel } from "./bench.ts";
 import { buildRollingDocketText, DEFAULT_ROLLING_DOCKET_WINDOW, DOCKET_CASE_GET_PROBE, DOCKET_CASE_SEARCH_PROBE, getDocketCase, readDocketCases, searchDocketCases } from "./docket.ts";
 import type { DocketCase } from "./docket.ts";
 import { BEARINGS_STUB_TEXT, bootstrapBearingsTurn, buildSituationalBearingsText, getCachedBearingsTurn, resolveBearingsDisplayMode, setMagistrateBearingsToggle } from "./bearings-contract.ts";
-import { declaredRadiusFor, loadMembranes, maxRadius } from "./membranes.ts";
+import { declaredRadiusFor, loadMembranes, matchedDeclaredMembrane, maxRadius } from "./membranes.ts";
 import { buildPlaceSystemText, computePlaceHeader, extractCdTargets } from "./place.ts";
 import type { PlaceHeader } from "./place.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
 import { queryRecentSoundingResolutions, querySoundingResolution, SOUNDING_RESOLUTION_GET_PROBE, SOUNDING_RESOLUTION_LIST_PROBE } from "./soundings-contract.ts";
 import type { MagistrateOutcome, MagistrateRadius, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
 
-const MAX_PROBE_ROUNDS = 2;
+/**
+ * Raised from `2` to `3` (Lumen 4's live Bar Exam Seed #3 catch #2,
+ * `docs/inbox/2026-12-20-0118-lumen-completion-*.md`): Wave 3a's two new
+ * probes (`read_project_doc`, `justfile_recipe_get`) brought the total
+ * to a dozen, and a model that wants one more check after an
+ * inconclusive Round-1 probe (a missing `justfile`, a partial
+ * `git_status_porcelain`) hit the round budget and concluded
+ * "unavailable" rather than a real verdict — observed live on both bench
+ * models even with a genuine repo history to verify against.
+ */
+const MAX_PROBE_ROUNDS = 3;
 const VALID_VERDICTS: readonly MagistrateVerdict[] = ["allow", "inquire", "escalate"];
 const VALID_RADII: readonly MagistrateRadius[] = ["read-only", "reversible-local", "external-or-irreversible"];
 
@@ -361,6 +371,11 @@ export async function runMagistrateDialectic(
   // be couldn't just be maxRadius'd together naively.
   const declaredMembranes = loadMembranes(options.cwd);
   const declaredRadius = declaredRadiusFor(event, options.cwd, declaredMembranes, options.place?.companionPaths ?? []);
+  // Lumen 4's live Bar Exam Seed #3 catch #1 (docs/inbox/
+  // 2026-12-20-0118-lumen-*.md): display-only, never consulted by the
+  // radius composition above -- see matchedDeclaredMembrane's own doc
+  // comment for why this stays a structurally separate lookup.
+  const matchedMembrane = matchedDeclaredMembrane(event, options.cwd, declaredMembranes);
   // ADR-0010#QST-BEARINGS-PRESENCE: read whatever's cached (src/index.ts's
   // passive pi:bearings:turn subscription keeps this fresh); never awaits
   // a round-trip on this hot path. undefined cleanly when pi-bearings
@@ -386,6 +401,7 @@ export async function runMagistrateDialectic(
             ...(rollingDocketText ? { rollingDocketText } : {}),
             cdTargets,
             declaredRadius,
+            ...(matchedMembrane ? { declaredMembraneName: matchedMembrane.name, declaredMembranePosture: matchedMembrane.posture } : {}),
             ...(situationalBearingsText ? { situationalBearingsText } : {}),
           }),
         },

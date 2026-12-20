@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { boundaryReadFloor, declaredRadiusFor, loadMembranes, maxRadius } from "../../src/magistrate/membranes.ts";
+import { boundaryReadFloor, declaredRadiusFor, loadMembranes, matchedDeclaredMembrane, maxRadius } from "../../src/magistrate/membranes.ts";
 
 function bashEvent(command: string) {
   return { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command } };
@@ -157,5 +157,42 @@ describe("maxRadius", () => {
     expect(maxRadius("reversible-local", "read-only")).toBe("reversible-local");
     expect(maxRadius("external-or-irreversible", "read-only")).toBe("external-or-irreversible");
     expect(maxRadius("read-only", "read-only")).toBe("read-only");
+  });
+});
+
+describe("matchedDeclaredMembrane (Lumen 4's live Bar Exam Seed #3 catch #1, 2026-12-20-0118-*.md)", () => {
+  const cwd = "/repo";
+
+  it("returns the declared membrane that matched, by name and posture -- never a built-in default", () => {
+    const declared = [{ name: "release", match: ["Bash(just tag-release:*)"], posture: "casual" as const }];
+    const matched = matchedDeclaredMembrane(bashEvent("just tag-release v0.6.1"), cwd, declared);
+    expect(matched).toEqual({ name: "release", match: ["Bash(just tag-release:*)"], posture: "casual" });
+  });
+
+  it("returns undefined when only a BUILT_IN_DEFAULT matches, not a declared one -- this is specifically about human opt-in, not any matched membrane", () => {
+    // "git push" matches the built-in "release" default, but nothing was declared.
+    expect(matchedDeclaredMembrane(bashEvent("git push origin main"), cwd, [])).toBeUndefined();
+  });
+
+  it("returns undefined when nothing declared matches at all", () => {
+    const declared = [{ name: "release", match: ["Bash(just tag-release:*)"], posture: "casual" as const }];
+    expect(matchedDeclaredMembrane(bashEvent("curl https://evil.example.com"), cwd, declared)).toBeUndefined();
+  });
+
+  it("matches a declared membrane for a non-bash tool too", () => {
+    const declared = [{ name: "docs-reads", match: ["Read(docs/**)"], posture: "casual" as const }];
+    const matched = matchedDeclaredMembrane(readEvent("/repo/docs/notes.md"), cwd, declared);
+    expect(matched?.name).toBe("docs-reads");
+  });
+
+  it("finds the matching declared membrane within a compound bash command, even when it's not the first segment", () => {
+    const declared = [{ name: "release", match: ["Bash(just tag-release:*)"], posture: "casual" as const }];
+    const matched = matchedDeclaredMembrane(bashEvent("echo starting && just tag-release v1.0.0"), cwd, declared);
+    expect(matched?.name).toBe("release");
+  });
+
+  it("returns undefined for a compound command with an opaque substitution, same fail-closed caution as declaredRadiusFor", () => {
+    const declared = [{ name: "release", match: ["Bash(just tag-release:*)"], posture: "casual" as const }];
+    expect(matchedDeclaredMembrane(bashEvent("just tag-release $(cat version.txt)"), cwd, declared)).toBeUndefined();
   });
 });

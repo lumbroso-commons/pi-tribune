@@ -222,6 +222,49 @@ export function declaredRadiusFor(event: ToolCallEvent, cwd: string, declared: M
   return radiusFromMembranes(event, cwd, BUILT_IN_DEFAULTS, FAIL_CLOSED_RADIUS) ?? FAIL_CLOSED_RADIUS;
 }
 
+/**
+ * The first human-*declared* membrane (never `BUILT_IN_DEFAULTS`) whose
+ * pattern matches `event` at all — display-only transparency surfaced
+ * alongside `declaredRadius` (Lumen 4's live Bar Exam Seed #3 catch #1,
+ * `docs/inbox/2026-12-20-0118-lumen-*.md`): a Worker citing a
+ * human-declared `"casual"` release threshold had no way to tell the
+ * Magistrate that the bare `declaredRadius` number it saw already
+ * traced back to an explicit human opt-in, not the fail-closed default
+ * or a built-in — Luna overrode `effectiveRadius` into the irreversible
+ * ladder on a call the human had already blessed. Deliberately a
+ * separate, standalone function rather than a refactor of
+ * `radiusFromMembranes` above: this is read-only transparency for the
+ * prompt, never consulted by the actual radius composition, so it stays
+ * structurally impossible for a display convenience to regress the
+ * already-tested security path. `undefined` when no declared membrane
+ * matches at all. For a compound bash command, returns the first
+ * segment's matched membrane (display purposes only — the composed
+ * `declaredRadius` itself still correctly reflects every segment via
+ * `maxRadius` regardless of what this function reports).
+ */
+export function matchedDeclaredMembrane(event: ToolCallEvent, cwd: string, declared: MembraneDeclaration[]): MembraneDeclaration | undefined {
+  if (declared.length === 0) return undefined;
+  if (isToolCallEventType("bash", event)) {
+    const { hasOpaqueSubstitution, segments } = splitShellCommand(event.input.command);
+    if (hasOpaqueSubstitution) return undefined;
+    for (const segment of segments) {
+      for (const membrane of declared) {
+        for (const rawPattern of membrane.match) {
+          const rule = parseRule(rawPattern);
+          if (rule.tool === "bash" && (rule.pattern === undefined || matchBashPattern(rule.pattern, segment))) return membrane;
+        }
+      }
+    }
+    return undefined;
+  }
+  for (const membrane of declared) {
+    for (const rawPattern of membrane.match) {
+      if (ruleMatches(parseRule(rawPattern), event, cwd)) return membrane;
+    }
+  }
+  return undefined;
+}
+
 function isReadShapedTool(event: ToolCallEvent): boolean {
   return event.toolName === "read" || event.toolName === "grep" || event.toolName === "find" || event.toolName === "ls";
 }

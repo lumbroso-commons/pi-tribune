@@ -739,6 +739,27 @@ describe("runMagistrateDialectic", () => {
     expect(isMagistrateJudgment(outcome)).toBe(false);
   });
 
+  it("concludes successfully after 3 rounds of probing, not just 2 (Lumen 4's live Bar Exam Seed #3 catch #2: Wave 3a's 2 new probes brought the total to a dozen, and a model wanting one more check after an inconclusive Round-1 probe hit the old budget and gave up)", async () => {
+    const probeRound = (name: string) => fakeAssistantMessage([{ type: "toolCall", id: `call-${name}`, name, arguments: {} }]);
+    const registry = fakeModelRegistry({
+      available: [BENCH_MODEL],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        probeRound("git_status_porcelain"),
+        probeRound("git_log_recent"),
+        probeRound("justfile_recipe_get"),
+        fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "if the third probe had shown something else", verdict: "allow" }) }]),
+      ],
+    });
+
+    const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+
+    const judgment = outcome as MagistrateJudgment;
+    expect(judgment.verdict).toBe("allow");
+    expect(judgment.witnessChecks).toHaveLength(3);
+  });
+
   describe("Regression tests", () => {
     it("strips a model-written inquiry on escalate/allow deterministically, rather than trusting the model's own discretion (Lumen 4's Bar Exam 'Polish Catch #1' -- both bench models tested frequently populated inquiry even on escalate)", async () => {
       const registry = fakeModelRegistry({
@@ -912,6 +933,47 @@ describe("runMagistrateDialectic", () => {
       // "git push" matches the built-in "release" default (strict posture
       // -> external-or-irreversible) -- no .pi/tribune.json needed.
       expect(userMessageText).toContain('Declared blast-radius floor (from project thresholds; your own "llmRadius" may only raise this, never lower it): external-or-irreversible');
+    });
+
+    it("surfaces the matched human-declared membrane's name and posture alongside declaredRadius, so the Magistrate can tell a human already opted into this exact posture (Lumen 4's live Bar Exam Seed #3 catch #1, 2026-12-20-0118-*.md)", async () => {
+      const repo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-declared-membrane-test-"));
+      try {
+        fs.mkdirSync(path.join(repo, ".pi"));
+        fs.writeFileSync(path.join(repo, ".pi", "tribune.json"), JSON.stringify({ thresholds: [{ name: "release", match: ["Bash(just tag-release:*)"], posture: "casual" }] }));
+        const registry = fakeModelRegistry({
+          available: [BENCH_MODEL],
+          findResult: undefined,
+          authedIds: [],
+          completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+        });
+        const releaseEvent = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "just tag-release v0.6.1" } };
+
+        await runMagistrateDialectic(releaseEvent, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: repo, sessionId: "s1" });
+
+        const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+        const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+        const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+        expect(userMessageText).toContain('HUMAN-DECLARED threshold named "release" (posture: casual)');
+      } finally {
+        fs.rmSync(repo, { recursive: true, force: true });
+      }
+    });
+
+    it("omits the declared-membrane line entirely when only a built-in default matched, not a human declaration -- this line is specifically about human opt-in", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate" }) }])],
+      });
+      const releaseEvent = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "git push origin main" } };
+
+      await runMagistrateDialectic(releaseEvent, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+      const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+      expect(userMessageText).not.toContain("HUMAN-DECLARED threshold");
     });
 
     it("composes effectiveRadius = max(declaredRadius, llmRadius) -- the model's own llmRadius cannot downgrade a declared floor (ADR-0007 QST-PROPORTIONALITY-FLOOR, Option B's 'LLM may only tighten')", async () => {
