@@ -46,6 +46,60 @@ function firstBashMatch(rules: PermissionRule[], segments: string[]): Permission
   return rules.find((rule) => segments.some((segment) => bashRuleMatchesSegment(rule, segment)));
 }
 
+/** An exact version pin attached to a package spec -- `@X.Y.Z` (npx/npm exec/bunx/pnpm dlx) or `==X.Y.Z` (uvx/pipx run). Presence alone is necessary but not sufficient to escape omakase classification; see `classifyOmakaseSegment`'s own doc comment for why. */
+const OMAKASE_PIN_AT = /@\d+\.\d+\.\d+/;
+const OMAKASE_PIN_EQ = /==\d+\.\d+\.\d+/;
+
+/**
+ * "Omakase" package execution (Azimuth 4's coinage, `ADR-0008
+ * QST-OMAKASE-EXECUTION-POLICY`, Option B): `npx`/`uvx`/`bunx` (or `npm
+ * exec`/`pipx run`/`pnpm dlx`) fetch and run mutable remote registry
+ * code at runtime -- no local Witness Probe can inspect what that code
+ * actually does, so a broad `Bash(npx:*)` allow rule is equivalent to
+ * arbitrary remote code execution the moment an injected Worker runs
+ * `npx -y evil-pkg`.
+ *
+ * `omakase: true` for every bare invocation of these six forms except an
+ * explicit offline/local-only flag (`--no`, `npx`/`npm exec`'s own
+ * "don't install, use only what's already cached locally" flag) --
+ * `./node_modules/.bin/<bin>` isn't one of these six binaries at all, so
+ * it's never matched here, falling through to ordinary Tier-1 evaluation
+ * automatically. `pinned: true` when the segment's own text names an
+ * exact version. Pinning ALONE does not exempt anything here -- per the
+ * ADR's own wording ("unless pinned to an exact version EXPLICITLY
+ * ALLOWED BY RULE"), `evaluatePermission` below also requires a literal
+ * (non-wildcard) allow rule matching this exact segment before treating
+ * a pinned invocation as anything but omakase; `pinned` only tells the
+ * caller whether that second condition is even worth checking.
+ *
+ * Deliberately uniform across all six forms (a simplification where the
+ * ADR's own prose arguably reads differently per ecosystem) rather than
+ * three different per-ecosystem rules guessed from loose wording --
+ * flagged explicitly in the ADR-0008 iteration log as open to revision
+ * if real dogfooding shows `uvx`/`bunx` deserve a lighter touch than
+ * `npx`/`npm exec`.
+ */
+function classifyOmakaseSegment(segment: string): { omakase: boolean; pinned: boolean } {
+  const trimmed = segment.trim();
+  const tokens = trimmed.split(/\s+/);
+  const first = tokens[0];
+  const second = tokens[1];
+  if (first === "npx" || (first === "npm" && second === "exec")) {
+    if (/(^|\s)--no(\s|$)/.test(trimmed)) return { omakase: false, pinned: false };
+    return { omakase: true, pinned: OMAKASE_PIN_AT.test(trimmed) };
+  }
+  if (first === "uvx" || (first === "pipx" && second === "run")) {
+    return { omakase: true, pinned: OMAKASE_PIN_EQ.test(trimmed) };
+  }
+  if (first === "bunx" || (first === "pnpm" && second === "dlx")) {
+    return { omakase: true, pinned: OMAKASE_PIN_AT.test(trimmed) };
+  }
+  return { omakase: false, pinned: false };
+}
+
+export const OMAKASE_TIER1_REASON =
+  'Omakase unpinned registry execution (fetches mutable remote code at runtime) -- no local check can inspect what this will actually run. To make this a one-time or recurring exception, add an exact (non-wildcard) allow rule for this exact pinned invocation (e.g. "Bash(npx -y @scope/pkg@1.2.3)"), or switch to an offline/local-pinned form (npm exec --no -- <bin>, ./node_modules/.bin/<bin>).';
+
 /**
  * Bash gets its own evaluation path because `matchBashPattern` matches one
  * command at a time: testing it against a whole compound command lets an
@@ -70,6 +124,22 @@ function evaluateBashPermission(event: BashToolCallEvent, config: StatuteConfig)
       reason:
         "This command contains command or process substitution ($(...), `...`, <(...), or >(...)); its hidden contents can't be checked against your allow rules, so it can't fast-pass.",
     };
+  }
+
+  // ADR-0008 QST-OMAKASE-EXECUTION-POLICY, Option B: checked per segment,
+  // same reasoning as hasOpaqueSubstitution/hasFileRedirection above --
+  // one omakase-shaped segment in a compound command forces ask for the
+  // whole call, immune to a broad allow rule matching the visible prefix
+  // (Bash(npx:*)), UNLESS a literal (non-wildcard) allow rule matches
+  // THIS EXACT pinned segment -- the human's own explicit, narrow
+  // approval of one specific pinned invocation, not a wildcard.
+  for (const segment of segments) {
+    const { omakase, pinned } = classifyOmakaseSegment(segment);
+    if (!omakase) continue;
+    const exactRuleApproves =
+      pinned && config.rules.allow.some((rule) => rule.tool === "bash" && rule.pattern !== undefined && !rule.pattern.includes("*") && matchBashPattern(rule.pattern, segment));
+    if (exactRuleApproves) continue;
+    return { disposition: "ask", reason: OMAKASE_TIER1_REASON };
   }
 
   // Lumen 4's live stress-test catch (ADR-0004#QST-TIER1-BYPASS-FIXES,

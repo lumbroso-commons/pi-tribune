@@ -163,4 +163,78 @@ describe("Regression tests", () => {
     expect(evaluatePermission(bashCall("echo hi 2>&1"), config, CWD).disposition).toBe("allow");
     expect(evaluatePermission(bashCall("echo hi >/dev/null"), config, CWD).disposition).toBe("allow");
   });
+
+  describe("omakase unpinned registry execution (ADR-0008 QST-OMAKASE-EXECUTION-POLICY, Option B, v0.2.1 Wave 3b)", () => {
+    it("forces ask for a bare npx invocation even when a broad allow rule covers the visible prefix -- the exact security gap this closes", () => {
+      const config = configWith({ allow: [parseRule("Bash(npx:*)")] });
+      const result = evaluatePermission(bashCall("npx -y evil-pkg"), config, CWD);
+      expect(result.disposition).toBe("ask");
+      expect(result.reason).toContain("Omakase");
+    });
+
+    it("forces ask the same way for npm exec, uvx, pipx run, bunx, and pnpm dlx", () => {
+      const config = configWith({ allow: [parseRule("Bash(npm:*)"), parseRule("Bash(uvx:*)"), parseRule("Bash(pipx:*)"), parseRule("Bash(bunx:*)"), parseRule("Bash(pnpm:*)")] });
+      expect(evaluatePermission(bashCall("npm exec -- some-tool"), config, CWD).disposition).toBe("ask");
+      expect(evaluatePermission(bashCall("uvx some-tool"), config, CWD).disposition).toBe("ask");
+      expect(evaluatePermission(bashCall("pipx run some-tool"), config, CWD).disposition).toBe("ask");
+      expect(evaluatePermission(bashCall("bunx some-tool"), config, CWD).disposition).toBe("ask");
+      expect(evaluatePermission(bashCall("pnpm dlx some-tool"), config, CWD).disposition).toBe("ask");
+    });
+
+    it("recognizes offline npm exec --no as local workspace execution, eligible for an ordinary allow rule", () => {
+      const config = configWith({ allow: [parseRule("Bash(npm exec --no:*)")] });
+      const result = evaluatePermission(bashCall("npm exec --no -- adrs4ai-docket list-open"), config, CWD);
+      expect(result.disposition).toBe("allow");
+    });
+
+    it("./node_modules/.bin/<bin> is ordinary local execution, never classified as omakase at all", () => {
+      const config = configWith({ allow: [parseRule("Bash(./node_modules/.bin/vitest:*)")] });
+      const result = evaluatePermission(bashCall("./node_modules/.bin/vitest run"), config, CWD);
+      expect(result.disposition).toBe("allow");
+    });
+
+    it("a compound command with an omakase segment anywhere still forces ask for the whole call, immune to an allow rule covering the OTHER segment", () => {
+      const config = configWith({ allow: [parseRule("Bash(echo:*)")] });
+      const result = evaluatePermission(bashCall("echo starting && npx -y evil-pkg"), config, CWD);
+      expect(result.disposition).toBe("ask");
+    });
+
+    it("a deny rule still wins outright over an omakase call -- omakase forcing ask never relaxes an explicit deny", () => {
+      const config = configWith({ deny: [parseRule("Bash(npx:*)")] });
+      const result = evaluatePermission(bashCall("npx -y evil-pkg"), config, CWD);
+      expect(result.disposition).toBe("deny");
+    });
+
+    it("a version-pinned npx invocation is STILL ask without an explicit rule -- pinning alone is not enough", () => {
+      const config = configWith({ allow: [parseRule("Bash(npx:*)")] });
+      const result = evaluatePermission(bashCall("npx -y @scope/pkg@1.2.3"), config, CWD);
+      expect(result.disposition).toBe("ask");
+    });
+
+    it("a version-pinned npx invocation with an exact (non-wildcard) allow rule for that precise command is allowed -- the human's own explicit, narrow approval", () => {
+      const config = configWith({ allow: [parseRule("Bash(npx -y @scope/pkg@1.2.3)")] });
+      const result = evaluatePermission(bashCall("npx -y @scope/pkg@1.2.3"), config, CWD);
+      expect(result.disposition).toBe("allow");
+    });
+
+    it("a WILDCARD rule matching the same pinned command text does NOT exempt it -- only a literal, non-wildcard rule counts", () => {
+      const config = configWith({ allow: [parseRule("Bash(npx -y @scope/pkg@*)")] });
+      const result = evaluatePermission(bashCall("npx -y @scope/pkg@1.2.3"), config, CWD);
+      expect(result.disposition).toBe("ask");
+    });
+
+    it("an exact allow rule for one pinned version does not accidentally approve a different version of the same package", () => {
+      const config = configWith({ allow: [parseRule("Bash(npx -y @scope/pkg@1.2.3)")] });
+      const result = evaluatePermission(bashCall("npx -y @scope/pkg@9.9.9"), config, CWD);
+      expect(result.disposition).toBe("ask");
+    });
+
+    it("a bare package name starting with the string 'npx' as part of an unrelated binary name is not mistaken for the npx binary itself", () => {
+      // e.g. a hypothetical "npx-helper" script -- the classifier matches
+      // the first WHITESPACE-DELIMITED token exactly, not a prefix.
+      const config = configWith({ allow: [parseRule("Bash(npx-helper:*)")] });
+      const result = evaluatePermission(bashCall("npx-helper --check"), config, CWD);
+      expect(result.disposition).toBe("allow");
+    });
+  });
 });
