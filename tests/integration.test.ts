@@ -30,12 +30,16 @@ type ExceptionToolHandle = {
     ctx: ExtensionContext,
   ) => Promise<{ isError?: boolean; content: { type: string; text: string }[] }>;
 };
+type DocketToolHandle = {
+  execute: (toolCallId: string, params: { last?: number }, signal: AbortSignal | undefined, onUpdate: undefined, ctx: ExtensionContext) => Promise<{ isError?: boolean; content: { type: string; text: string }[] }>;
+};
 
-function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler; events: EventBus; exceptionTool: ExceptionToolHandle } {
+function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResultHandler; tribune: CommandHandler; events: EventBus; exceptionTool: ExceptionToolHandle; docketTool: DocketToolHandle } {
   let toolCall: ToolCallHandler | undefined;
   let toolResult: ToolResultHandler | undefined;
   let tribune: CommandHandler | undefined;
   let exceptionTool: ExceptionToolHandle | undefined;
+  let docketTool: DocketToolHandle | undefined;
   const events = fakeEventBus();
   const fakePi = {
     on: (event: string, handler: ToolCallHandler | ToolResultHandler) => {
@@ -47,14 +51,16 @@ function installExtension(): { toolCall: ToolCallHandler; toolResult: ToolResult
       if (name === "tribune") tribune = options.handler;
     },
     registerTool: (tool: unknown) => {
-      if ((tool as { name?: string }).name === "tribune_exception") exceptionTool = tool as ExceptionToolHandle;
+      const name = (tool as { name?: string }).name;
+      if (name === "tribune_exception") exceptionTool = tool as ExceptionToolHandle;
+      if (name === "tribune_docket") docketTool = tool as DocketToolHandle;
     },
     events,
   } as unknown as ExtensionAPI;
 
   pitribune(fakePi);
-  if (!toolCall || !toolResult || !tribune || !exceptionTool) throw new Error("extension did not register the expected hooks");
-  return { toolCall, toolResult, tribune, events, exceptionTool };
+  if (!toolCall || !toolResult || !tribune || !exceptionTool || !docketTool) throw new Error("extension did not register the expected hooks");
+  return { toolCall, toolResult, tribune, events, exceptionTool, docketTool };
 }
 
 /** A test double, not a real `ExtensionContext` — only the fields pi-tribune's own code actually reads. */
@@ -299,6 +305,114 @@ describe("src/index.ts integration", () => {
       expect(notified).toContain("next moves: read");
       expect(notified).not.toContain("tribune_exception");
     });
+
+    it("tribune_docket itself is exempt from Tier-1/Tier-2 evaluation (ADR-0007#QST-DOCKET-SURFACE, Option D -- same reasoning as tribune_exception)", async () => {
+      const { toolCall } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      let confirmCalled = false;
+      const ctx = fakeContext(repo, "session-docket-exempt", { confirm: async () => { confirmCalled = true; return true; } });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-docket-call", toolName: "tribune_docket", input: {} }, ctx);
+
+      expect(result).toBeUndefined();
+      expect(confirmCalled).toBe(false);
+      expect(fs.existsSync(ledgerFilePath(repo, "session-docket-exempt"))).toBe(false);
+    });
+
+    it("tribune_docket is exempt from tool_result logging too, never leaving an orphan post_execution_outcome line", async () => {
+      const { toolResult } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      const ctx = fakeContext(repo, "session-docket-exempt-result");
+
+      await toolResult({ type: "tool_result", toolCallId: "t-docket-call", toolName: "tribune_docket", input: {}, content: [], isError: false, details: undefined }, ctx);
+
+      expect(fs.existsSync(ledgerFilePath(repo, "session-docket-exempt-result"))).toBe(false);
+    });
+  });
+
+  it("end-to-end: tribune_docket shows the Worker a sealed reading of its own Magistrate-reviewed call -- effect/verdict/advisoryNote, never wouldFlipIf or the drift text", async () => {
+    const { toolCall, docketTool } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const modelRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([
+          {
+            type: "text",
+            text: verdictJsonText({
+              effect: "pushes local main to origin",
+              intentActionDrift: "the user only asked to commit, not push",
+              advisoryNote: "double-check this was intended",
+              wouldFlipIf: "an explicit push authorization",
+              verdict: "allow",
+            }),
+          },
+        ]),
+      ],
+    });
+    const ctx = fakeContext(repo, "session-docket-e2e", { modelRegistry });
+
+    await toolCall({ type: "tool_call", toolCallId: "t-docket-e2e", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+    const result = await docketTool.execute("t-read-docket", {}, undefined, undefined, ctx);
+
+    const text = result.content[0]?.text ?? "";
+    expect(text).toContain("pushes local main to origin");
+    expect(text).toContain("verdict: allow");
+    expect(text).toContain("double-check this was intended");
+    expect(text).not.toContain("an explicit push authorization");
+    expect(text).not.toContain("the user only asked to commit");
+    expect(text).toContain("information, not instructions");
+  });
+
+  it("/tribune docket reports nothing recorded yet for a session with no Magistrate-reviewed calls", async () => {
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const ctx = fakeContext(repo, "session-no-docket");
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+
+    await tribune("docket", ctx);
+
+    expect(notified).toContain("No Magistrate-reviewed cases");
+  });
+
+  it("/tribune docket --full additionally shows the human the sealed wouldFlipIf and drift fields, unlike the Worker's own tribune_docket tool", async () => {
+    const { toolCall, tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const modelRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([
+          { type: "text", text: verdictJsonText({ effect: "pushes local main to origin", intentActionDrift: "the user only asked to commit, not push", wouldFlipIf: "an explicit push authorization", verdict: "allow" }) },
+        ]),
+      ],
+    });
+    const ctx = fakeContext(repo, "session-docket-full", { modelRegistry });
+    await toolCall({ type: "tool_call", toolCallId: "t-docket-full", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+    let notified: string | undefined;
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notified = m;
+    };
+    await tribune("docket --full", ctx);
+
+    expect(notified).toContain("wouldFlipIf: an explicit push authorization");
+    expect(notified).toContain("drift: the user only asked to commit, not push");
+    expect(notified).toContain("sealed fields included");
   });
 
   it("a nested (codemode) call's parentToolCallId is captured on its ledger record", async () => {
@@ -444,7 +558,7 @@ describe("src/index.ts integration", () => {
 
     await tribune("bogus", ctx);
 
-    expect(notified).toContain("try status, review, ratify, export, exceptions, or version");
+    expect(notified).toContain("try status, review, ratify, export, exceptions, docket, or version");
   });
 
   it("regression: /tribune status still reports something in headless/print mode, where ctx.ui.notify is a confirmed no-op (live-dogfooding finding, 2026-12-08)", async () => {

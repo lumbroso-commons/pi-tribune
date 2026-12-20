@@ -14,6 +14,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
 import { TRIBUNE_EXCEPTION_TOOL_NAME } from "../src/exceptions/exception-tool.ts";
+import { TRIBUNE_DOCKET_TOOL_NAME } from "../src/magistrate/docket-tool.ts";
 import { registerBuiltinWitnessProbes } from "../src/witnesses/probes.ts";
 import { clearWitnessProbes, listWitnessProbeNames } from "../src/witnesses/registry.ts";
 
@@ -45,7 +46,9 @@ describe("Documentation site (site/)", () => {
       "/tribune ratify",
       "/tribune export",
       "/tribune exceptions",
+      "/tribune docket",
       TRIBUNE_EXCEPTION_TOOL_NAME,
+      TRIBUNE_DOCKET_TOOL_NAME,
     ];
     for (const token of expectedCommands) {
       expect(html, `site/commands.html should document "${token}"`).toContain(token);
@@ -66,6 +69,8 @@ describe("Documentation site (site/)", () => {
       "allowHarnessSettingRead",
       "allowSameFamilyMagistrate",
       "rollingDocketWindow",
+      "bearings",
+      "allowMagistrateBearingsToggle",
       "place",
       "thresholds",
       "permissions.allow",

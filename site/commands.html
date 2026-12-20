@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Commands &amp; Tool Reference — pi-tribune Documentation</title>
-  <meta name="description" content="Complete reference for all /tribune slash commands (status, review, --batch, --collect, ratify, export, exceptions) and the tribune_exception tool." />
+  <meta name="description" content="Complete reference for all /tribune slash commands (status, review, --batch, --collect, ratify, export, exceptions, docket) and the tribune_exception/tribune_docket tools." />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -66,7 +66,9 @@
           <li><a href="#cmd-ratify">/tribune ratify</a></li>
           <li><a href="#cmd-export">/tribune export</a></li>
           <li><a href="#cmd-exceptions">/tribune exceptions</a></li>
+          <li><a href="#cmd-docket">/tribune docket</a></li>
           <li><a href="#tool-exception">tribune_exception Tool</a></li>
+          <li><a href="#tool-docket">tribune_docket Tool</a></li>
         </ul>
       </aside>
 
@@ -116,6 +118,10 @@
                 <tr>
                   <td><code>/tribune exceptions</code></td>
                   <td>Displays the project's Exceptions Roll grouped by rule, showing corroborating model families, grounds, proposed alternatives, and each filing's 5-move counterfactual trace.</td>
+                </tr>
+                <tr>
+                  <td><code>/tribune docket [session-id] [--full] [last-n]</code></td>
+                  <td>Reads the Magistrate's docket for a session (defaults to current) &mdash; the same sealed "rulings public, investigations sealed" view the <code>tribune_docket</code> Worker tool sees, plus the sealed fields (<code>wouldFlipIf</code>, drift, probes run) when <code>--full</code> is given.</td>
                 </tr>
               </tbody>
             </table>
@@ -270,6 +276,24 @@ Exceptions Roll: 2 filed across 1 rule(s).</code></pre>
           </div>
         </section>
 
+        <section id="cmd-docket">
+          <h2><code>/tribune docket [session-id] [--full] [last-n]</code></h2>
+          <p>
+            Reads a session's own Case Ledger (current session if <code>session-id</code> is
+            omitted) and renders the Magistrate's past readings &mdash; the same
+            &quot;rulings public, investigations sealed&quot; view the <code>tribune_docket</code>
+            Worker tool sees. Pass <code>--full</code> to additionally see the sealed fields
+            (<code>wouldFlipIf</code>, drift text, and which witness probes ran) &mdash; nothing is
+            secret from the human, only from the Worker. Pass a number to show only the most
+            recent <em>n</em> cases.
+          </p>
+          <div class="code-wrap">
+            <pre><code>/tribune docket
+/tribune docket --full
+/tribune docket session-abc123 --full 5</code></pre>
+          </div>
+        </section>
+
         <section id="tool-exception">
           <h2>Worker Tool: <code>tribune_exception</code></h2>
           <p>
@@ -318,6 +342,46 @@ Exceptions Roll: 2 filed across 1 rule(s).</code></pre>
             call. Filings are capped at 3 per <code>(sessionId, toolCallId)</code>, and filings
             against non-overridable self-protection blocks (<code>.env*</code>, <code>~/.ssh</code>,
             ledger directory, <code>rm -rf ~</code>) are always rejected with <code>isError: true</code>.
+          </div>
+        </section>
+
+        <section id="tool-docket">
+          <h2>Worker Tool: <code>tribune_docket</code></h2>
+          <p>
+            Registered automatically by <code>pi-tribune</code> and exempted from Tier-1/Tier-2
+            gating, just like <code>tribune_exception</code>. Read-only and pull-only &mdash; a
+            coding agent calls it whenever it wants to check the Magistrate's own past readings of
+            its calls <em>this session</em>, e.g. to catch a misconfigured bench or correct a
+            misread rationale before continuing.
+          </p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Parameter</th>
+                  <th>Type</th>
+                  <th>Required</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>last</code></td>
+                  <td><code>number</code></td>
+                  <td>No</td>
+                  <td>Show only the N most recent cases. Omit to show every case from this session.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="callout">
+            <strong class="callout-title">Rulings public, investigations sealed</strong>
+            Shows tool, declared blast radius, effect, verdict, and any inquiry/advisory note per
+            case. Never shows the witness probes it ran, the exact fact that would have flipped
+            its verdict (<code>wouldFlipIf</code>), or which case-law precedents it applied &mdash;
+            a human can see those via <code>/tribune docket --full</code>.
           </div>
         </section>
       </div>

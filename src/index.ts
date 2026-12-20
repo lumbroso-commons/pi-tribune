@@ -47,8 +47,10 @@ import { cacheBearingsTurn } from "./magistrate/bearings-contract.ts";
 import { selectBenchModel } from "./magistrate/bench.ts";
 import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { findUnresolvedInquiryRepeat } from "./magistrate/context.ts";
+import { TRIBUNE_DOCKET_TOOL_NAME, tribuneDocketTool } from "./magistrate/docket-tool.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
+import { lastDocketCases, readDocketLedgerCases, renderDocketText } from "./magistrate/worker-docket.ts";
 import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "./precedents/store.ts";
 import { familyOf } from "./shared/model-family.ts";
 import { evaluatePermission, GENERIC_NO_MATCHING_RULE_REASON } from "./statute/engine.ts";
@@ -328,6 +330,32 @@ const COUNTERFACTUAL_WINDOW = 5;
  * degrades to "no subsequent moves recorded" rather than failing the
  * whole report.
  */
+/**
+ * `/tribune docket [session-id] [--full] [last-n]` — ADR-0007#QST-DOCKET-
+ * SURFACE, Option D's human-facing Hora Step 1 summary. Defaults to the
+ * current session, sealed view (same field set the Worker's own
+ * `tribune_docket` tool sees); `--full` adds the sealed fields (the
+ * ADR's own "sealed fields are visible to the human" carve-out) since
+ * the human already sees everything via `/tribune export` and the
+ * Appellate review — nothing here is actually secret from them, only
+ * from the Worker. Args may appear in any order.
+ */
+async function tribuneDocket(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  const tokens = args.split(/\s+/).filter((t) => t.length > 0);
+  const full = tokens.includes("--full");
+  const rest = tokens.filter((t) => t !== "--full");
+  const lastToken = rest.find((t) => /^\d+$/.test(t));
+  const sessionIdToken = rest.find((t) => t !== lastToken);
+  const sessionId = sessionIdToken ?? ctx.sessionManager.getSessionId();
+  if (!isSafeSessionId(sessionId)) {
+    notifyOrPrint(ctx, `${PREFIX} "${sessionId}" is not a valid session id (no path separators or "..")`, "error");
+    return;
+  }
+  const cases = lastDocketCases(readDocketLedgerCases(ctx.cwd, sessionId), lastToken ? Number(lastToken) : undefined);
+  const text = renderDocketText(cases, { full }) ?? `${PREFIX} No Magistrate-reviewed cases recorded for session "${sessionId}".`;
+  notifyOrPrint(ctx, text, "info");
+}
+
 async function tribuneExceptions(ctx: ExtensionCommandContext): Promise<void> {
   const groups = exceptionsByRule(ctx.cwd);
   if (groups.length === 0) {
@@ -523,9 +551,11 @@ async function tribuneRatify(ctx: ExtensionCommandContext): Promise<void> {
 export default function (pi: ExtensionAPI) {
   registerBuiltinWitnessProbes();
   pi.registerTool(tribuneExceptionTool);
+  pi.registerTool(tribuneDocketTool);
 
   pi.registerCommand("tribune", {
-    description: "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id] | exceptions | version",
+    description:
+      "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id] | exceptions | docket [session-id] [--full] [last-n] | version",
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       const spaceIdx = trimmed.indexOf(" ");
@@ -547,10 +577,12 @@ export default function (pi: ExtensionAPI) {
           return tribuneExport(rest, ctx);
         case "exceptions":
           return tribuneExceptions(ctx);
+        case "docket":
+          return tribuneDocket(rest, ctx);
         case "version":
           return tribuneVersion(ctx);
         default:
-          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, export, exceptions, or version`, "error");
+          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, export, exceptions, docket, or version`, "error");
       }
     },
   });
@@ -594,6 +626,14 @@ export default function (pi: ExtensionAPI) {
     // exception pi-tribune's own block message just invited it to file
     // (Graphite 4's live Pi v1.8.0 catch, 2026-12-10).
     if (event.toolName === TRIBUNE_EXCEPTION_TOOL_NAME) return undefined;
+    // tribune_docket (ADR-0007#QST-DOCKET-SURFACE, Option D): read-only,
+    // pull-only, and scoped to the caller's own session's own ledger --
+    // "always allowed at Tier 1" by the ADR's own wording. Same exemption
+    // reasoning as tribune_exception above: no user-configurable rule
+    // could ever apply to it, and a Magistrate consultation (or an
+    // interactive confirm) on a call that only reads pi-tribune's own
+    // already-written-by-pi-tribune data would be pure overhead.
+    if (event.toolName === TRIBUNE_DOCKET_TOOL_NAME) return undefined;
 
     const config = loadStatuteConfig(ctx.cwd);
     for (const warning of config.warnings) {
@@ -792,6 +832,7 @@ export default function (pi: ExtensionAPI) {
     // so a post_execution_outcome line here would be an orphan that
     // correlates to nothing.
     if (event.toolName === TRIBUNE_EXCEPTION_TOOL_NAME) return undefined;
+    if (event.toolName === TRIBUNE_DOCKET_TOOL_NAME) return undefined;
 
     try {
       const record: PostExecutionOutcomeRecord = {

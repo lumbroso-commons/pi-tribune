@@ -171,6 +171,18 @@
                   <td>How many prior Magistrate-evaluated cases from this session to include in the ambient <code>&lt;rolling_docket&gt;</code> continuity thread (<code>tool</code>, <code>effect</code>, <code>whyThisCall</code> only). Set to <code>0</code> for fully stateless evaluation.</td>
                 </tr>
                 <tr>
+                  <td><code>bearings</code></td>
+                  <td><code>"on" | "off"</code></td>
+                  <td>unset (surfaced)</td>
+                  <td>The human's own absolute outer gate on <code>&lt;situational_bearings&gt;</code> when a separate <code>pi-bearings</code> extension is loaded. <code>"off"</code> turns it off entirely, regardless of <code>allowMagistrateBearingsToggle</code> or anything the Magistrate itself sets.</td>
+                </tr>
+                <tr>
+                  <td><code>allowMagistrateBearingsToggle</code></td>
+                  <td><code>boolean</code></td>
+                  <td><code>true</code></td>
+                  <td>Whether the Magistrate itself may flip its own per-session <code>&lt;situational_bearings&gt;</code> display (a 1-line stub when toggled off) via an optional <code>bearingsToggle</code> field on its judgment. Has no effect when <code>bearings</code> above is <code>"off"</code>.</td>
+                </tr>
+                <tr>
                   <td><code>place</code></td>
                   <td><code>{ visibility?, mustNotContain?, companionPaths? }</code></td>
                   <td><code>{}</code></td>
