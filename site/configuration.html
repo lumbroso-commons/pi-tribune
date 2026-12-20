@@ -183,6 +183,12 @@
                   <td>Whether the Magistrate itself may flip its own per-session <code>&lt;situational_bearings&gt;</code> display (a 1-line stub when toggled off) via an optional <code>bearingsToggle</code> field on its judgment. Has no effect when <code>bearings</code> above is <code>"off"</code>.</td>
                 </tr>
                 <tr>
+                  <td><code>probes</code></td>
+                  <td><code>{ projectDocs?: boolean, justfileRecipes?: boolean }</code></td>
+                  <td><code>{}</code> (both default <code>true</code>)</td>
+                  <td>Individually toggles the <code>read_project_doc</code> and <code>justfile_recipe_get</code> witness probes off — set either to <code>false</code> to disable it.</td>
+                </tr>
+                <tr>
                   <td><code>place</code></td>
                   <td><code>{ visibility?, mustNotContain?, companionPaths? }</code></td>
                   <td><code>{}</code></td>
@@ -435,6 +441,16 @@
                   <td><code>git_log_recent</code></td>
                   <td><code>{ repoPath?: string, count?: number }</code></td>
                   <td>Returns the newest commits (default 5, max 20): sha, subject, changed files, and whether each is unpushed (not reachable from any local remote-tracking branch, no network fetch) — verifies a commit's parent, contents, or push state before trusting a history-rewrite claim.</td>
+                </tr>
+                <tr>
+                  <td><code>read_project_doc</code></td>
+                  <td><code>{ path: string, repoPath?: string }</code></td>
+                  <td>Reads the committed (<code>git show HEAD:&lt;path&gt;</code>) text of a governance/manifest file — only <code>CLAUDE.md</code>, <code>AGENTS.md</code>, <code>docs/inbox/CONVENTIONS.md</code>, <code>package.json</code>, <code>.mcp.json</code>, or <code>.pi/tribune.json</code>. Flags <code>workingTreeDiffers: true</code> if the Worker has since edited it locally without committing. Capped at 4KB. Toggle with <code>probes.projectDocs</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>justfile_recipe_get</code></td>
+                  <td><code>{ recipe: string, repoPath?: string }</code></td>
+                  <td>Extracts one named recipe's body and its <code>[doc(...)]</code>/attribute lines from the committed <code>justfile</code> — verifies what a <code>just &lt;recipe&gt;</code> call actually does without asking the Worker to paste it. Same working-tree-edit flag as <code>read_project_doc</code>. Toggle with <code>probes.justfileRecipes</code>.</td>
                 </tr>
               </tbody>
             </table>

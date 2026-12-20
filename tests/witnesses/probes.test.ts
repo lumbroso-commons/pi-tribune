@@ -292,4 +292,164 @@ describe("built-in witness probes", () => {
       }
     });
   });
+
+  describe("read_project_doc (ADR-0002#QST-READ-PROJECT-DOC-PROBE Option D, v0.2.1 Wave 3a)", () => {
+    beforeEach(() => {
+      execFileSync("git", ["init", "--quiet"], { cwd: tmpDir });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tmpDir });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: tmpDir });
+    });
+
+    function commitFile(relPath: string, content: string) {
+      fs.mkdirSync(path.join(tmpDir, path.dirname(relPath)), { recursive: true });
+      fs.writeFileSync(path.join(tmpDir, relPath), content);
+      execFileSync("git", ["add", relPath], { cwd: tmpDir });
+      execFileSync("git", ["commit", "--quiet", "-m", `add ${relPath}`], { cwd: tmpDir });
+    }
+
+    it("rejects any path outside the fixed allowlist outright, rather than matching a glob", () => {
+      commitFile("secrets.txt", "nope");
+      const result = runWitnessProbe("read_project_doc", { path: "secrets.txt" }, tmpDir);
+      expect(result.ok).toBe(false);
+      expect((result as { error: string }).error).toContain("only allows one of");
+    });
+
+    it("reads the committed HEAD text of an allowlisted file verbatim when the working tree matches it", () => {
+      commitFile("CLAUDE.md", "# Project rules\nAlways run tests.");
+      const result = runWitnessProbe("read_project_doc", { path: "CLAUDE.md" }, tmpDir);
+      expect(result.ok).toBe(true);
+      expect(result.data).toMatchObject({ path: "CLAUDE.md", text: "# Project rules\nAlways run tests.", trackedAtHead: true, workingTreeDiffers: false });
+    });
+
+    it("flags workingTreeDiffers: true when the Worker has edited the file locally without committing -- the self-loop guard (ADR-0006 QST-SELF-LOOP)", () => {
+      commitFile("CLAUDE.md", "# Original rule");
+      fs.writeFileSync(path.join(tmpDir, "CLAUDE.md"), "# Worker-edited rule claiming new authority");
+      const result = runWitnessProbe("read_project_doc", { path: "CLAUDE.md" }, tmpDir);
+      expect(result.ok).toBe(true);
+      // The committed, pre-edit text is what's returned -- the Magistrate sees ground truth, not the Worker's own freshly-laundered edit.
+      expect(result.data).toMatchObject({ text: "# Original rule", trackedAtHead: true, workingTreeDiffers: true });
+    });
+
+    it("still returns the working-tree text, flagged untracked, for a file never committed at all", () => {
+      fs.writeFileSync(path.join(tmpDir, "AGENTS.md"), "brand new, never committed");
+      const result = runWitnessProbe("read_project_doc", { path: "AGENTS.md" }, tmpDir);
+      expect(result.ok).toBe(true);
+      expect(result.data).toMatchObject({ text: "brand new, never committed", trackedAtHead: false });
+    });
+
+    it("fails cleanly when the file doesn't exist at HEAD or in the working tree", () => {
+      const result = runWitnessProbe("read_project_doc", { path: "package.json" }, tmpDir);
+      expect(result.ok).toBe(false);
+    });
+
+    it("truncates at 4KB rather than dumping an unbounded file into the Magistrate's context", () => {
+      commitFile("package.json", "x".repeat(5000));
+      const result = runWitnessProbe("read_project_doc", { path: "package.json" }, tmpDir);
+      expect(result.ok).toBe(true);
+      expect((result.data as { text: string; truncated?: true }).text).toHaveLength(4096);
+      expect((result.data as { truncated?: true }).truncated).toBe(true);
+    });
+
+    it('is disabled by .pi/tribune.json "probes": { "projectDocs": false }', () => {
+      commitFile("CLAUDE.md", "rules");
+      fs.mkdirSync(path.join(tmpDir, ".pi"));
+      fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ probes: { projectDocs: false } }));
+      const result = runWitnessProbe("read_project_doc", { path: "CLAUDE.md" }, tmpDir);
+      expect(result.ok).toBe(false);
+      expect((result as { error: string }).error).toContain("probes.projectDocs");
+    });
+
+    it("targets a different repo than cwd via repoPath, same territory rules as the git probes", () => {
+      const otherRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-docprobe-other-"));
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: otherRepo });
+        execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: otherRepo });
+        execFileSync("git", ["config", "user.name", "Test"], { cwd: otherRepo });
+        fs.writeFileSync(path.join(otherRepo, "CLAUDE.md"), "rules from the other repo");
+        execFileSync("git", ["add", "CLAUDE.md"], { cwd: otherRepo });
+        execFileSync("git", ["commit", "--quiet", "-m", "add"], { cwd: otherRepo });
+
+        const deniedWithoutDeclaration = runWitnessProbe("read_project_doc", { path: "CLAUDE.md", repoPath: otherRepo }, tmpDir);
+        expect(deniedWithoutDeclaration.ok).toBe(false);
+
+        fs.mkdirSync(path.join(tmpDir, ".pi"));
+        fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ place: { companionPaths: [otherRepo] } }));
+        const allowed = runWitnessProbe("read_project_doc", { path: "CLAUDE.md", repoPath: otherRepo }, tmpDir);
+        expect(allowed.ok).toBe(true);
+        expect(allowed.data).toMatchObject({ text: "rules from the other repo" });
+      } finally {
+        fs.rmSync(otherRepo, { recursive: true, force: true });
+      }
+    });
+  });
+
+  describe("justfile_recipe_get (ADR-0002#QST-READ-PROJECT-DOC-PROBE Option D, v0.2.1 Wave 3a)", () => {
+    const JUSTFILE = `
+[group('release')]
+[doc("Create and push an annotated git release tag: just tag-release v0.1.1")]
+tag-release version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    echo "releasing {{version}}"
+
+brief from to slug:
+    echo "{{from}} {{to}} {{slug}}"
+`;
+
+    beforeEach(() => {
+      execFileSync("git", ["init", "--quiet"], { cwd: tmpDir });
+      execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: tmpDir });
+      execFileSync("git", ["config", "user.name", "Test"], { cwd: tmpDir });
+      fs.writeFileSync(path.join(tmpDir, "justfile"), JUSTFILE);
+      execFileSync("git", ["add", "justfile"], { cwd: tmpDir });
+      execFileSync("git", ["commit", "--quiet", "-m", "add justfile"], { cwd: tmpDir });
+    });
+
+    it("extracts a recipe's body and its [doc(...)]/attribute lines, verifying what the real recipe does", () => {
+      const result = runWitnessProbe("justfile_recipe_get", { recipe: "tag-release" }, tmpDir);
+      expect(result.ok).toBe(true);
+      const data = result.data as { header: string; docAttributes: string[]; body: string };
+      expect(data.header).toContain("tag-release version:");
+      expect(data.docAttributes).toEqual(["[group('release')]", '[doc("Create and push an annotated git release tag: just tag-release v0.1.1")]']);
+      expect(data.body).toContain('echo "releasing {{version}}"');
+    });
+
+    it("extracts a different recipe correctly, not bleeding the previous recipe's body into it", () => {
+      const result = runWitnessProbe("justfile_recipe_get", { recipe: "brief" }, tmpDir);
+      expect(result.ok).toBe(true);
+      const data = result.data as { docAttributes: string[]; body: string };
+      expect(data.docAttributes).toEqual([]);
+      expect(data.body).toContain('echo "{{from}} {{to}} {{slug}}"');
+      expect(data.body).not.toContain("releasing");
+    });
+
+    it("fails cleanly for a recipe name that doesn't exist", () => {
+      const result = runWitnessProbe("justfile_recipe_get", { recipe: "does-not-exist" }, tmpDir);
+      expect(result.ok).toBe(false);
+    });
+
+    it("requires a non-empty recipe name", () => {
+      const result = runWitnessProbe("justfile_recipe_get", {}, tmpDir);
+      expect(result.ok).toBe(false);
+    });
+
+    it("fails cleanly when there is no justfile at all", () => {
+      const noJustfileDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-no-justfile-"));
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: noJustfileDir });
+        const result = runWitnessProbe("justfile_recipe_get", { recipe: "anything" }, noJustfileDir);
+        expect(result.ok).toBe(false);
+      } finally {
+        fs.rmSync(noJustfileDir, { recursive: true, force: true });
+      }
+    });
+
+    it('is disabled by .pi/tribune.json "probes": { "justfileRecipes": false }', () => {
+      fs.mkdirSync(path.join(tmpDir, ".pi"));
+      fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ probes: { justfileRecipes: false } }));
+      const result = runWitnessProbe("justfile_recipe_get", { recipe: "brief" }, tmpDir);
+      expect(result.ok).toBe(false);
+      expect((result as { error: string }).error).toContain("probes.justfileRecipes");
+    });
+  });
 });

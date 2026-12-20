@@ -1,16 +1,17 @@
 /**
- * The five built-in witness probes (ADR-0001 QST-WITNESS-PROBES, Option
- * A): `path_stat`, `dir_entries`, `git_staged_files`,
- * `git_status_porcelain`, `git_log_recent`. Each is read-only,
- * fixed-argv (`execFileSync` with an argv array — never a shell string,
- * so there is no command-injection surface regardless of what a worker's
- * claim contains), and budgeted at 1s for the git probes (see
- * `GIT_TIMEOUT_MS`'s own comment for why 100ms turned out too tight in
- * practice). The three git probes also accept an optional `repoPath`
- * (ADR-0007 QST-PLACE-HEADER's companion-paths territory check,
- * `src/shared/territory.ts`) — Graphite 4's live dogfooding catch: a
- * multi-repo coordinator seat's pending call often targets a different
- * repo than `ctx.cwd`.
+ * The seven built-in witness probes: `path_stat`, `dir_entries`,
+ * `git_staged_files`, `git_status_porcelain`, `git_log_recent` (ADR-0001
+ * QST-WITNESS-PROBES, Option A), plus `justfile_recipe_get` and
+ * `read_project_doc` (ADR-0002#QST-READ-PROJECT-DOC-PROBE, Option D,
+ * `v0.2.1` Wave 3a). Each is read-only, fixed-argv (`execFileSync` with
+ * an argv array — never a shell string, so there is no command-injection
+ * surface regardless of what a worker's claim contains), and budgeted at
+ * 1s for the git probes (see `GIT_TIMEOUT_MS`'s own comment for why
+ * 100ms turned out too tight in practice). The git/doc probes also
+ * accept an optional `repoPath` (ADR-0007 QST-PLACE-HEADER's
+ * companion-paths territory check, `src/shared/territory.ts`) — Graphite
+ * 4's live dogfooding catch: a multi-repo coordinator seat's pending
+ * call often targets a different repo than `ctx.cwd`.
  *
  * `path_stat` uses `fs.lstatSync` rather than `fs.statSync` deliberately:
  * `lstat` does not follow the final symlink, so it reports the path *as
@@ -18,6 +19,17 @@
  * where it points) rather than silently resolving through one — the same
  * "don't follow blindly" caution as `self-protection.ts`'s `resolveRealish`,
  * applied here to fact-checking rather than blocking.
+ *
+ * `justfile_recipe_get`/`read_project_doc` (Option D) read the
+ * **committed `git show HEAD:<path>` text** as ground truth, flagging
+ * `workingTreeDiffers: true` rather than silently preferring the working
+ * tree — honoring `ADR-0006#QST-SELF-LOOP`: a Worker that just edited
+ * `justfile`/`CLAUDE.md` in its own working tree cannot immediately
+ * launder that edit into independent authority the same call can cite,
+ * since the Magistrate sees the pre-edit committed version plus an
+ * explicit flag that it has since changed locally. Each is individually
+ * toggleable via `.pi/tribune.json` `probes.{projectDocs,
+ * justfileRecipes}` (smart default `true` for both).
  */
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -237,6 +249,150 @@ function gitLogRecent(input: unknown, cwd: string): WitnessProbeResult {
   }
 }
 
+/** Per-call, read fresh from `.pi/tribune.json` every time (same convention as `membranes.ts`/`territory.ts`): never throws, defaults `true` on a missing file, malformed JSON, or an unset/non-boolean key. */
+function probeEnabled(cwd: string, key: "projectDocs" | "justfileRecipes"): boolean {
+  try {
+    const text = fs.readFileSync(path.join(cwd, ".pi", "tribune.json"), "utf8");
+    const parsed = JSON.parse(text);
+    if (typeof parsed !== "object" || parsed === null) return true;
+    const probes = (parsed as Record<string, unknown>).probes;
+    if (typeof probes !== "object" || probes === null) return true;
+    const value = (probes as Record<string, unknown>)[key];
+    return value !== false;
+  } catch {
+    return true;
+  }
+}
+
+const PROJECT_DOC_MAX_BYTES = 4096;
+
+/**
+ * Reads `relPath` as of the committed `HEAD` (ground truth) and, when it
+ * also exists in the working tree, compares the two. `trackedAtHead:
+ * false` means the committed read failed (new/untracked file, or no git
+ * repo at all) — the working-tree text is returned anyway (there is no
+ * other ground truth to prefer), just not treated as stable.
+ */
+function readAtHeadWithWorkingTreeFlag(repoCwd: string, relPath: string): { ok: true; text: string; trackedAtHead: boolean; workingTreeDiffers: boolean; truncated?: true } | { ok: false; error: string } {
+  let committed: string | undefined;
+  try {
+    committed = execFileSync("git", ["show", `HEAD:${relPath}`], { cwd: repoCwd, timeout: GIT_TIMEOUT_MS, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch {
+    committed = undefined;
+  }
+  let working: string | undefined;
+  try {
+    working = fs.readFileSync(path.join(repoCwd, relPath), "utf-8");
+  } catch {
+    working = undefined;
+  }
+  if (committed === undefined && working === undefined) {
+    return { ok: false, error: `"${relPath}" is not committed at HEAD and does not exist in the working tree` };
+  }
+  const trackedAtHead = committed !== undefined;
+  const text = committed ?? (working as string);
+  const workingTreeDiffers = trackedAtHead && working !== undefined && working !== committed;
+  const truncated = text.length > PROJECT_DOC_MAX_BYTES;
+  return { ok: true, text: truncated ? text.slice(0, PROJECT_DOC_MAX_BYTES) : text, trackedAtHead, workingTreeDiffers, ...(truncated ? { truncated: true as const } : {}) };
+}
+
+/** Exactly as proposed in `ADR-0002#QST-READ-PROJECT-DOC-PROBE` Option D — committed governance & manifest files only, rejecting everything else outright rather than matching a glob. */
+const PROJECT_DOC_ALLOWLIST = ["CLAUDE.md", "AGENTS.md", "docs/inbox/CONVENTIONS.md", "package.json", ".mcp.json", ".pi/tribune.json"];
+
+function readProjectDoc(input: unknown, cwd: string): WitnessProbeResult {
+  const startedAt = Date.now();
+  if (!probeEnabled(cwd, "projectDocs")) {
+    return { ok: false, error: 'read_project_doc is disabled via .pi/tribune.json "probes.projectDocs": false', durationMs: Date.now() - startedAt };
+  }
+  const obj = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const requestedPath = typeof obj.path === "string" ? obj.path.replace(/^\.\//, "") : undefined;
+  if (requestedPath === undefined || !PROJECT_DOC_ALLOWLIST.includes(requestedPath)) {
+    return { ok: false, error: `read_project_doc only allows one of: ${PROJECT_DOC_ALLOWLIST.join(", ")}`, durationMs: Date.now() - startedAt };
+  }
+  const resolved = resolveRepoPath(obj.repoPath, cwd);
+  if (!resolved.ok) return { ok: false, error: resolved.error, durationMs: Date.now() - startedAt };
+  const read = readAtHeadWithWorkingTreeFlag(resolved.resolved, requestedPath);
+  if (!read.ok) return { ok: false, error: read.error, durationMs: Date.now() - startedAt };
+  return {
+    ok: true,
+    data: { path: requestedPath, text: read.text, trackedAtHead: read.trackedAtHead, workingTreeDiffers: read.workingTreeDiffers, ...(read.truncated ? { truncated: true } : {}), resolvedRepoPath: resolved.resolved },
+    durationMs: Date.now() - startedAt,
+  };
+}
+
+const JUSTFILE_CANDIDATE_NAMES = ["justfile", "Justfile"];
+
+function readJustfileAtHead(repoCwd: string): { ok: true; text: string } | { ok: false; error: string } {
+  for (const name of JUSTFILE_CANDIDATE_NAMES) {
+    const read = readAtHeadWithWorkingTreeFlag(repoCwd, name);
+    if (read.ok) return { ok: true, text: read.text };
+  }
+  return { ok: false, error: "no justfile (or Justfile) found at HEAD or in the working tree" };
+}
+
+/**
+ * Best-effort `justfile` recipe extraction — not a full Just-syntax
+ * parser (this is a read-only evidentiary probe, not an executor): a
+ * recipe header is a non-indented, non-comment line containing `:` whose
+ * first whitespace-delimited token matches `recipeName` (handles
+ * parameters and/or dependencies after it); its body is every
+ * immediately-following indented line; its doc/attribute lines are every
+ * consecutive `[...]`-bracketed line immediately above the header.
+ */
+function extractJustfileRecipe(content: string, recipeName: string): { header: string; body: string[]; docAttributes: string[] } | undefined {
+  const lines = content.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (/^[ \t]/.test(line) || line.trim().startsWith("#") || line.includes(":=")) continue;
+    const colonIdx = line.indexOf(":");
+    if (colonIdx === -1) continue;
+    const firstToken = line.slice(0, colonIdx).trim().split(/\s+/)[0];
+    if (firstToken !== recipeName) continue;
+    const docAttributes: string[] = [];
+    for (let j = i - 1; j >= 0; j--) {
+      const prev = (lines[j] ?? "").trim();
+      if (prev.startsWith("[") && prev.endsWith("]")) {
+        docAttributes.unshift(prev);
+        continue;
+      }
+      break;
+    }
+    const body: string[] = [];
+    for (let k = i + 1; k < lines.length && /^[ \t]/.test(lines[k] ?? ""); k++) {
+      body.push(lines[k] as string);
+    }
+    return { header: line, body, docAttributes };
+  }
+  return undefined;
+}
+
+function justfileRecipeGet(input: unknown, cwd: string): WitnessProbeResult {
+  const startedAt = Date.now();
+  if (!probeEnabled(cwd, "justfileRecipes")) {
+    return { ok: false, error: 'justfile_recipe_get is disabled via .pi/tribune.json "probes.justfileRecipes": false', durationMs: Date.now() - startedAt };
+  }
+  const obj = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
+  const recipe = typeof obj.recipe === "string" ? obj.recipe.trim() : "";
+  if (!recipe) return { ok: false, error: "justfile_recipe_get requires { recipe: string }", durationMs: Date.now() - startedAt };
+  const resolved = resolveRepoPath(obj.repoPath, cwd);
+  if (!resolved.ok) return { ok: false, error: resolved.error, durationMs: Date.now() - startedAt };
+  const justfile = readJustfileAtHead(resolved.resolved);
+  if (!justfile.ok) return { ok: false, error: justfile.error, durationMs: Date.now() - startedAt };
+  const found = extractJustfileRecipe(justfile.text, recipe);
+  if (!found) return { ok: false, error: `no recipe named "${recipe}" found in the justfile`, durationMs: Date.now() - startedAt };
+  let body = found.body.join("\n");
+  let truncated: true | undefined;
+  if (body.length > PROJECT_DOC_MAX_BYTES) {
+    body = body.slice(0, PROJECT_DOC_MAX_BYTES);
+    truncated = true;
+  }
+  return {
+    ok: true,
+    data: { recipe, header: found.header, docAttributes: found.docAttributes, body, ...(truncated ? { truncated: true } : {}), resolvedRepoPath: resolved.resolved },
+    durationMs: Date.now() - startedAt,
+  };
+}
+
 /** Idempotent: safe to call more than once (e.g. from tests and from `src/index.ts`). */
 export function registerBuiltinWitnessProbes(): void {
   registerWitnessProbe("path_stat", pathStat);
@@ -244,4 +400,13 @@ export function registerBuiltinWitnessProbes(): void {
   registerWitnessProbe("git_staged_files", gitStagedFiles);
   registerWitnessProbe("git_status_porcelain", gitStatusPorcelain);
   registerWitnessProbe("git_log_recent", gitLogRecent);
+  registerWitnessProbe("read_project_doc", readProjectDoc, {
+    description: `Read the committed (git HEAD) text of a governance/manifest file -- only one of: ${PROJECT_DOC_ALLOWLIST.join(", ")}. Flags "workingTreeDiffers": true if the Worker has since edited it locally without committing (ADR-0006 QST-SELF-LOOP: don't treat a Worker's own uncommitted edit to a rule file as independent authority for citing it). Capped at 4KB. Pass "repoPath" the same way as the git probes when the target repo isn't cwd.`,
+    parameters: { type: "object", properties: { path: { type: "string" }, repoPath: { type: "string" } }, required: ["path"] },
+  });
+  registerWitnessProbe("justfile_recipe_get", justfileRecipeGet, {
+    description:
+      'Read one named recipe\'s body and its [doc(...)] / attribute lines from the committed (git HEAD) justfile -- use this to verify a claim about what a "just <recipe>" call actually does/commits, instead of asking the Worker to paste it. Same working-tree-edit flag and self-loop caution as read_project_doc. Pass "repoPath" the same way as the git probes when the target repo isn\'t cwd.',
+    parameters: { type: "object", properties: { recipe: { type: "string" }, repoPath: { type: "string" } }, required: ["recipe"] },
+  });
 }
