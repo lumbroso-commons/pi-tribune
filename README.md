@@ -95,7 +95,7 @@ This package started as `pi-vigil`. `pi-vigil` is already published on npm by an
 **In the Pi ecosystem.** pi-tribune stands on Pi's own examples — `permission-gate`, `protected-paths`, and `confirm-destructive` showed that the harness wants guarding and sketched the hooks to do it. Prior guardrail extensions are monologic: one model family's rules, applied to itself. pi-tribune adds the cross-family second opinion, reality probes before trust, and a reviewable record. It composes with zero hard dependencies over Pi's `pi.events` bus with three sibling packages:
 
 - **`pi-gear`**: Appellate reviews run as ~50%-off batch jobs (`/tribune review --batch` / `--collect`), falling back honestly to synchronous 1× review if absent.
-- **`pi-soundings`**: the Magistrate can verify human-resolved `soundingId`s via `sounding_resolution_get` (`pi:soundings:query`) instead of trusting a Worker's bare claim.
+- **`pi-soundings`**: the Magistrate can verify human-resolved `soundingId`s via `sounding_resolution_get` and discover recent resolutions via `sounding_resolution_list` (`pi:soundings:query`), instead of trusting a Worker's bare claim. This channel returns a summary, not the full card: see [what the verification response carries—and omits](docs/integration/sounding-resolution-evidence.md) before relying on context-only authorization bounds.
 - **`pi-bearings`**: passively receives situational human-presence telemetry (`<situational_bearings>`) to calibrate interruption routing (`inquire` vs. `escalate`) with zero hot-path latency when absent.
 
 This package was also built after a survey of Pi's wider package ecosystem (`docs/adr/0001-*.md` §DOC) found real, relevant MIT-licensed prior art, and deliberately took inspiration from it rather than ignoring it:
