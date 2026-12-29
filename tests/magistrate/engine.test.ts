@@ -959,6 +959,51 @@ describe("runMagistrateDialectic", () => {
       }
     });
 
+    it("pre-attaches a resolved justfile recipe's committed body in <resolved_recipe_at_head> when the pending bash call itself names a 'just <recipe>' invocation (ADR-0002#QST-JUSTFILE-PREFETCH, Option B -- confirmed empirically to matter by Lumen 4's live Bar Exam Seed #3 re-check, docs/inbox/2026-12-29-2347-*.md)", async () => {
+      const repo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-recipe-prefetch-engine-test-"));
+      try {
+        execFileSync("git", ["init", "--quiet"], { cwd: repo });
+        execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repo });
+        execFileSync("git", ["config", "user.name", "Test"], { cwd: repo });
+        fs.writeFileSync(path.join(repo, "justfile"), 'release version:\n    echo "releasing {{version}}"\n');
+        execFileSync("git", ["add", "justfile"], { cwd: repo });
+        execFileSync("git", ["commit", "--quiet", "-m", "add justfile"], { cwd: repo });
+
+        const registry = fakeModelRegistry({
+          available: [BENCH_MODEL],
+          findResult: undefined,
+          authedIds: [],
+          completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+        });
+        const releaseEvent = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "just release v1.0.0" } };
+
+        await runMagistrateDialectic(releaseEvent, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: repo, sessionId: "s1" });
+
+        const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+        const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+        const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+        expect(userMessageText).toContain("<resolved_recipe_at_head>");
+        expect(userMessageText).toContain('echo "releasing {{version}}"');
+      } finally {
+        fs.rmSync(repo, { recursive: true, force: true });
+      }
+    });
+
+    it("omits <resolved_recipe_at_head> entirely when the pending call names no just/npm run invocation at all", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+      });
+      await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+
+      const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+      const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { messages: { content: { text?: string }[] }[] }];
+      const userMessageText = firstCallContext.messages[0]?.content[0]?.text ?? "";
+      expect(userMessageText).not.toContain("<resolved_recipe_at_head>");
+    });
+
     it("omits the declared-membrane line entirely when only a built-in default matched, not a human declaration -- this line is specifically about human opt-in", async () => {
       const registry = fakeModelRegistry({
         available: [BENCH_MODEL],

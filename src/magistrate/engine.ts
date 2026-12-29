@@ -21,6 +21,7 @@ import type { DocketCase } from "./docket.ts";
 import { BEARINGS_STUB_TEXT, bootstrapBearingsTurn, buildSituationalBearingsText, getCachedBearingsTurn, resolveBearingsDisplayMode, setMagistrateBearingsToggle } from "./bearings-contract.ts";
 import { declaredRadiusFor, loadMembranes, matchedDeclaredMembrane, maxRadius } from "./membranes.ts";
 import { buildPlaceSystemText, computePlaceHeader, extractCdTargets } from "./place.ts";
+import { buildResolvedRecipeAtHeadText } from "./recipe-prefetch.ts";
 import type { PlaceHeader } from "./place.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
 import { queryRecentSoundingResolutions, querySoundingResolution, SOUNDING_RESOLUTION_GET_PROBE, SOUNDING_RESOLUTION_LIST_PROBE } from "./soundings-contract.ts";
@@ -360,6 +361,13 @@ export async function runMagistrateDialectic(
   // rationale for keeping it out of the cached system prompt).
   const pendingCommand = event.toolName === "bash" && typeof event.input === "object" && event.input !== null ? (event.input as Record<string, unknown>).command : undefined;
   const cdTargets = typeof pendingCommand === "string" ? extractCdTargets(pendingCommand) : [];
+  // ADR-0002#QST-JUSTFILE-PREFETCH, Option B: when the pending command
+  // itself already names a "just <recipe>" / "npm run <script>"
+  // invocation, pre-attach its committed body deterministically so the
+  // Magistrate never has to spend a 2nd LLM round-trip fetching it via
+  // justfile_recipe_get -- confirmed empirically to matter (Lumen 4's
+  // live Bar Exam Seed #3 re-check, docs/inbox/2026-12-29-2347-*.md).
+  const resolvedRecipeAtHeadText = typeof pendingCommand === "string" ? buildResolvedRecipeAtHeadText(pendingCommand, options.cwd) : undefined;
   // ADR-0007 QST-PROPORTIONALITY-FLOOR, Option D: the declared floor,
   // composed from project/default membranes and (for read-shaped tools)
   // the boundary-read in-territory check -- a per-call fact, like
@@ -403,6 +411,7 @@ export async function runMagistrateDialectic(
             declaredRadius,
             ...(matchedMembrane ? { declaredMembraneName: matchedMembrane.name, declaredMembranePosture: matchedMembrane.posture } : {}),
             ...(situationalBearingsText ? { situationalBearingsText } : {}),
+            ...(resolvedRecipeAtHeadText ? { resolvedRecipeAtHeadText } : {}),
           }),
         },
       ],

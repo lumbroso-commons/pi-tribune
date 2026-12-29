@@ -285,7 +285,7 @@ const PROJECT_DOC_MAX_BYTES = 4096;
  * this whole rewrite exists to close (a real bug caught live testing
  * this rewrite against `pi-soundings`' own, larger-than-4KB justfile).
  */
-function readAtHeadRaw(repoCwd: string, relPath: string): { ok: true; text: string; trackedAtHead: boolean; workingTreeDiffers: boolean } | { ok: false; error: string } {
+export function readAtHeadRaw(repoCwd: string, relPath: string): { ok: true; text: string; trackedAtHead: boolean; workingTreeDiffers: boolean } | { ok: false; error: string } {
   let committed: string | undefined;
   try {
     committed = execFileSync("git", ["show", `HEAD:${relPath}`], { cwd: repoCwd, timeout: GIT_TIMEOUT_MS, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
@@ -377,7 +377,7 @@ function renderJustExprNode(node: unknown): string {
 }
 
 /** One `body` line from the dump is an array of segments: a plain string (literal shell text) or an array of expression nodes (one `{{...}}` interpolation). */
-function renderJustBodyLine(segments: unknown): string {
+export function renderJustBodyLine(segments: unknown): string {
   if (!Array.isArray(segments)) return "";
   return segments
     .map((segment) => {
@@ -389,20 +389,20 @@ function renderJustBodyLine(segments: unknown): string {
 }
 
 /** One `[key]` / `[key('value')]`-shaped attribute, reconstructed from the dump's `{ key: value }` object form (never the literal bracketed source text — `just` doesn't echo that back, only the parsed key/value). */
-function renderJustAttribute(attr: Record<string, unknown>): string {
+export function renderJustAttribute(attr: Record<string, unknown>): string {
   const [key, value] = Object.entries(attr)[0] ?? ["", undefined];
   if (value === true || value === null || value === undefined) return `[${key}]`;
   if (typeof value === "string") return `[${key}('${value}')]`;
   return `[${key}(${JSON.stringify(value)})]`;
 }
 
-interface JustDumpParameter {
+export interface JustDumpParameter {
   name: string;
   default: unknown;
   export?: boolean;
 }
 
-interface JustDumpRecipe {
+export interface JustDumpRecipe {
   name: string;
   doc: string | null;
   attributes?: Array<Record<string, unknown>>;
@@ -425,7 +425,7 @@ interface JustDumpRecipe {
  * hour" — `just` already knows how to parse itself, and the old
  * hand-rolled version had a real blank-line truncation bug besides).
  */
-function dumpJustfileAtHead(repoCwd: string): { ok: true; recipes: Record<string, JustDumpRecipe>; workingTreeDiffers: boolean } | { ok: false; error: string } {
+export function dumpJustfileAtHead(repoCwd: string): { ok: true; recipes: Record<string, JustDumpRecipe>; workingTreeDiffers: boolean } | { ok: false; error: string } {
   const read = readJustfileAtHead(repoCwd);
   if (!read.ok) return read;
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-justfile-dump-"));
