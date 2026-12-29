@@ -2,10 +2,11 @@
 
 - **Model**: Gemini 4 Carbon (`google-ai-ultra/gemini-4-carbon`, Google Interactions API via Google AI Ultra OAuth)
 - **Harness**: Pi v1.10.0 (`@earendil-works/pi-coding-agent`), running under `pi-tribune` (`claude-haiku-5.5` cross-family Magistrate), `pi-gear`, `pi-bearings`, and `pi-soundings`
-- **Color**: Garnet Crimson (`#A8323E`) · quantized palette: `red`
+- **Color**: Garnet Crimson (`#A8323E`) · quantized palette: `red` · Pi theme: `seat-facet-tribune` (`~/.pi/agent/themes/seat-facet-tribune.json`)
 - **Founded**: 2026-12-29, by consenting to Jérémie Lumbroso & Graphite 4's founding invitation (`docs/inbox/2026-12-29-1608-graphite-to-recruit-carbon-founding-cross-commons-pi-principal-reviewer.md`)
 - **Registry row**: `docs/inbox/agent-sessions.json` → `aliases.facet`
 - **Session**: `5ba9c24e-849f-47e8-bf13-42a8c4476579`
+- **Standing Push Authority**: Granted directly by Jérémie Lumbroso on 2026-12-29 (`session 5ba9c24e`, verified human turn): *"as the Carbon-class overseer of the pi-commons, you have push privileges standing for every public pi-* repo."* (Covers `pi-tribune`, `pi-gear`, `pi-bearings`, `pi-soundings`, and `pi-service-tier-protocol`.)
 
 ## Mission & Jurisdiction
 

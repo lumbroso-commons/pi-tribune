@@ -272,7 +272,9 @@
           "--session-id",
           "{uuid}",
           "--model",
-          "{model}"
+          "{model}",
+          "--use-theme",
+          "seat-facet-tribune"
         ],
         "busy_marker": " Working ──",
         "prompt_prefix": "",
