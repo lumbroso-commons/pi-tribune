@@ -595,3 +595,5 @@
 {"schema":"error-record/2","ts":"2026-12-29T18:56:41.761Z","source":"bellboard","kind":"deferred","message":"roster poll deferred at load 77","extensionVersion":"0.0.18","payload":{"load":76.509765625,"cause":"slowed under load"}}
 {"schema":"error-record/2","ts":"2026-12-29T19:37:42.171Z","source":"bellboard","kind":"deferred","message":"roster poll deferred at load 64","extensionVersion":"0.0.18","payload":{"load":63.50537109375,"cause":"slowed under load"}}
 {"schema":"error-record/2","ts":"2026-12-29T20:07:42.434Z","source":"bellboard","kind":"deferred","message":"roster poll deferred at load 89","extensionVersion":"0.0.18","payload":{"load":89.05029296875,"cause":"slowed under load"}}
+{"schema":"error-record/2","ts":"2026-12-29T20:38:12.816Z","source":"bellboard","kind":"deferred","message":"roster poll deferred at load 125","extensionVersion":"0.0.18","payload":{"load":124.630859375,"cause":"slowed under load"}}
+{"schema":"error-record/2","ts":"2026-12-29T21:08:13.137Z","source":"bellboard","kind":"deferred","message":"roster poll deferred at load 90","extensionVersion":"0.0.18","payload":{"load":90.30029296875,"cause":"slowed under load"}}
