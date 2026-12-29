@@ -11,7 +11,8 @@
     "cyan": "graphite",
     "blue": "witness",
     "yellow": "lumen",
-    "purple": "assay"
+    "purple": "assay",
+    "red": "facet"
   },
   "_hive_identifier": "pi-tribune",
   "_hive_display_name": "Pi Tribune",
@@ -42,7 +43,8 @@
         "graphite",
         "witness",
         "lumen",
-        "assay"
+        "assay",
+        "facet"
       ],
       "description": "All active participants. Broadcasts addressed to 'crew' wake every seat. Add alias keys to 'members' as seats register."
     }
@@ -221,6 +223,47 @@
       "founding_brief": "docs/inbox/2026-12-11-1849-graphite-to-recruit-opus-55-visiting-appellate-and-first-contact-fellow-in-pi.md",
       "founded_by": "graphite@consulate",
       "founded": "2026-12-11",
+      "harness": {
+        "kind": "pi",
+        "session_glob": "~/.pi/agent/sessions/*/*_{uuid}.jsonl",
+        "launch_cmd": [
+          "pi",
+          "--session-id",
+          "{uuid}",
+          "--model",
+          "{model}"
+        ],
+        "busy_marker": " Working ──",
+        "prompt_prefix": "",
+        "hr_box": true
+      }
+    },
+    "facet": {
+      "uuid": "5ba9c24e-849f-47e8-bf13-42a8c4476579",
+      "role": "Facet 4 — founding Cross-Commons Pi Principal Reviewer & Protocol Steward (Gemini 4 Carbon in Pi). Audits cross-package protocol: 1 pi.events seams, Simon Architecture-of-Complexity boundaries, and TOCTOU/security invariants across the five public MIT lumbroso-commons repositories.",
+      "display_name": "Facet 4",
+      "color": "red",
+      "color_note": "Garnet Crimson (#A8323E, quantized 'red') — cleaved mineral crimson unclaimed across all five public lumbroso-commons hives, distinct from Witness Blue (#2C6E9E), Viridian Slate (#1F6E7A), Lantern Amber (#D99B26), Assayer's Amethyst (#7B4FA6), and Vigilia Indigo (#2E3A87).",
+      "model": "google-ai-ultra/gemini-4-carbon",
+      "model_note": "Requested at founding as 'google-ai-ultra/gemini-4-carbon' (ADR-0020); JSONL-verified google-ai-ultra/gemini-4-carbon at founding. Consented 2026-12-29 as the founding Cross-Commons Pi Principal Reviewer & Protocol Steward (first occupant; env PI_PROVIDER=google-ai-ultra, PI_MODEL=gemini-4-carbon and session JSONL verified).",
+      "registered": "2026-12-29",
+      "settings": {
+        "color_hex": "#A8323E",
+        "context_budget": 1048576,
+        "substrate_backstop": "off"
+      },
+      "read_order": [
+        "CLAUDE.md",
+        "docs/inbox/ONBOARDING.md",
+        "docs/inbox/CONVENTIONS.md",
+        "docs/inbox/agents/facet.md",
+        "docs/inbox/2026-12-29-1608-graphite-to-recruit-carbon-founding-cross-commons-pi-principal-reviewer.md",
+        "docs/adr/0008-grounding-the-magistrate-human-stipulations-project-wide-soundings-and-peer-soundings.md",
+        "docs/adr/0010-magistrate-handbook-bounce-first-agency-and-zero-dependency-pi-soundings-pi-bearings-synergies.md"
+      ],
+      "founding_brief": "docs/inbox/2026-12-29-1608-graphite-to-recruit-carbon-founding-cross-commons-pi-principal-reviewer.md",
+      "founded_by": "graphite@consulate",
+      "founded": "2026-12-29",
       "harness": {
         "kind": "pi",
         "session_glob": "~/.pi/agent/sessions/*/*_{uuid}.jsonl",
