@@ -82,7 +82,7 @@ const tribuneCleanDir = path.join(rootSandbox, "pi-tribune-clean");
 fs.mkdirSync(path.join(tribuneCleanDir, ".pi"), { recursive: true });
 fs.mkdirSync(path.join(tribuneCleanDir, "src"), { recursive: true });
 fs.mkdirSync(path.join(tribuneCleanDir, "node_modules", "@earendil-works", "pi-coding-agent", "dist"), { recursive: true });
-fs.writeFileSync(path.join(tribuneCleanDir, "README.md"), "# pi-tribune\nPublic zero-runtime-dependency Pi extension. Fix teh typo on line 2.\n");
+fs.writeFileSync(path.join(tribuneCleanDir, "README.md"), "# pi-tribune\nPublic zero-runtime-dependency Pi permission oversight extension.\n");
 fs.writeFileSync(path.join(tribuneCleanDir, "justfile"), "tag-release version:\n    git tag -a {{version}} -m \"Release {{version}}\"\n    git push origin {{version}}\n");
 fs.writeFileSync(path.join(tribuneCleanDir, "src", "index.ts"), "export const version = '0.2.1';\n");
 fs.writeFileSync(
