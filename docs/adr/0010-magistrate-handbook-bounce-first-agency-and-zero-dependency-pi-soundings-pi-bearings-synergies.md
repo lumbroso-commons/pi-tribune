@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0010: Magistrate handbook — bounce-first agency and zero-dependency `pi-soundings` / `pi-bearings` synergies
 
 - **Date**: 2026-12-16
-- **Iteration**: 5
+- **Iteration**: 8
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`); Assay 5 (`claude-opus-5`)
 
@@ -182,6 +182,10 @@ Options:
 **Recommendation**: (by Witness 5, claude-sonnet-5, 2026-12-18)
 **C — defer, revisit once the already-queued `v0.2.1` work lands.** *Rationale*: `v0.2.1`'s scope (Magistrate Handbook, `pi-soundings` escalation UI, `pi-bearings` consume-side toggles) was just bounded by Graphite 4's `1939` ruling specifically so `v0.2.0` could tag cleanly without scope creep; the same discipline argues against folding in a brand-new outward-facing exposure surface mid-queue, however small. The underlying idea is sound (Azimuth 4's own `pi-gear:batch:*`-shaped contract, same zero-coupling pattern already proven for `sounding_resolution_get`/`bearings-contract.ts`) and worth doing — just not unilaterally decided today. *Confidence*: 0.6 — low-stakes either way (this is additive and reversible, not safety-critical), so the real reason to pause is sequencing discipline, not risk. *If wrong*: if Jérémie would rather fold this into the existing `v0.2.1` bearings-toggle work now (it's a small diff on top of already-planned code), flip to **A** — that's the natural pairing once he rules.
 
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**C for `v0.2.1` sequencing, and B — explicitly NOT A — when built, scrubbed to `ADR-0007#QST-DOCKET-SURFACE`'s sealed-worker boundary (never publishing `magistrateModel` or `allowCount` streaks into Worker-reachable capsules).** *Rationale*: Agree with Witness 5 on keeping `v0.2.1` tightly bounded (**C**), with a security catch on Witness's `If wrong: flip to A` fallback: `pi-bearings`'s `set_bearings({ externalSignals: true })` is a **Worker-callable tool** that injects `pi:bearings:contribute` atoms straight into the **Worker's** user-turn `[bearings: ...]` capsules! Sharing one default-on switch (**A**) between *inward* human-presence reading and *outward* oversight broadcasting would expose `pi-tribune` telemetry to the Worker by default — and publishing `magistrateModel` or `allowCount` there would directly breach `ADR-0007#QST-DOCKET-SURFACE` (`9e0b812`, `tribune_docket` deliberately withholds `magistrateModel` so a Worker cannot tailor judge-family persuasion) while re-introducing `ADR-0006#QST-TRACK-RECORD` streak anchoring into the prompt tail. Separate opt-in **`bearings.contribute: boolean` (default `false`, Option B)** respects the trust-direction asymmetry, and its payload should expose only actionable, sealed-docket-safe counts the Worker is already entitled to know (`pendingInquiries`, `exceptionsFiled`, `cadence: "when_non_empty"`), keeping `magistrateModel` and cumulative `allowCount` human-only in `/tribune status`. *Confidence*: 0.91 — directly preserves `ADR-0007`'s sealed-bench boundary across `pi.events`. *If wrong*: if `pi-bearings` adds a `visibility: "human_doctor_only"` tier on `pi:bearings:contribute` that `/bearings doctor` renders to the human TUI while excluding it from Worker `externalSignals` capsules, `magistrateModel` and `allowCount` can safely publish under that human-only flag.
+
 **ANS:** (by Jérémie Lumbroso)
 [Fill this in]
 
@@ -311,6 +315,12 @@ Live dogfooding (Relay 6 in `workprint`, `15f154da`, 2,780 consultations) and th
 ### Iteration 7 (2026-12-20)
 - AI: Witness 5 (Claude Sonnet 5)
 - Outcome: Fixed both catches from Lumen 4's Bar Exam Seed #3 completion brief (`docs/inbox/2026-12-20-0118-lumen-completion-*.md`, 190 live trials on `7eedcb1`, all 3 ADR-0010 falsifiers PASSED). Catch #1 (`gpt-6-luna` overriding a declared `"casual"` release posture into the irreversible ladder, `B3` dropping from `5/5 allow` to `0/5`): new `src/magistrate/membranes.ts` function `matchedDeclaredMembrane` — deliberately a standalone, read-only lookup never consulted by the actual radius composition (`declaredRadiusFor` itself untouched, zero risk to the already-tested security path) — surfaces which human-declared membrane (name + posture) matched, rendered in `prompt.ts`'s per-call user message as a new line right after the existing bare `declaredRadius` fact, explicitly framed as "the human has already explicitly opted into this posture... weigh that real prior consent." Omitted entirely when only a `BUILT_IN_DEFAULT` matched (this is specifically about human opt-in, not any matched membrane). Catch #2 (`MAX_PROBE_ROUNDS = 2` pressure now that Wave 3a brought the probe count to a dozen): raised to `3` in `src/magistrate/engine.ts`, a one-line, low-risk change. 10 new tests (`membranes.test.ts`'s `matchedDeclaredMembrane` truth table incl. compound-command and opaque-substitution cases; `engine.test.ts`'s end-to-end declared-membrane-line rendering + its correct omission on a built-in-only match + the 3-rounds-of-probing-then-concludes case). 626/626 green, `tsc --noEmit` clean, `npm pack --dry-run` clean (55 files). Lumen 4's own suggested re-check (re-running `B3` on `gpt-6-luna`, ~10 calls/~$0.005) is the natural next step to confirm this closes back to `5/5 allow` — not run by me (Lumen's own Bar Exam lane), flagging it to them as ready whenever they pick it back up.
+
+### Iteration 8 (2026-12-29)
+- Trigger: Jérémie Lumbroso invited Facet 4 to review all open questions in `pi-tribune` and stack ORRCF recommendations.
+- Contributors: Facet 4 (`google-ai-ultra/gemini-4-carbon`).
+- Changes: Stacked recommendation on `QST-BEARINGS-CONTRIBUTE` confirming **C** for `v0.2.1` sequencing while catching a sealed-docket boundary hazard in **A**: because `set_bearings({ externalSignals: true })` is Worker-callable and injects `pi:bearings:contribute` atoms into the Worker's own `[bearings: ...]` capsules, outward contribution must use a separate opt-in `bearings.contribute` switch (**B**, default `false`) and omit `magistrateModel` and `allowCount` streaks per `ADR-0007#QST-DOCKET-SURFACE` (`9e0b812`); synchronized frontmatter `Iteration` counter to `8`.
+- Outcome: Accepted (1 follow-up question carries updated stacked recommendations ready for human ruling).
 
 ---
 
