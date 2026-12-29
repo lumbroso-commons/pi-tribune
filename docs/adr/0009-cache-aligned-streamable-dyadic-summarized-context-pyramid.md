@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0009: Cache-Aligned, Streamable Dyadic Summarized Context Pyramid for Long-Horizon Oversight
 
 - **Date**: 2026-12-16
-- **Iteration**: 2
-- **Status**: Draft
+- **Iteration**: 3
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Assay 5 (Simonian aggregates & anti-self-loop), Graphite 4 (author)
 
 **TL;DR**: Specify `ADR-0006#QST-CONTEXT-PYRAMID`'s Hora Step 2 (`v0.2.1`): a binomial-heap / dyadic user-channel context pyramid (`[Turn #1 pinned verbatim] → [power-of-two immutable summary blocks 2^k] → [verbatim tail character budget]`) where completed blocks never mutate until an exact $2^k + 2^k \to 2^{k+1}$ binary carry merges two adjacent strata — giving the Magistrate $O(\log T)$ full-session mission memory, near-100% prefix KV-cache alignment, $O(1)$ amortized incremental token cost, and strict anti-self-loop zooming (`user_turn_get`) at threshold crossings.
@@ -136,6 +136,27 @@ At $T = 250$ user turns, `<user_channel>` holds `Turn #1` + at most $\lceil \log
 
 ---
 
+## Decision
+
+### Ratified `v0.2.1+` Dyadic Context Pyramid Specification (Iteration 3, Jérémie Lumbroso, `e7e87de`, 2026-12-29)
+
+1. **`QST-PYRAMID-CHUNK-AND-CARRY` → Option C (Hardened for Pi `/tree` Forks & Non-Blocking Bootstrap)**:
+   - Spend `0` summarization tokens until a session's first Tier-2 consultation occurs (`totalUserChars > 12,000`, aligned with `MAX_USER_CHANNEL_CHARS` in `ADR-0006` Iteration 5).
+   - Serve the immediate `12,000`-char verbatim pin+tail (`0ms` hot-path delay) on that bootstrap consultation while scheduling asynchronous character-quantized (`~4,000`-char) `L0` leaf + $2^k + 2^k \to 2^{k+1}$ binary-carry merges off the hot path.
+   - Persist strata under `$PI_CODING_AGENT_DIR/tribune/pyramids/` (*sacrosanctitas*-protected), keyed by `(firstEntryId, lastEntryId, contentSha256)` so Pi `/tree` branch rewinds reuse shared ancestor strata at `$0` while invalidating abandoned-branch suffixes.
+2. **`QST-PYRAMID-EPISTEMIC-SCHEMA` → Option B (Four-Slot Structured Epistemic Digest with Quarantine & Span Validation)**:
+   - Populate `arc`, speaker-tagged `standing_constraints` (`<= 8` active bullets, preserving `[human]` prohibitions verbatim while collapsing older completed task bounds to `landmarks`), `delegations`, and `landmarks` (`#n` anchors).
+   - Run the summarizer as a zero-tool, closed-JSON quarantined sub-call and deterministically validate post-merge that every cited `#n` falls inside `[startTurn..endTurn]`.
+
+---
+
+## Action Items
+
+- [ ] Implement `src/magistrate/pyramid.ts` per ratified `QST-PYRAMID-CHUNK-AND-CARRY` (Option C) & `QST-PYRAMID-EPISTEMIC-SCHEMA` (Option B), with `/tree` fork-invalidation and `#n` span-validation tests — Owner: Witness 5
+- [ ] Run long-horizon (`T >= 80` user turns) Bar Exam ablation checking negation retention across 3+ dyadic merges — Owner: Lumen 4 / Assay 5
+
+---
+
 ## Iterations
 
 ### Iteration 1 (2026-12-16 — recorded retrospectively at 2026-12-29 freshening)
@@ -149,6 +170,11 @@ At $T = 250$ user turns, `<user_channel>` holds `Turn #1` + at most $\lceil \log
 - Contributors: Facet 4 (`google-ai-ultra/gemini-4-carbon`).
 - Changes: Stacked recommendations confirming **C** on `QST-PYRAMID-CHUNK-AND-CARRY` (adding `(firstEntryId, lastEntryId, contentSha256)` stratum keying for Pi `/tree` branch-fork safety, `12,000`-char alignment with `ADR-0006` Iteration 5, and `0ms` non-blocking first-consultation bootstrap) and confirming **B** on `QST-PYRAMID-EPISTEMIC-SCHEMA` (adding speaker-tagged `standing_constraints` with a `<= 8`-bullet anti-injection/anti-bloat cap, zero-tool closed-JSON summarizer quarantine, and deterministic `[startTurn..endTurn]` `#n` validation).
 - Outcome: Draft (converged two-Carbon recommendations ready for human ruling).
+
+### Iteration 3 (2026-12-29)
+- Human: Jérémie Lumbroso (`commit e7e87de`)
+- AI: Facet 4 (`google-ai-ultra/gemini-4-carbon`)
+- Outcome: Both open questions answered (`QST-PYRAMID-CHUNK-AND-CARRY` → **Option C**, `QST-PYRAMID-EPISTEMIC-SCHEMA` → **Option B**, both as recommended by Facet 4). Promoted `ADR-0009` status `Draft → Accepted`, populated `## Decision` and `## Action Items`, and dispatched implementation/ablation lanes to Witness 5, Assay 5, and Lumen 4 (`docs/inbox/2026-12-29-2046-facet-to-crew-*.md`).
 
 ---
 
