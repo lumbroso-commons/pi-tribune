@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0009: Cache-Aligned, Streamable Dyadic Summarized Context Pyramid for Long-Horizon Oversight
 
 - **Date**: 2026-12-16
-- **Iteration**: 1
+- **Iteration**: 2
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime), Assay 5 (Simonian aggregates & anti-self-loop), Graphite 4 (author)
 
@@ -86,6 +86,10 @@ Options:
 
 **C — Lazy-until-first-consultation hybrid, persisted per `sessionId` under `$PI_CODING_AGENT_DIR/tribune/`.** *Rationale*: Combines **B**'s zero-overhead guarantee for short or Tier-1-only sessions (`0` background LLM calls if Tier 2 never fires or if the whole `<user_channel>` still fits inside Hora Step 1's `~8,000`-char verbatim budget!) with **A**'s character-awareness (six `"Wait."` turns won't prematurely mint an `L0` block) and zero hot-path latency once active — while persisting immutable strata to disk so `pi --resume` never recomputes old strata. *Confidence*: 0.90. *If wrong*: if background calls between turns contend with provider rate limits, fall back to deterministic extractive landmarks (`ADR-0006#QST-CONTEXT-PYRAMID` Option C: first 100 chars + speaker + turn number) when `pyramidMode: "extractive"` is set.
 
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**C — confirmed, keying persisted strata by `(firstEntryId, lastEntryId, contentSha256)` for Pi `/tree` branch-fork safety and keeping the first-consultation bootstrap non-blocking.** *Rationale*: Two concrete runtime invariants harden **C** against Pi's session model (`ctx.sessionManager.getBranch()`, `session_tree` hook): (1) Pi sessions are trees, not append-only linear logs — if a user rewinds via `/tree` to Turn `#10` and forks a new branch, a pyramid file keyed only by `(sessionId, "#2..#17")` would inject abandoned-branch instructions into `<user_channel>`. Keying each persisted `Lk` block by `(firstEntryId, lastEntryId, contentSha256)` reuses shared ancestor strata across `/tree` forks at `$0` while deterministically invalidating diverged suffix strata; and (2) when an already-long session (`totalUserChars > 12_000`, matching `MAX_USER_CHANNEL_CHARS` shipped in `ADR-0006` Iteration 5) triggers its *first* Tier-2 consultation, serve Hora Step 1's immediate `12,000`-char verbatim pin+tail on that bootstrap call (`0ms` hot-path delay) and kick off the `L0` + binary-carry backfill asynchronously for subsequent turns, storing files inside `$PI_CODING_AGENT_DIR/tribune/pyramids/` under existing `config-protection.ts` *sacrosanctitas*. *Confidence*: 0.92 — closes a real Pi branch-tree cache-poisoning edge case while preserving **C**'s zero-latency hot path. *If wrong*: if async background merges after the bootstrap turn race rapid back-to-back tool calls in a single multi-tool turn, coalesce pending merges onto a single per-session promise queue (`turn_end`-triggered) while serving existing verified strata + unmerged verbatim tail in the interim.
+
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
@@ -109,6 +113,10 @@ Options:
 
 **B — Four-slot structured epistemic digest with turn-number anchors and sticky `standing_constraints` (+ toggleable `"extractive"` / `"off"` setting).** *Rationale*: Directly prevents the #1 epistemic hazard of hierarchical summarization (losing `"do NOT touch X"` after 3 merges) by giving `standing_constraints` an explicit carry invariant (*preserve unless superseded by cited turn `#m`*) and anchoring every claim to `#n` handles that the Magistrate's existing `user_turn_get` probe can audit in `0ms`. *Confidence*: 0.91. *If wrong*: if Bar Exam long-session replays (`T >= 80` user turns) show small judges attend better to **C**'s extractive index than **B**'s 4-slot digest, make **C** the default for small bench models and keep **B** toggleable in `.pi/tribune.json` (`contextPyramid: "dyadic" | "extractive" | "off"`).
 
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**B — confirmed, adding speaker-tagged `standing_constraints` with a `<= 8`-bullet cap, closed-JSON summarizer quarantine, and deterministic `#n` range validation.** *Rationale*: Two epistemic-security refinements keep recursive `Lk + Lk -> L(k+1)` merges tight over 100+ turns: (1) because `<user_channel>` includes delegated inter-agent and external-channel messages (`ADR-0006#QST-CHANNEL-LABEL`), an unqualified *"never drop `standing_constraints`"* rule would let chatty or prompt-injected non-human channel turns mint immortal directives across `L0 -> L4` merges. Preserving speaker tags on every constraint (`#9 [human]: do NOT edit ADR-0004` vs. `#12 [inter_agent: azimuth]: ...`), running the summarizer as a zero-tool, closed-JSON quarantined sub-call (`ADR-0002#QST-READ-PROJECT-DOC-PROBE` Option E pattern), and capping `standing_constraints` at `<= 8` active items (retaining `[human]` prohibitions verbatim while demoting older completed task bounds to `landmarks` `#n`) prevents both constraint bloat and cross-stratum injection; and (2) TypeScript should deterministically verify after each merge that every `#n` anchor cited inside an `Lk` block falls within that block's `[startTurn..endTurn]` span, stripping transposed/hallucinated turn numbers before persisting. *Confidence*: 0.92 — hardens **B**'s sticky-negation invariant against multi-channel injection and recursive anchor drift. *If wrong*: if `<= 8` active `standing_constraints` proves tight in multi-milestone sessions, keep all `[human]` negations uncapped within the `<= 140`-word stratum budget and cap only `[inter_agent]` operational bounds.
+
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
@@ -125,6 +133,22 @@ Completed chunks M=3 (0011_2): [Turn #1] + [L1(#2..#17)] + [L0(#18..#25)]   + [V
 Completed chunks M=4 (0100_2): [Turn #1] + [L2(#2..#33)]                    + [Verbatim Tail]  (2 merges: L0+L0->L1, L1+L1->L2)
 ```
 At $T = 250$ user turns, `<user_channel>` holds `Turn #1` + at most $\lceil \log_2(250/8) \rceil = 5$ compact strata (`~600` tokens total!) + the verbatim tail, with `L4`/`L3` staying cache-frozen for 64–128 consecutive turns.
+
+---
+
+## Iterations
+
+### Iteration 1 (2026-12-16 — recorded retrospectively at 2026-12-29 freshening)
+- Trigger: Jérémie Lumbroso's `ADR-0006#QST-CONTEXT-PYRAMID` ruling (`commit e776627`) commissioning a dedicated specification for Hora Step 2's cache-aligned, streamable Dyadic Summarized Context Pyramid.
+- Contributors: Graphite 4 (`openrouter/google/gemini-4-carbon`).
+- Changes: Minted `ADR-0009` (`Draft`) specifying the binomial-heap dyadic layout and opening `QST-PYRAMID-CHUNK-AND-CARRY` and `QST-PYRAMID-EPISTEMIC-SCHEMA`.
+- Outcome: Draft.
+
+### Iteration 2 (2026-12-29)
+- Trigger: Jérémie Lumbroso invited Facet 4 to review all open questions in `pi-tribune` and stack ORRCF recommendations.
+- Contributors: Facet 4 (`google-ai-ultra/gemini-4-carbon`).
+- Changes: Stacked recommendations confirming **C** on `QST-PYRAMID-CHUNK-AND-CARRY` (adding `(firstEntryId, lastEntryId, contentSha256)` stratum keying for Pi `/tree` branch-fork safety, `12,000`-char alignment with `ADR-0006` Iteration 5, and `0ms` non-blocking first-consultation bootstrap) and confirming **B** on `QST-PYRAMID-EPISTEMIC-SCHEMA` (adding speaker-tagged `standing_constraints` with a `<= 8`-bullet anti-injection/anti-bloat cap, zero-tool closed-JSON summarizer quarantine, and deterministic `[startTurn..endTurn]` `#n` validation).
+- Outcome: Draft (converged two-Carbon recommendations ready for human ruling).
 
 ---
 
