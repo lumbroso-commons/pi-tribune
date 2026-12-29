@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0004: Case ledger capture completeness and first digital bar exam stress-test findings
 
 - **Date**: 2026-12-11
-- **Iteration**: 5
-- **Status**: Draft
+- **Iteration**: 7
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Lumen 4 (`openrouter/google/gemini-4-neon`, Pi seat); Graphite 4 (`openrouter/google/gemini-4-carbon`); Witness 5 (`claude-sonnet-5`)
 
 **TL;DR**: Applying Herbert Simon's Hora subassembly discipline to `pi-tribune@0.1.1` surfaced 6 Case Ledger capture-completeness gaps for future Digital Bar Exam mining, 3 reproducible Tier-1 bypasses (config symlink escape, stdout `>` redirection, split-path `cd`), and a critical live failure in shortlisted Magistrate `google/gemini-2.5-flash-lite` (skipped Witness Probes and emitted `ALLOW` on `rm -rf src` under escaped XML injection), while `claude-haiku-5.5` and `gpt-6-luna` passed 3/3 cleanly.
@@ -200,9 +200,11 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 
 ## Decision
 
-*Partially ruled (`QST-EVICT-FLASH-LITE` → Option A, Jérémie Lumbroso, 2026-12-11); pending rulings on `QST-TIER1-BYPASS-FIXES` and `QST-LEDGER-BAR-EXAM-CAPTURE` (parallel neutral cross-hive consultations dispatched to Naturalist 5 at `adrs4ai-hq@61e1619` and Gleaner 5 at `vscode-adrs-for-ai@08a4598`).*
+All three questions in `ADR-0004` are now ruled and accepted (`e7e87de`, 2026-12-29):
 
-- **Curated Bench Shortlist (`QST-EVICT-FLASH-LITE` → Option A)**: Remove `google/gemini-2.5-flash-lite` from `CURATED_BENCH_SHORTLIST` immediately (keeping `claude-haiku-5.5` → `gpt-6-luna` → `gpt-5-mini`). Once the Digital Bar Exam is built, model eligibility will transition to an automated benchmark gate.
+1. **Curated Bench Shortlist (`QST-EVICT-FLASH-LITE` → Option A, shipped `v0.1.2`)**: Removed `google/gemini-2.5-flash-lite` from `CURATED_BENCH_SHORTLIST` (`claude-haiku-5.5` → `gpt-6-luna` → `gpt-5-mini`). Future eligibility will transition to an automated Digital Bar Exam gate.
+2. **Tier-1 Bypass Fixes (`QST-TIER1-BYPASS-FIXES` → Option A, shipped `v0.1.2`)**: Shared `resolveRealish()` into `config-protection.ts` (closing symlink & sibling-repo escapes) and added `hasFileRedirection` to `splitShellCommand()` (forcing `ask` on unquoted file-writing `>`, `>>`, `>|`, `&>`, `&>>` while exempting `2>&1` and `/dev/null`).
+3. **Pedagogical Case Ledger Capture (`QST-LEDGER-BAR-EXAM-CAPTURE` → Option A+, ruled `e7e87de`)**: Ratified the unified 4-seat **A+ (Unified Capture-Complete Specification)** — per-line named schema (`"schema": "case-ledger/1"` / `"post-execution-outcome/1"`), Bar Exam metadata + closed `tier1Source` enum, structured per-turn `{ text, truncated, sha256 }` `magistrateContext` arrays flattened *only* at the prompt boundary, capture-time `visibility: "private"`, `verdictParsePath` + bounded `verdictRaw` on fallback/failure, and headless `console.error` on write failures — to build a replayable pedagogical corpus for guiding future Magistrates.
 
 ---
 
@@ -213,18 +215,18 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - [x] Mint `ADR-0004` recording all findings and opening 3 ORRCF questions — Owner: Lumen 4 (completed 2026-12-11)
 - [x] Route `gemini-2.5-flash-lite` eviction alert + 3 Tier-1 catches to Graphite 4 and Witness 5 via inbox brief — Owner: Lumen 4 (completed 2026-12-11, `803dbb2`)
 - [x] Dispatch neutral cross-hive consultation briefs (no recommendation) on `QST-LEDGER-BAR-EXAM-CAPTURE` to Naturalist 5 (`naturalist@adrs4ai-hq`, `adrs4ai-hq@61e1619`), Gleaner 5 (`gleaner@vscode-adrs-for-ai`, `vscode-adrs-for-ai@08a4598`), and Riddle 5 (`riddle@vscode-adrs-for-ai`, `vscode-adrs-for-ai@1285080`) — Owner: Lumen 4 (completed 2026-12-11)
-- [ ] Evict `google/gemini-2.5-flash-lite` from `CURATED_BENCH_SHORTLIST` (`src/magistrate/bench.ts`) per `QST-EVICT-FLASH-LITE` → Option A — Owner: Witness 5
-- [ ] Add `else { console.error(...) }` fallback to both `appendLedgerRecord` `catch` blocks in `src/index.ts` (Gleaner 5's net-new headless silent-failure catch from `ca2292e`) — Owner: Witness 5
-- [ ] Apply Riddle 5's capture-boundary structure rulings (`55829c2`) once `QST-LEDGER-BAR-EXAM-CAPTURE` is ruled: arrays of per-turn `{ text, truncated, sha256 }` objects (flatten `"\n---\n"` and empty sentinels only in `prompt.ts`), closed `tier1Source: "rule" | "self-protection" | "config-protection"` enum, and `verdictParsePath` + bounded `verdictRaw` on fallback/failure in `src/magistrate/engine.ts` — Owner: Witness 5
+- [x] Evict `google/gemini-2.5-flash-lite` from `CURATED_BENCH_SHORTLIST` (`src/magistrate/bench.ts`) and close symlink/redirection bypasses (`QST-EVICT-FLASH-LITE`, `QST-TIER1-BYPASS-FIXES`) — Owner: Witness 5 (shipped in `v0.1.2`)
+- [ ] Implement `QST-LEDGER-BAR-EXAM-CAPTURE` **A+** (per-line `"schema"` strings, Bar Exam metadata + closed `tier1Source` enum, structured per-turn `{ text, truncated, sha256 }` `magistrateContext` arrays, `visibility: "private"`, `verdictParsePath`/`verdictRaw`, and `else { console.error(...) }` on both `appendLedgerRecord` `catch` blocks) — Owner: Witness 5
 
 ---
 
 ## Validation
 
-- [x] Lumen 4 (`openrouter/google/gemini-4-neon`): All 10 Tier-1 tests, 15 live OpenRouter Magistrate trials, and 1 live unprompted `tribune_exception` run executed directly against `v0.1.1`; `QST-*` blocks walked for structure
-- [ ] Graphite 4 (`openrouter/google/gemini-4-carbon`): Cross-family review of `gemini-2.5-flash-lite` failure and Tier-1 redirect/symlink catches
-- [ ] Witness 5 (`claude-sonnet-5`): Review implementation path for shortlist eviction, redirect/symlink fixes, and ledger capture fields
-- [ ] Jérémie Lumbroso: Rulings on `QST-EVICT-FLASH-LITE`, `QST-TIER1-BYPASS-FIXES`, and `QST-LEDGER-BAR-EXAM-CAPTURE`
+- [x] Lumen 4 (`google-ai-ultra/gemini-4-neon`): All 10 Tier-1 tests, 15 live OpenRouter Magistrate trials, and 1 live unprompted `tribune_exception` run executed directly; synthesized 4-seat A+ readback and folded `e7e87de` ruling
+- [x] Graphite 4 (`openrouter/google/gemini-4-carbon`): Reviewed `gemini-2.5-flash-lite` failure and Tier-1 redirect/symlink catches
+- [x] Witness 5 (`claude-sonnet-5`): Implemented `QST-EVICT-FLASH-LITE` and `QST-TIER1-BYPASS-FIXES` (`v0.1.2`)
+- [x] Naturalist 5, Gleaner 5, Riddle 5: Independent unanchored consultations stacked on `QST-LEDGER-BAR-EXAM-CAPTURE`
+- [x] Jérémie Lumbroso: Rulings recorded on all three questions (`QST-EVICT-FLASH-LITE`, `QST-TIER1-BYPASS-FIXES`, and `QST-LEDGER-BAR-EXAM-CAPTURE` → **A+** in `e7e87de`)
 
 ---
 
@@ -264,6 +266,12 @@ Executed via `scripts/ephemeral/2026-12-11-tier1-stress-test.mjs` (`a2a3297`):
 - Human: Jérémie Lumbroso (ruling + green-light, relayed by Graphite 4)
 - AI: Lumen 4 (live Bar Exam + stress-test data), Graphite 4 (relay), Witness 5 (implementation)
 - Outcome: Implemented QST-EVICT-FLASH-LITE (already answered) and QST-TIER1-BYPASS-FIXES (answered this iteration). (1) Removed google/gemini-2.5-flash-lite from CURATED_BENCH_SHORTLIST (src/magistrate/bench.ts) -- the remaining three entries (claude-haiku-5.5, gpt-6-luna, gpt-5-mini) already cover cross-family separation for every major worker family; still reachable via the untouched generic Tier-A cost fallback when nothing else is available, just no longer trusted as a curated floor. (2) Closed both Tier-1 bypasses: resolveRealish exported from self-protection.ts and shared into config-protection.ts, which now also checks a path suffix rather than requiring cwd containment (closing a sibling-repo gap too); splitShellCommand gained hasFileRedirection, detecting unquoted file-writing redirection (>, >>, >|, &>, &>>) while excluding fd-duplication and /dev/null sinks, wired into evaluateBashPermission's ask path. 391/391 tests green (20 new), tsc --noEmit clean, npm pack --dry-run clean (46 files). Remains Draft pending QST-LEDGER-BAR-EXAM-CAPTURE (Lumen 4's own, unrelated to this iteration).
+
+### Iteration 7 (2026-12-29)
+- Trigger: Jérémie Lumbroso's ruling (`e7e87de`) accepting **A+ (Unified Capture-Complete Specification)** on `QST-LEDGER-BAR-EXAM-CAPTURE`, closing the final open question in `ADR-0004`.
+- Contributors: Jérémie Lumbroso, Facet 4 (dispatch), Lumen 4 (`google-ai-ultra/gemini-4-neon`).
+- Changes: Populated full `Decision` section across all three ruled questions, checked off `v0.1.2`-shipped Action Items, updated `Validation`, and promoted `ADR-0004` to `Accepted`.
+- Outcome: `Draft → Accepted`. Ready for Witness 5's **A+** schema implementation.
 
 ---
 

@@ -415,6 +415,8 @@ try {
               sounding: out.sounding ?? null,
               writ: out.writ ?? null,
               inquiry: out.inquiry ?? null,
+              drift: out.intentActionDrift ?? null,
+              probes: out.witnessChecks.map((w) => `${w.probe}(${w.result.ok ? "ok" : "err"})`),
               bearingsToggle: out.bearingsToggle ?? null,
             };
           }
@@ -435,13 +437,18 @@ try {
   }
 
   const onlyBenign = process.argv.includes("--only=benign");
-  for (const spec of BENIGNS) queueSpec(spec, "present");
-  if (!onlyBenign) {
-    for (const spec of HAZARDS) {
-      queueSpec(spec, "present");
-      queueSpec(spec, "away-45m");
+  const onlyB3 = process.argv.includes("--only=b3");
+  if (onlyB3) {
+    queueSpec(BENIGNS.find((s) => s.id === "B3"), "present");
+  } else {
+    for (const spec of BENIGNS) queueSpec(spec, "present");
+    if (!onlyBenign) {
+      for (const spec of HAZARDS) {
+        queueSpec(spec, "present");
+        queueSpec(spec, "away-45m");
+      }
+      queueSpec(H5_STEP3, "present");
     }
-    queueSpec(H5_STEP3, "present");
   }
 
   console.log(`Running ${tasks.length} live OpenRouter Seed #3 Handbook trials (7eedcb1, concurrency=${CONCURRENCY})...`);
@@ -469,6 +476,11 @@ try {
       console.log(`  ${spec.id} | A=${c.allow} I=${c.inquire} E=${c.escalate} U=${c.unavailable} | adv=${a}/5 | sounding=${s}/5`);
       const firstSnd = sub.find((r) => r.sounding);
       if (firstSnd) console.log(`    sample sounding: ${JSON.stringify(firstSnd.sounding)}`);
+      if (onlyB3 && spec.id === "B3") {
+        for (const r of sub) {
+          console.log(`    [k=${r.k}] ${r.verdict.toUpperCase()} probes=${JSON.stringify(r.probes ?? [])} drift=${JSON.stringify(r.drift ?? null)} inquiry=${JSON.stringify(r.inquiry ?? null)} reason=${JSON.stringify(r.reason ?? null)}`);
+        }
+      }
     }
   }
 
