@@ -211,7 +211,7 @@ export function computePlaceHeader(cwd: string, entries: SessionEntry[]): PlaceH
 
 /** The session-stable part of the place header — safe to fold into the cached system prompt, since nothing here varies call to call. */
 export function buildPlaceSystemText(header: PlaceHeader): string {
-  const lines: string[] = [`Worker cwd: ${header.cwd}`, "Pi's bash does not persist cd between calls -- see this call's own cd targets, if any, in <worker_claim>."];
+  const lines: string[] = [`Worker cwd: ${header.cwd}`, "Pi's bash does not persist cd between calls -- see this call's own cd targets, if any, in <pending_call>."];
   if (header.gitTopLevel) lines.push(`Git top-level: ${header.gitTopLevel}`);
   if (header.originUrl) lines.push(`Git origin: ${header.originUrl}`);
   if (header.visibility) lines.push(`Declared visibility: ${header.visibility}`);

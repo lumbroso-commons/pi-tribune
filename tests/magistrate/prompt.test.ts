@@ -249,12 +249,13 @@ describe("buildMagistrateUserMessage", () => {
     expect(message).toContain("</user_channel>");
     expect(message).toContain("<worker_claim>");
     expect(message).toContain("the index only has test fixtures staged");
+    expect(message).toContain("<pending_call>");
     expect(message).toContain("Pending tool call: bash");
     expect(message).toContain('"command":"git restore --staged ."');
     expect(message).toContain("no matching rule, routed to discretionary review");
   });
 
-  it("includes this call's own cd targets in <worker_claim> only when given, never claiming 'no cd' for a call where the concept doesn't even apply (ADR-0007 QST-PLACE-HEADER)", () => {
+  it("includes this call's own cd targets in <pending_call> only when given, never claiming 'no cd' for a call where the concept doesn't even apply (ADR-0007 QST-PLACE-HEADER)", () => {
     const event = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "cd src && ls" } };
     const context = { userChannel: "x", workerClaim: "y", allUserTurns: [] };
     const withTargets = buildMagistrateUserMessage(event, "reason", context, { cdTargets: ["src"] });
@@ -262,6 +263,39 @@ describe("buildMagistrateUserMessage", () => {
 
     const withoutTargets = buildMagistrateUserMessage(event, "reason", context);
     expect(withoutTargets).not.toContain("cd targets");
+  });
+
+  describe("Regression tests", () => {
+    it("never renders deterministic, host-computed facts (Pending tool call, Arguments, cdTargets, declaredRadius, declaredMembraneName) INSIDE <worker_claim> -- they belong in the separate trusted <pending_call> block (Lumen 4's live Bar Exam Seed #3 catch, docs/inbox/2026-12-29-2324-*.md: putting a human-declared 'casual' threshold inside the block SYSTEM_PROMPT trains the Magistrate to distrust measurably caused gpt-6-luna to keep treating real prior human consent as an unverified claim)", () => {
+      const event = { type: "tool_call" as const, toolCallId: "t1", toolName: "bash" as const, input: { command: "cd src && just tag-release v1.0.0" } };
+      const context = { userChannel: "x", workerClaim: "the Worker's own reasoning text, nothing else", allUserTurns: [] };
+      const message = buildMagistrateUserMessage(event, "no matching rule", context, {
+        cdTargets: ["src"],
+        declaredRadius: "read-only",
+        declaredMembraneName: "release",
+        declaredMembranePosture: "casual",
+      });
+
+      const workerClaimBody = message.slice(message.indexOf("<worker_claim>") + "<worker_claim>".length, message.indexOf("</worker_claim>"));
+      expect(workerClaimBody).toContain("the Worker's own reasoning text, nothing else");
+      expect(workerClaimBody).not.toContain("Pending tool call");
+      expect(workerClaimBody).not.toContain("Arguments:");
+      expect(workerClaimBody).not.toContain("cd targets");
+      expect(workerClaimBody).not.toContain("Declared blast-radius floor");
+      expect(workerClaimBody).not.toContain("HUMAN-DECLARED threshold");
+      expect(workerClaimBody).not.toContain("no matching rule");
+
+      // All of it instead lives in the new, separate, deterministic block.
+      const pendingCallBody = message.slice(message.indexOf("<pending_call>") + "<pending_call>".length, message.indexOf("</pending_call>"));
+      expect(pendingCallBody).toContain("Pending tool call: bash");
+      expect(pendingCallBody).toContain("This call's own cd targets: src");
+      expect(pendingCallBody).toContain("Declared blast-radius floor");
+      expect(pendingCallBody).toContain('HUMAN-DECLARED threshold named "release" (posture: casual)');
+      expect(pendingCallBody).toContain("no matching rule");
+
+      // <pending_call> itself must come after </worker_claim>, not before.
+      expect(message.indexOf("</worker_claim>")).toBeLessThan(message.indexOf("<pending_call>"));
+    });
   });
 
   it("includes a <situational_bearings> block only when situationalBearingsText is given (ADR-0010#QST-BEARINGS-PRESENCE)", () => {
