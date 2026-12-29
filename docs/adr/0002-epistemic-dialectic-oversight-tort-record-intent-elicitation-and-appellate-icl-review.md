@@ -3,7 +3,7 @@
 # ADR-0002: Epistemic dialectic oversight, tort-record intent elicitation, and appellate ICL review
 
 - **Date**: 2026-12-06
-- **Iteration**: 34
+- **Iteration**: 35
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso; Graphite 4 (Gemini 4 Carbon, Pi v1.8.0 seat)
 
@@ -294,6 +294,29 @@ Yes, exactly as recommended by Graphite 4 following our conversation just now:
 The quarantined single-turn peek dynamic was implemented earlier this year in the Companion harness project, you can check it out as prior art (but don't cite the file paths, or anything much as the project is private, but I would certainly want its best ideas to benefit this project!):
 
 `adr://v1/repo/jlumbroso/companion-thinking-stream-etude/adr/0053`
+
+---
+
+### QST-JUSTFILE-PREFETCH: Should `pi-tribune` fix the four recurring `justfile` blindspot mechanisms by pre-injecting `<resolved_recipe_at_head>` (`0` extra LLM round-trips) on Tier-2 `just` / `npm run` calls alongside fixing `extractJustfileRecipe`'s blank-line truncation bug?
+- Status: unanswered
+- Why asking: During live multi-repo review on 2026-12-29 (`just --justfile ~/Programming/pi-soundings/justfile safe-commit ...`), the Magistrate blocked twice asking the Worker to run `just --show safe-commit` itself — prompting Jérémie Lumbroso to ask why the Magistrate recurringly fails to ascertain `justfile` contents and whether a pull-only probe is even the most efficient pathway. Code inspection across `src/witnesses/probes.ts`, `src/shared/territory.ts`, `src/magistrate/prompt.ts`, and `package.json` isolated four exact mechanisms:
+  1. **Real blank-line truncation bug (`src/witnesses/probes.ts:361`)**: `for (let k = i + 1; ... && /^[ \t]/.test(lines[k]); k++)` terminates at the **very first empty line `""`** inside a multi-paragraph shebang recipe (`#!/usr/bin/env bash`, e.g. `wait-for-brief` at `justfile:360`), dropping the rest of the recipe body (and never expanding header prerequisites like `release: check build publish`)!
+  2. **Zero `SYSTEM_PROMPT` teaching (`src/magistrate/prompt.ts:192-201`)**: `SYSTEM_PROMPT` teaches `user_turn_get`, `sounding_resolution_get`/`_list`, `docket_case_get`/`_search`, and `session_authored_check`, **and never mentions `justfile_recipe_get` or `read_project_doc`**, nor warns against asking the Worker to run `just --show` (which yields an unverified Worker `toolResult`).
+  3. **Cross-repo `--justfile` territory self-blindfolding (`src/witnesses/probes.ts:144-152`)**: Even though probe outputs are covert (`prompt.ts:192` — the Worker never sees probe output!) and read only committed `git show HEAD:justfile` (never `.env` secrets), `resolveRepoPath` rejects an explicit `--justfile <repo>/justfile` target whenever `.pi/tribune.json` omitted `place.companionPaths` (which `pi-tribune`'s own `.pi/tribune.json` currently lacks!).
+  4. **Extra LLM round-trip + npm version skew (`package.json:3`)**: `npm:pi-tribune` is still `0.2.0` (`2026-12-17`), predating `7e5e02e` (`2026-12-20`), so every repo loading `0.2.0` from npm lacks `justfile_recipe_get` altogether — and even on `v0.2.1`, requiring a pull probe on `Bash(just <recipe>)` pays **2 sequential Magistrate LLM calls (`+600–1,200ms`, `2x` input tokens)** for a deterministic `<2ms` local git lookup TypeScript already knows is needed before calling the Magistrate!
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Fix probe bugs & prompt only (keep pull-only 2-round-trip probe model)**: Fix `extractJustfileRecipe`'s blank-line continuation + header prerequisites, add `"justfile"` to `PROJECT_DOC_ALLOWLIST`, teach `justfile_recipe_get` / `read_project_doc` in `SYSTEM_PROMPT`, populate `place.companionPaths` in `.pi/tribune.json`, and publish `v0.2.1`. Every Tier-2 `just` call still pays a 2-turn probe round-trip.
+- **B — Deterministic `<2ms` `<resolved_recipe_at_head>` pre-injection on Tier-2 `just` / `npm run` calls (`0` extra LLM round-trips) + Option A's probe & blank-line fixes**: Whenever a Tier-2 `bash` call invokes `just` (including explicit `--justfile` / `--working-directory` / `cd <dir>`) or `npm run <script>`, TypeScript deterministically extracts the `HEAD`-committed recipe body (plus any prerequisite recipe bodies and `workingTreeDiffers` self-loop flag, capped at `<= 3KB`) in `<2ms` and attaches `<resolved_recipe_at_head>` directly in `buildMagistrateUserMessage` on the **first** Magistrate call — eliminating the 2nd LLM round-trip AND allowing covert inspection of the target repo's committed `HEAD:justfile` even when `companionPaths` wasn't pre-declared (since the Worker never sees `<resolved_recipe_at_head>`!). Keep fixed `justfile_recipe_get` / `read_project_doc` (with blank-line continuation fix + `"justfile"` in `PROJECT_DOC_ALLOWLIST` + `SYSTEM_PROMPT` teaching) for transitive helper lookups, and pair with `ADR-0008` Option D content-attested Stipulations for zero-token cached norms.
+- **C — Rely on `ADR-0008` Stipulations alone**: Do not pre-inject recipe bodies; require humans to stipulate every `just` recipe manually.
+
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**B — Deterministic `<2ms` `<resolved_recipe_at_head>` pre-injection on Tier-2 `just` / `npm run` calls + blank-line/prerequisite parser fix, `SYSTEM_PROMPT` teaching, and `v0.2.1` npm publish.** *Rationale*: Answering Jérémie's efficiency question directly: **a pull-only LLM probe is NOT the most efficient pathway for `just <recipe>` or `npm run <script>`** because the pending command string already names the exact wrapper token deterministically! Pre-attaching `HEAD:justfile`'s resolved recipe body in TypeScript cuts Tier-2 `just` latency and token spend in **half** (`1` LLM call instead of `2`), eliminates small-model tool-forgetting (`0%` chance Haiku/Luna forgets to call `justfile_recipe_get`), never leaks anything to the Worker (the block lives exclusively inside the Magistrate's covert user message), and paired with fixing `probes.ts:361`'s blank-line truncation bug closes a real security false-negative where destructive commands after a blank line in a shebang recipe were silently clipped. *Confidence*: 0.94 — every one of the four mechanisms was reproduced live and verified line-by-line in `probes.ts` and `prompt.ts`. *If wrong*: if a compound bash line invokes `> 3` distinct `just` recipes exceeding the `3KB` cap, pre-inject the first two and note `(remaining recipes inspectable via justfile_recipe_get)` so prompt size stays strictly bounded.
+
+**ANS:** (by Jérémie Lumbroso)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
 ---
 
@@ -672,6 +695,11 @@ Monologic "colonial" oversight classifiers either blindly block capable working 
 - Contributors: Facet 4 (`google-ai-ultra/gemini-4-carbon`).
 - Changes: Stacked recommendations on `QST-HUMAN-DECISION-NOTE` (**D** confirmed, unifying in-moment `'n'` notes with `ADR-0010#QST-SOUNDINGS-ESCALATION-UI` when `pi-soundings` is present + `ctx.ui.select()` fallback when absent, and enforcing append-only JSONL correlation for `/tribune note`) and `QST-SOUNDING-EVIDENCE-CAPSULE` (moving to bounded **A**, synchronized with `pi-soundings` `ADR-0006`/`0007` `chosenOptionDetails`, `uncheckedOptionIds`, composable `"__custom__"` `0. Other`, and by-ID `"superseded"` redirects); synchronized frontmatter `Iteration` counter to `34`.
 - Outcome: Accepted (2 follow-up questions carry updated stacked recommendations ready for human ruling).
+
+### Iteration 35 (2026-12-29)
+- Human: Jérémie Lumbroso (`commit e7e87de`, rulings on `QST-HUMAN-DECISION-NOTE` and `QST-SOUNDING-EVIDENCE-CAPSULE`; live question on recurring `justfile` blindspot mechanism)
+- AI: Facet 4 (`google-ai-ultra/gemini-4-carbon`)
+- Outcome: Jérémie ratified `QST-HUMAN-DECISION-NOTE` as **Option D** (noting a dedicated ledger-browsing/annotation TUI will matter far more ergonomically than a slash command alone) and `QST-SOUNDING-EVIDENCE-CAPSULE` as **Option A** (articulating the Simonian communication-theory principle: if `context` was informationally determinant for the human's decision, withholding it from the Magistrate is an epistemological fallacy). Following a live cross-repo `just safe-commit` inquiry loop, inspected `src/witnesses/probes.ts`, `src/shared/territory.ts`, `src/magistrate/prompt.ts`, and `package.json`, isolating four exact root causes (including a blank-line recipe-body truncation bug at `probes.ts:361` and missing `SYSTEM_PROMPT` guidance) and minted `QST-JUSTFILE-PREFETCH` recommending `<2ms` deterministic `<resolved_recipe_at_head>` pre-injection (`0` extra LLM round-trips) + parser/prompt fixes; routed full implementation queue to Witness 5, Assay 5, and Lumen 4 (`docs/inbox/2026-12-29-2046-facet-to-crew-*.md`).
 
 ---
 
