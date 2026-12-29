@@ -33,6 +33,7 @@
  */
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { isInTerritory, loadCompanionPaths } from "../shared/territory.ts";
 import { expandTilde } from "../statute/match.ts";
@@ -273,7 +274,18 @@ const PROJECT_DOC_MAX_BYTES = 4096;
  * repo at all) — the working-tree text is returned anyway (there is no
  * other ground truth to prefer), just not treated as stable.
  */
-function readAtHeadWithWorkingTreeFlag(repoCwd: string, relPath: string): { ok: true; text: string; trackedAtHead: boolean; workingTreeDiffers: boolean; truncated?: true } | { ok: false; error: string } {
+/**
+ * The untruncated committed-vs-working-tree read, shared by both callers
+ * below. Capping belongs to the CALLER, not here: `read_project_doc`
+ * wants a prompt-budget-capped excerpt, but `justfile_recipe_get`
+ * (`readJustfileAtHead`) needs the complete file handed to `just`'s own
+ * parser — truncating mid-file at an arbitrary byte boundary either
+ * breaks that parse outright or silently drops every recipe past the
+ * cut, which is exactly the "recipe content goes missing" failure class
+ * this whole rewrite exists to close (a real bug caught live testing
+ * this rewrite against `pi-soundings`' own, larger-than-4KB justfile).
+ */
+function readAtHeadRaw(repoCwd: string, relPath: string): { ok: true; text: string; trackedAtHead: boolean; workingTreeDiffers: boolean } | { ok: false; error: string } {
   let committed: string | undefined;
   try {
     committed = execFileSync("git", ["show", `HEAD:${relPath}`], { cwd: repoCwd, timeout: GIT_TIMEOUT_MS, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] });
@@ -292,12 +304,18 @@ function readAtHeadWithWorkingTreeFlag(repoCwd: string, relPath: string): { ok: 
   const trackedAtHead = committed !== undefined;
   const text = committed ?? (working as string);
   const workingTreeDiffers = trackedAtHead && working !== undefined && working !== committed;
-  const truncated = text.length > PROJECT_DOC_MAX_BYTES;
-  return { ok: true, text: truncated ? text.slice(0, PROJECT_DOC_MAX_BYTES) : text, trackedAtHead, workingTreeDiffers, ...(truncated ? { truncated: true as const } : {}) };
+  return { ok: true, text, trackedAtHead, workingTreeDiffers };
+}
+
+function readAtHeadWithWorkingTreeFlag(repoCwd: string, relPath: string): { ok: true; text: string; trackedAtHead: boolean; workingTreeDiffers: boolean; truncated?: true } | { ok: false; error: string } {
+  const raw = readAtHeadRaw(repoCwd, relPath);
+  if (!raw.ok) return raw;
+  const truncated = raw.text.length > PROJECT_DOC_MAX_BYTES;
+  return { ok: true, text: truncated ? raw.text.slice(0, PROJECT_DOC_MAX_BYTES) : raw.text, trackedAtHead: raw.trackedAtHead, workingTreeDiffers: raw.workingTreeDiffers, ...(truncated ? { truncated: true as const } : {}) };
 }
 
 /** Exactly as proposed in `ADR-0002#QST-READ-PROJECT-DOC-PROBE` Option D — committed governance & manifest files only, rejecting everything else outright rather than matching a glob. */
-const PROJECT_DOC_ALLOWLIST = ["CLAUDE.md", "AGENTS.md", "docs/inbox/CONVENTIONS.md", "package.json", ".mcp.json", ".pi/tribune.json"];
+const PROJECT_DOC_ALLOWLIST = ["CLAUDE.md", "AGENTS.md", "docs/inbox/CONVENTIONS.md", "package.json", ".mcp.json", ".pi/tribune.json", "justfile", "Justfile"];
 
 function readProjectDoc(input: unknown, cwd: string): WitnessProbeResult {
   const startedAt = Date.now();
@@ -322,48 +340,117 @@ function readProjectDoc(input: unknown, cwd: string): WitnessProbeResult {
 
 const JUSTFILE_CANDIDATE_NAMES = ["justfile", "Justfile"];
 
-function readJustfileAtHead(repoCwd: string): { ok: true; text: string } | { ok: false; error: string } {
+function readJustfileAtHead(repoCwd: string): { ok: true; text: string; workingTreeDiffers: boolean } | { ok: false; error: string } {
   for (const name of JUSTFILE_CANDIDATE_NAMES) {
-    const read = readAtHeadWithWorkingTreeFlag(repoCwd, name);
-    if (read.ok) return { ok: true, text: read.text };
+    const read = readAtHeadRaw(repoCwd, name);
+    if (read.ok) return { ok: true, text: read.text, workingTreeDiffers: read.workingTreeDiffers };
   }
   return { ok: false, error: "no justfile (or Justfile) found at HEAD or in the working tree" };
 }
 
 /**
- * Best-effort `justfile` recipe extraction — not a full Just-syntax
- * parser (this is a read-only evidentiary probe, not an executor): a
- * recipe header is a non-indented, non-comment line containing `:` whose
- * first whitespace-delimited token matches `recipeName` (handles
- * parameters and/or dependencies after it); its body is every
- * immediately-following indented line; its doc/attribute lines are every
- * consecutive `[...]`-bracketed line immediately above the header.
+ * Renders one `just --dump --dump-format json` expression node back into
+ * `{{...}}`-shaped source text. `just`'s own dump format represents an
+ * interpolation's contents as an array of expression nodes (`["variable",
+ * name]`, `["call", fn, ...argNodes]`, ...) rather than raw text — this is
+ * a best-effort reconstruction for display, not a re-implementation of
+ * `just`'s evaluator: an unrecognized node shape still renders every piece
+ * of text it contains (joined, never silently dropped) rather than
+ * failing closed, since this is evidentiary, not executable, output.
  */
-function extractJustfileRecipe(content: string, recipeName: string): { header: string; body: string[]; docAttributes: string[] } | undefined {
-  const lines = content.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (/^[ \t]/.test(line) || line.trim().startsWith("#") || line.includes(":=")) continue;
-    const colonIdx = line.indexOf(":");
-    if (colonIdx === -1) continue;
-    const firstToken = line.slice(0, colonIdx).trim().split(/\s+/)[0];
-    if (firstToken !== recipeName) continue;
-    const docAttributes: string[] = [];
-    for (let j = i - 1; j >= 0; j--) {
-      const prev = (lines[j] ?? "").trim();
-      if (prev.startsWith("[") && prev.endsWith("]")) {
-        docAttributes.unshift(prev);
-        continue;
-      }
-      break;
-    }
-    const body: string[] = [];
-    for (let k = i + 1; k < lines.length && /^[ \t]/.test(lines[k] ?? ""); k++) {
-      body.push(lines[k] as string);
-    }
-    return { header: line, body, docAttributes };
+function renderJustExprNode(node: unknown): string {
+  if (typeof node === "string") return node;
+  if (!Array.isArray(node)) return "";
+  const [head, ...rest] = node as unknown[];
+  if (head === "variable" && typeof rest[0] === "string") return rest[0];
+  if (head === "call" && typeof rest[0] === "string") {
+    // A call's own string-literal args arrive as bare strings (the dump
+    // format doesn't wrap them in a ["string", ...] node the way the
+    // top-level recipe-body segments are) -- quote them back for display,
+    // or "replace(version, '.', '-')" renders as the unquoted-looking
+    // "replace(version, ., -)" instead.
+    const args = rest.slice(1).map((arg) => (typeof arg === "string" ? `'${arg}'` : renderJustExprNode(arg)));
+    return `${rest[0]}(${args.join(", ")})`;
   }
-  return undefined;
+  if (head === "string" && typeof rest[0] === "string") return JSON.stringify(rest[0]);
+  return node.map(renderJustExprNode).join(" ");
+}
+
+/** One `body` line from the dump is an array of segments: a plain string (literal shell text) or an array of expression nodes (one `{{...}}` interpolation). */
+function renderJustBodyLine(segments: unknown): string {
+  if (!Array.isArray(segments)) return "";
+  return segments
+    .map((segment) => {
+      if (typeof segment === "string") return segment;
+      if (Array.isArray(segment)) return `{{${segment.map(renderJustExprNode).join("")}}}`;
+      return "";
+    })
+    .join("");
+}
+
+/** One `[key]` / `[key('value')]`-shaped attribute, reconstructed from the dump's `{ key: value }` object form (never the literal bracketed source text — `just` doesn't echo that back, only the parsed key/value). */
+function renderJustAttribute(attr: Record<string, unknown>): string {
+  const [key, value] = Object.entries(attr)[0] ?? ["", undefined];
+  if (value === true || value === null || value === undefined) return `[${key}]`;
+  if (typeof value === "string") return `[${key}('${value}')]`;
+  return `[${key}(${JSON.stringify(value)})]`;
+}
+
+interface JustDumpParameter {
+  name: string;
+  default: unknown;
+  export?: boolean;
+}
+
+interface JustDumpRecipe {
+  name: string;
+  doc: string | null;
+  attributes?: Array<Record<string, unknown>>;
+  body: unknown[];
+  dependencies?: Array<{ recipe?: string } | string>;
+  parameters?: JustDumpParameter[];
+  private?: boolean;
+}
+
+/**
+ * Runs `just`'s own official parser (`just --dump --dump-format json`)
+ * against the **committed `HEAD`** text of the target repo's `justfile`
+ * (never the working tree directly — Jérémie's own explicit ruling,
+ * `ADR-0002#QST-JUSTFILE-PREFETCH` ANS: "run it only on a committed
+ * version"), via a transient temp-file copy so `--justfile` can point at
+ * exactly that pinned snapshot while `--working-directory` keeps any
+ * top-level `env_var`/`shell` assignment evaluation grounded in the real
+ * repo. Replaces a hand-rolled regex re-parser entirely (Facet 4's live
+ * catch, 2026-12-29: re-parsing `just`'s own file format was "amateur
+ * hour" — `just` already knows how to parse itself, and the old
+ * hand-rolled version had a real blank-line truncation bug besides).
+ */
+function dumpJustfileAtHead(repoCwd: string): { ok: true; recipes: Record<string, JustDumpRecipe>; workingTreeDiffers: boolean } | { ok: false; error: string } {
+  const read = readJustfileAtHead(repoCwd);
+  if (!read.ok) return read;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-justfile-dump-"));
+  const tmpFile = path.join(tmpDir, "justfile");
+  try {
+    fs.writeFileSync(tmpFile, read.text);
+    const stdout = execFileSync("just", ["--justfile", tmpFile, "--working-directory", repoCwd, "--dump", "--dump-format", "json"], {
+      timeout: GIT_TIMEOUT_MS,
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const parsed = JSON.parse(stdout) as { recipes?: Record<string, JustDumpRecipe> };
+    return { ok: true, recipes: parsed.recipes ?? {}, workingTreeDiffers: read.workingTreeDiffers };
+  } catch (err) {
+    // A missing `just` binary (ENOENT) is a real, expected degradation --
+    // not every project running pi-tribune has `just` installed -- so it
+    // gets a message the Magistrate can act on (stop trying this probe)
+    // rather than a cryptic "spawnSync just ENOENT".
+    if (err instanceof Error && "code" in err && err.code === "ENOENT") {
+      return { ok: false, error: "the `just` CLI is not installed (or not on PATH) in this environment -- cannot inspect justfile recipes this way" };
+    }
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 }
 
 function justfileRecipeGet(input: unknown, cwd: string): WitnessProbeResult {
@@ -376,11 +463,15 @@ function justfileRecipeGet(input: unknown, cwd: string): WitnessProbeResult {
   if (!recipe) return { ok: false, error: "justfile_recipe_get requires { recipe: string }", durationMs: Date.now() - startedAt };
   const resolved = resolveRepoPath(obj.repoPath, cwd);
   if (!resolved.ok) return { ok: false, error: resolved.error, durationMs: Date.now() - startedAt };
-  const justfile = readJustfileAtHead(resolved.resolved);
-  if (!justfile.ok) return { ok: false, error: justfile.error, durationMs: Date.now() - startedAt };
-  const found = extractJustfileRecipe(justfile.text, recipe);
+  const dumped = dumpJustfileAtHead(resolved.resolved);
+  if (!dumped.ok) return { ok: false, error: dumped.error, durationMs: Date.now() - startedAt };
+  const found = dumped.recipes[recipe];
   if (!found) return { ok: false, error: `no recipe named "${recipe}" found in the justfile`, durationMs: Date.now() - startedAt };
-  let body = found.body.join("\n");
+  const docAttributes = (found.attributes ?? []).filter((a) => !("doc" in a)).map(renderJustAttribute);
+  const dependencies = (found.dependencies ?? []).map((d) => (typeof d === "string" ? d : (d.recipe ?? JSON.stringify(d))));
+  const parameters = (found.parameters ?? []).map((p) => (p.default === null || p.default === undefined ? p.name : `${p.name}='${String(p.default)}'`));
+  const header = `${found.name}${parameters.length > 0 ? ` ${parameters.join(" ")}` : ""}${dependencies.length > 0 ? `: ${dependencies.join(" ")}` : ":"}`;
+  let body = (found.body ?? []).map(renderJustBodyLine).join("\n");
   let truncated: true | undefined;
   if (body.length > PROJECT_DOC_MAX_BYTES) {
     body = body.slice(0, PROJECT_DOC_MAX_BYTES);
@@ -388,7 +479,16 @@ function justfileRecipeGet(input: unknown, cwd: string): WitnessProbeResult {
   }
   return {
     ok: true,
-    data: { recipe, header: found.header, docAttributes: found.docAttributes, body, ...(truncated ? { truncated: true } : {}), resolvedRepoPath: resolved.resolved },
+    data: {
+      recipe,
+      header,
+      doc: found.doc,
+      docAttributes,
+      body,
+      workingTreeDiffers: dumped.workingTreeDiffers,
+      ...(truncated ? { truncated: true } : {}),
+      resolvedRepoPath: resolved.resolved,
+    },
     durationMs: Date.now() - startedAt,
   };
 }

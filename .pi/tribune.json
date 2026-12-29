@@ -1,6 +1,15 @@
 {
   "magistrateModel": "openrouter/anthropic/claude-haiku-5.5",
   "appellateModel": "openrouter/anthropic/claude-opus-5.5",
+  "place": {
+    "companionPaths": [
+      "~/Programming/consulate",
+      "~/Programming/pi-gear",
+      "~/Programming/pi-bearings",
+      "~/Programming/pi-soundings",
+      "~/Programming/pi-service-tier-protocol"
+    ]
+  },
   "allow": [
     "Bash(pneumatic pulse*)",
     "Bash(pneumatic wake:*)",

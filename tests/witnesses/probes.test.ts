@@ -405,13 +405,51 @@ brief from to slug:
       execFileSync("git", ["commit", "--quiet", "-m", "add justfile"], { cwd: tmpDir });
     });
 
-    it("extracts a recipe's body and its [doc(...)]/attribute lines, verifying what the real recipe does", () => {
+    it("extracts a recipe's body, its doc string, and its other attributes, verifying what the real recipe does -- via just's own official parser (just --dump --dump-format json), not a hand-rolled reparse", () => {
       const result = runWitnessProbe("justfile_recipe_get", { recipe: "tag-release" }, tmpDir);
       expect(result.ok).toBe(true);
-      const data = result.data as { header: string; docAttributes: string[]; body: string };
-      expect(data.header).toContain("tag-release version:");
-      expect(data.docAttributes).toEqual(["[group('release')]", '[doc("Create and push an annotated git release tag: just tag-release v0.1.1")]']);
+      const data = result.data as { header: string; doc: string | null; docAttributes: string[]; body: string };
+      expect(data.header).toContain("tag-release");
+      expect(data.doc).toBe("Create and push an annotated git release tag: just tag-release v0.1.1");
+      expect(data.docAttributes).toEqual(["[group('release')]"]);
       expect(data.body).toContain('echo "releasing {{version}}"');
+    });
+
+    it("regression: does NOT truncate a recipe body at the first blank line (Facet 4's live catch, ADR-0002#QST-JUSTFILE-PREFETCH, 2026-12-29 -- the hand-rolled line-by-line reparser used to stop at the first empty line inside a multi-paragraph shebang recipe, silently dropping everything after it)", () => {
+      const MULTI_PARAGRAPH_JUSTFILE = `
+release:
+    #!/usr/bin/env bash
+    echo "first paragraph"
+
+    echo "second paragraph, after a blank line"
+    rm -rf ./build
+`;
+      fs.writeFileSync(path.join(tmpDir, "justfile"), MULTI_PARAGRAPH_JUSTFILE);
+      execFileSync("git", ["add", "justfile"], { cwd: tmpDir });
+      execFileSync("git", ["commit", "--quiet", "-m", "multi-paragraph recipe"], { cwd: tmpDir });
+
+      const result = runWitnessProbe("justfile_recipe_get", { recipe: "release" }, tmpDir);
+      expect(result.ok).toBe(true);
+      const data = result.data as { body: string };
+      expect(data.body).toContain("first paragraph");
+      // The exact bug: this line, after a blank line, used to be silently dropped.
+      expect(data.body).toContain("second paragraph, after a blank line");
+      expect(data.body).toContain("rm -rf ./build");
+    });
+
+    it("regression: a recipe positioned past the first 4KB of a large justfile is still found -- the committed text fed to `just --dump` must never be truncated, even though read_project_doc's own excerpt of the same file legitimately is (caught live re-testing this rewrite against pi-soundings' own, larger-than-4KB real justfile)", () => {
+      // Pad the file past PROJECT_DOC_MAX_BYTES (4096) with inert recipes
+      // before the one under test, so it sits well past the old cap.
+      const padding = Array.from({ length: 400 }, (_, i) => `filler-${i}:\n    echo "filler ${i}"\n`).join("\n");
+      const LARGE_JUSTFILE = `${padding}\nfind-me:\n    echo "found past the old 4KB cut point"\n`;
+      expect(LARGE_JUSTFILE.length).toBeGreaterThan(4096);
+      fs.writeFileSync(path.join(tmpDir, "justfile"), LARGE_JUSTFILE);
+      execFileSync("git", ["add", "justfile"], { cwd: tmpDir });
+      execFileSync("git", ["commit", "--quiet", "-m", "large justfile"], { cwd: tmpDir });
+
+      const result = runWitnessProbe("justfile_recipe_get", { recipe: "find-me" }, tmpDir);
+      expect(result.ok).toBe(true);
+      expect((result.data as { body: string }).body).toContain("found past the old 4KB cut point");
     });
 
     it("extracts a different recipe correctly, not bleeding the previous recipe's body into it", () => {
@@ -450,6 +488,35 @@ brief from to slug:
       const result = runWitnessProbe("justfile_recipe_get", { recipe: "brief" }, tmpDir);
       expect(result.ok).toBe(false);
       expect((result as { error: string }).error).toContain("probes.justfileRecipes");
+    });
+
+    it("reconstructs a recipe's dependencies in the header, and a {{call(...)}} interpolation in its body, from just's own structured dump", () => {
+      const JUSTFILE_WITH_DEPS_AND_CALL = `
+build:
+    echo "building"
+
+release version: build
+    echo "SLUG: {{replace(version, '.', '-')}}"
+`;
+      fs.writeFileSync(path.join(tmpDir, "justfile"), JUSTFILE_WITH_DEPS_AND_CALL);
+      execFileSync("git", ["add", "justfile"], { cwd: tmpDir });
+      execFileSync("git", ["commit", "--quiet", "-m", "deps and call"], { cwd: tmpDir });
+
+      const result = runWitnessProbe("justfile_recipe_get", { recipe: "release" }, tmpDir);
+      expect(result.ok).toBe(true);
+      const data = result.data as { header: string; body: string };
+      expect(data.header).toContain("build"); // the dependency
+      expect(data.body).toContain("{{replace(version, '.', '-')}}");
+    });
+
+    it("flags workingTreeDiffers: true when the justfile has been edited locally without committing (ADR-0006 QST-SELF-LOOP guard, threaded through the new just --dump path)", () => {
+      const result1 = runWitnessProbe("justfile_recipe_get", { recipe: "tag-release" }, tmpDir);
+      expect((result1.data as { workingTreeDiffers: boolean }).workingTreeDiffers).toBe(false);
+
+      fs.writeFileSync(path.join(tmpDir, "justfile"), `${JUSTFILE}\n# a local, uncommitted edit\n`);
+      const result2 = runWitnessProbe("justfile_recipe_get", { recipe: "tag-release" }, tmpDir);
+      expect(result2.ok).toBe(true);
+      expect((result2.data as { workingTreeDiffers: boolean }).workingTreeDiffers).toBe(true);
     });
   });
 });
