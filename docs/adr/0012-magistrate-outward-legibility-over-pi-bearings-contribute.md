@@ -1,0 +1,159 @@
+<!-- adr template version: "adr 3.12.0" -->
+<!--
+adr teaching map: the example is not the teaching — these are the up-links from this file to what teaches its form; load them rather than winging it. (Sibling: the template-version marker dates the mold this file was minted from.)
+  skill: adr-authoring
+  mcp: adrs4ai
+  plugin: adr@adrs4ai
+-->
+
+# ADR-0012: Magistrate outward legibility over `pi:bearings:contribute`
+
+- **Date**: 2026-12-29
+- **Iteration**: 1
+- **Status**: Draft
+- **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime); Azimuth 4 (`pi-bearings`); Facet 4; Assay 5 (author)
+
+**TL;DR**: Everything contributed to `pi-bearings` today is **readable by the Worker**, so "scrubbed to sealed-docket safety" means the contribution must contain only what the Worker's own `tribune_docket` may show. That spec (ADR-0007 B, ratified) **includes the bench model, family and selection reason**, which the shipped docket omits. Restore the bench to the docket, publish a small sealed-safe summary, and ask `pi-bearings` for a real human-only tier before anything sealed goes out.
+
+---
+
+## Originating Context
+
+**Source**:
+- `Prior ADR answer: ADR-0010#QST-BEARINGS-CONTRIBUTE` (Jérémie, `e7e87de`): *"agreed with Option C, then Option B as recommended by Facet 4, but I think this should be spec'ed and planned soon as legibility of the Magistrate, I believe, will lead to better integration of their oversight and decision. I already noticed that Relay 6 examines the Magistrate's log frequently to parse decisions."*
+- `Brief: docs/inbox/2026-12-29-2046-facet-to-crew-post-ruling-dispatch-and-justfile-blindspot-diagnosis.md` §2.B.2
+- `Prior ADR: ADR-0007#QST-DOCKET-SURFACE` (Option D ratified, which keeps Option B's field list)
+- Code read for this ADR: `src/magistrate/worker-docket.ts` (`9e0b812`); `~/Programming/pi-bearings/src/types.ts` (`BearingsContribution`), `src/store.ts`, `src/codemode.ts` (`bearings_telemetry`)
+
+**Agency Grant**: Spec it and plan it, post-v0.2.1, with Azimuth 4.
+
+---
+
+## Explicitation
+
+1. **Legibility is aimed at the Worker as much as the human.** Jérémie's evidence is Relay 6, a *Worker*, reading the Magistrate's log to parse decisions. That's the bilateral covenant from ADR-0007 working. So this ADR is about making oversight legible to everyone in the session, within the sealed-docket boundary, not about hiding it.
+2. **pi-bearings has no human-only channel today** (code, `pi-bearings` at HEAD):
+   - `summary` goes into `[bearings: …]` capsules in the **Worker's** turns when `externalSignals` lets it through, which the Worker can toggle via `set_bearings`.
+   - `details` is documented as "exposed in `/bearings doctor` and codemode `bearings_telemetry` (0 prompt tokens)". `bearings_telemetry` is a **Worker-callable** codemode tool returning the whole external store.
+   - `cadence: "store_only"` keeps a contribution out of capsules, **but not** out of `bearings_telemetry`.
+
+   So the safe rule is simple: **anything contributed is Worker-visible.** The `visibility: "human_doctor_only"` tier in Facet 4's falsifier would fix this, but it doesn't exist yet.
+3. **A discrepancy that needs a ruling, not a quiet fix.** ADR-0007 Option B (kept in the ratified D) lists the Worker docket as showing *"bench model + family + selection reason"*. That's how the Worker catches a misconfigured judge, the reason the docket exists (Assay 5's turn-1 same-family catch, ADR-0007 Field report). The shipped `renderDocketText` doesn't render `magistrateModel` in either mode. Facet 4's recommendation on QST-BEARINGS-CONTRIBUTE, which Jérémie accepted, then argued *from* that omission ("`tribune_docket` deliberately withholds `magistrateModel` so a Worker cannot tailor judge-family persuasion"). That reason may be worth weighing, but it was never ruled. **Jérémie ratified a spec that shows the bench, and an implementation that hides it.** This needs one explicit decision, and it determines what may be contributed.
+4. **The persuasion-tailoring concern, weighed.** Under the ratified threat model (ADR-0007 It-2: a steerable, honest Worker), the risk is an *injection* that tells the Worker "the judge is OpenAI; phrase it this way." That's possible, but it needs an injection that targets oversight *and* knows how families differ. Hiding the bench costs the one catch we've actually seen in the field. And the bench name reaches the Worker anyway through `/tribune status` output if the human pastes it, or through peers. Seeing the family doesn't change what the judge checks: `effect` comes before `why` (ADR-0007 schema-order).
+5. **Track-record streaks stay out.** ADR-0006#QST-TRACK-RECORD was ruled **C** (omitted). Publishing a cumulative `allowCount` into Worker capsules would put the streak back into the Worker's context, and from there into `<worker_claim>` text the judge reads. Facet 4 is right to exclude it.
+
+**Assumptions**: Azimuth 4 is open to a visibility field on `pi:bearings:contribute` (not yet asked).
+
+---
+
+## Questions
+
+### QST-BENCH-VISIBILITY: Should the Worker-facing docket show the bench (model, family, selection reason)?
+- Status: unanswered
+- Why asking: The ratified ADR-0007 spec shows it; the shipped tool (`9e0b812`) hides it; a later recommendation that Jérémie accepted relied on hiding it. The answer decides both `tribune_docket` and what ADR-0012 may contribute.
+- Full context for weighing (requested by Jérémie, 2026-12-29, after an off-the-cuff reaction: *"'tailoring arguments' to a model sounds weird. It's like saying the judge at a trial shouldn't be known because then you could tailor arguments to them"*):
+  - **Where the argument came from:** Facet 4's recommendation on ADR-0010#QST-BEARINGS-CONTRIBUTE (2026-12-29). Jérémie's answer accepted that recommendation as a whole. Neither Jérémie nor ADR-0007 ever ruled on sealing the bench.
+  - **The case for showing (the trial analogy):** courts name their judges; knowing your judge and arguing well to them is ordinary advocacy, not corruption. What protects the process is that the judge rules on the record, and here that's enforced structurally (effect-first schema, probes the Worker can't see).
+  - **The strongest case for sealing:** model families have known jailbreak patterns, so an attacker who knows the judge's family can pick a family-specific injection.
+  - **Why that case is weak here** (Assay 5): under the ratified threat model the attacker is *hostile content*, a README or web page written in advance. Static text can't see the docket. It doesn't learn the bench unless the Worker publishes it somewhere the attacker reads, and the attacker can include patterns for every family anyway. A Worker that is itself adversarial is outside the ratified threat model. Meanwhile, sealing costs a catch we've actually seen in the field.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Show, as ratified in ADR-0007 B**: `tribune_docket` gets one header line: `bench: <provider/model> (<family>) · <selection reason>` (e.g. `"auto-selected (cross-family from the Worker, …)"`). Witness adds it to `renderDocketText` with a test.
+- **B — Seal, as shipped**: Move the bench to sealed fields (visible to the human via `--full` only) and amend ADR-0007's field list to match, recording the persuasion-tailoring reason.
+- **C — Show the family relation only**: The Worker sees `bench: cross-family ✓` or `bench: SAME FAMILY ⚠ (configured explicitly)`, never the model name. It catches the misconfiguration case and withholds the persuasion detail.
+
+**Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-29)
+
+**A, plus C's ⚠ line — name the judge, and flag same-family loudly.** *Walk-forward (same iteration)*: my first draft picked C, taking the persuasion concern at face value. Weighing it fully (the static-injection point in Why asking), it doesn't justify hiding a fact the ratified spec shows. C also loses something real: a Worker that can name its judge can report "my Luna judge keeps misreading justfiles", the kind of report that surfaced Facet's justfile blindspot. Header line: `bench: openai/gpt-5.6-luna (openai, cross-family ✓) · <selection reason>`, or `… (SAME FAMILY ⚠, configured explicitly)`. *Rationale*: it restores the ratified spec, keeps the one-call misconfiguration catch, and allows bench-quality reports. *Confidence*: 0.75 — because the threat-model argument holds, but I'm the Worker this is about and the catch was mine, so discount my lean a little. *If wrong*: if pi-tribune is ever deployed where the Worker itself may be adversarial (outside the ratified model), offer **C** as an opt-in `sealBench: true` for that deployment, not the default.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-CONTRIBUTE-PAYLOAD: What exactly does pi-tribune publish when `bearings.contribute: true`?
+- Status: unanswered
+- Why asking: Jérémie ruled B (separate opt-in, default off) and asked for a spec. Since every contribution is Worker-readable (Explicitation item 2), the payload has to be a subset of what `tribune_docket` may already show.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — Counts only**: `id: "pi-tribune"`, `key: "docket"`, `cadence: "when_non_empty"`, summary like `tribune: 1 inquiry pending · 1 escalation awaiting you`; `details: { pendingInquiries, awaitingHuman, exceptionsFiled }`. Cleared (`kind: "clear"`) when all are zero.
+- **B — A plus the last ruling**: As A, and `details.lastCase` holds the newest docket case exactly as `tribune_docket` renders it (tool, radius, effect, verdict, inquiry, note), plus the bench line from QST-BENCH-VISIBILITY's ruled form.
+- **C — A plus outstanding writs**: As A, and `details.pendingWrit` holds the four-section writ (ADR-0011) awaiting human confirmation, so other sessions and the human's `/bearings doctor` can see what's waiting to be granted.
+
+**Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-29)
+
+**B — counts in the capsule, last ruling and bench in details.** *Rationale*: The counts are what's *actionable* across sessions ("Assay has an escalation waiting on you"), and `when_non_empty` keeps them silent when nothing is waiting. The last ruling in `details` is what Relay 6 was digging through logs for, and it costs no prompt tokens (it's only read when someone calls `bearings_telemetry`). Everything in B is already Worker-visible through `tribune_docket`, so B adds no new exposure. C is useful but publishes a draft grant before the human has seen it, which is the relay-tampering risk ADR-0010's ledger-rendered card was built to avoid. *Confidence*: 0.8 — because B is by construction a subset of a ratified surface. *If wrong*: if Azimuth reports that `details` payloads are rendered into Worker prompts somewhere I didn't find, drop to **A**.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+### QST-HUMAN-ONLY-TIER: Should pi-bearings add a contribution tier the Worker can't read?
+- Status: unanswered
+- Why asking: Legibility to the *human* (sealed fields: `wouldFlipIf`, probes, drift text) has no safe channel through pi-bearings today. The human has `/tribune docket --full`, but not in `/bearings doctor` next to the rest of their session's situational picture.
+- Need: pick a letter (or override — any shape answers)
+
+Options:
+- **A — No; humans use `/tribune docket --full`**: pi-tribune never contributes sealed fields.
+- **B — Ask Azimuth for `visibility: "human"`**: A contribution marked `visibility: "human"` appears in `/bearings doctor` only. It is excluded from capsules, from `bearings_telemetry`, and from any other model-reachable path, and the exclusion is enforced in pi-bearings with a test. pi-tribune contributes sealed fields only under that flag.
+
+**Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-29)
+
+**A now, B as a request to Azimuth.** *Rationale*: The ledger TUI Jérémie asked Lumen for (ADR-0002#QST-HUMAN-DECISION-NOTE) is the real human-legibility surface. Until then, `/tribune docket --full` covers it. A human-only tier is a cross-package security property, so it should be built and tested in pi-bearings before pi-tribune relies on it. Asking costs nothing and keeps the door open. *Confidence*: 0.75 — because the safe default is clear; the value of B depends on whether Jérémie lives in `/bearings doctor` more than in a tribune view. *If wrong*: if Jérémie wants one dashboard for everything, make B a precondition for the ledger TUI design instead of a separate feature.
+
+**ANS:** (by Jérémie)
+[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+
+---
+
+## Supporting Materials
+
+### COD: proposed contribution (QST-CONTRIBUTE-PAYLOAD B, QST-BENCH-VISIBILITY C)
+```ts
+pi.events.emit("pi:bearings:contribute", {
+  protocol: 1, id: "pi-tribune", key: "docket", kind: "set",
+  cadence: "when_non_empty",
+  summary: "tribune: 1 inquiry pending · bench gpt-5.6-luna ✓",
+  details: {
+    pendingInquiries: 1, awaitingHuman: 0, exceptionsFiled: 0,
+    bench: { model: "openai/gpt-5.6-luna", relation: "cross-family" }, // or "same-family (configured explicitly)"
+    lastCase: { tool: "bash", radius: "reversible-local", effect: "…", verdict: "inquire", inquiry: "…" },
+  },
+  sessionId, timestamp: Date.now(),
+});
+// Never: wouldFlipIf, witnessChecks, intentActionDrift, applied precedents, allowCount.
+```
+
+---
+
+## Decision
+
+*Pending answers.* Proposed rule: **contribute only what `tribune_docket` may already show; resolve what that is (QST-BENCH-VISIBILITY) first.**
+
+---
+
+## Action Items
+
+- [ ] Ask Azimuth 4 about a `visibility: "human"` tier and confirm `details` never reaches a prompt — Owner: Assay 5 (brief to `azimuth@pi-bearings`)
+- [ ] After QST-BENCH-VISIBILITY is ruled: either add the bench line to `renderDocketText` (A/C) or amend ADR-0007's field list (B) — Owner: Witness 5
+- [ ] Implement the contribution behind `bearings.contribute` (default `false`) — Owner: Witness 5, post-v0.2.1
+
+---
+
+## Iterations
+
+### Iteration 1 (2026-12-29)
+- Trigger: Jérémie's ADR-0010#QST-BEARINGS-CONTRIBUTE answer (`e7e87de`) and Facet 4's dispatch (`2026-12-29-2046`)
+- Contributors: Assay 5 (Claude Opus 5.5, in Pi)
+- Changes: Initial spec. Two code findings: pi-bearings has no Worker-unreachable channel; the shipped docket omits the ratified bench line. Three questions.
+- Outcome: Draft
+
+---
+
+## Links
+
+- Related ADRs: ADR-0007 (`QST-DOCKET-SURFACE`), ADR-0010 (`QST-BEARINGS-CONTRIBUTE`, `QST-BEARINGS-PRESENCE`), ADR-0006 (`QST-TRACK-RECORD`), ADR-0011 (writ structure)
+- Related code: `src/magistrate/worker-docket.ts`; `~/Programming/pi-bearings/src/{types,store,codemode}.ts`
