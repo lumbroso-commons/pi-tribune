@@ -20,6 +20,9 @@
     "connected": [
       "~/Programming/consulate",
       "~/Programming/pi-gear",
+      "~/Programming/pi-bearings",
+      "~/Programming/pi-soundings",
+      "~/Programming/pi-service-tier-protocol",
       "~/Programming/adrs4ai/initial-meta-repository/subprojects/pneumatic",
       "~/Programming/adrs4ai/initial-meta-repository",
       "~/Programming/vscode-adrs-for-ai"
