@@ -91,7 +91,7 @@ Yes, Option A -- green-lit by Jérémie, relayed by Graphite 4 (docs/inbox/2026-
 ---
 
 ### QST-LEDGER-BAR-EXAM-CAPTURE: Which minimal capture-completeness fields should be added to the Case Ledger schema now so live dogfooding builds a replayable Digital Bar Exam corpus?
-- Status: unanswered
+- Status: answered
 - Why asking: Auditing `src/ledger/types.ts` against the needs of a future multi-turn, reason-first Digital Bar Exam (`ADR-0003#QST-MAGISTRATE-BENCH-FLOOR`) found 6 signals currently discarded at write time: (1) `magistrateDurationMs` and `magistrateUsage` (tokens/cost per verdict — needed to compare judges like `gpt-6-luna` vs `claude-haiku-5.5`); (2) `magistrateSelectionReason` (already computed by `selectBenchModel()`, currently thrown away in `engine.ts`); (3) `activePrecedentIds` (which case-law rules shaped the verdict); (4) `configProtected?: true` (distinguishing human-overridable config blocks from absolute `selfProtected` blocks); (5) `priorInquiryCount` / `priorInquiryToolCallIds` (linking multi-turn `inquire` chains cleanly); and (6) a bounded context snapshot (`verifiedUserTurns` + `workerClaim`) so a historical ledger entry can be replayed verbatim against candidate Magistrate models even after session compaction or pruning.
 - Need: pick a letter (or override — any shape answers)
 
@@ -154,7 +154,7 @@ Two affirmations and one flag: `priorInquiryToolCallIds` as IDs-not-counts is ex
 *Confidence*: 0.94 — because four independent seats across three distinct specialties (natural-language corpuses, parsable JSONL triage, NL→structured format law, plus live dogfooding) converged on Option A unanchored and every refinement traces to a measured incident or verified code line. *If wrong*: (a) **Size falsifier** *(Naturalist 5)* — if after 30 days of dogfooding p95 per-session ledger size exceeds ~1 MB, demote `magistrateContext` to per-turn hashes-plus-pointer on non-escalated records (retaining full bytes on `inquire` chains and human escalations); (b) **Implementation floor** *(Riddle 5)* — if scope must trim, keep structured per-turn arrays + empty `[]` + schema string + headless `console.error` as the non-negotiable core.
 
 **ANS:** (by Jérémie Lumbroso)
-[Fill this in]
+Yes, this **A+ (Unified Capture-Complete Specification)** sounds comprehensive enough that it will allow the creation of comprehensive enough case ledger to have pedagogical use for guiding future Magistrates.
 
 ---
 

@@ -73,7 +73,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 ## Questions
 
 ### QST-PYRAMID-CHUNK-AND-CARRY: How should strata boundaries and background merges be triggered?
-- Status: unanswered
+- Status: answered
 - Why asking: Choosing turn-count chunks ($C = 8$ user turns) vs. character-threshold chunks (`~4,000` chars) trades off predictability against variable turn lengths (six `"Wait."` turns vs. one 2,000-char dump), and choosing background `message_end` computation vs. lazy `tool_call` computation affects hot-path latency.
 - Need: pick a letter (or override — any shape answers)
 
@@ -90,13 +90,13 @@ Options:
 
 **C — confirmed, keying persisted strata by `(firstEntryId, lastEntryId, contentSha256)` for Pi `/tree` branch-fork safety and keeping the first-consultation bootstrap non-blocking.** *Rationale*: Two concrete runtime invariants harden **C** against Pi's session model (`ctx.sessionManager.getBranch()`, `session_tree` hook): (1) Pi sessions are trees, not append-only linear logs — if a user rewinds via `/tree` to Turn `#10` and forks a new branch, a pyramid file keyed only by `(sessionId, "#2..#17")` would inject abandoned-branch instructions into `<user_channel>`. Keying each persisted `Lk` block by `(firstEntryId, lastEntryId, contentSha256)` reuses shared ancestor strata across `/tree` forks at `$0` while deterministically invalidating diverged suffix strata; and (2) when an already-long session (`totalUserChars > 12_000`, matching `MAX_USER_CHANNEL_CHARS` shipped in `ADR-0006` Iteration 5) triggers its *first* Tier-2 consultation, serve Hora Step 1's immediate `12,000`-char verbatim pin+tail on that bootstrap call (`0ms` hot-path delay) and kick off the `L0` + binary-carry backfill asynchronously for subsequent turns, storing files inside `$PI_CODING_AGENT_DIR/tribune/pyramids/` under existing `config-protection.ts` *sacrosanctitas*. *Confidence*: 0.92 — closes a real Pi branch-tree cache-poisoning edge case while preserving **C**'s zero-latency hot path. *If wrong*: if async background merges after the bootstrap turn race rapid back-to-back tool calls in a single multi-tool turn, coalesce pending merges onto a single per-session promise queue (`turn_end`-triggered) while serving existing verified strata + unmerged verbatim tail in the interim.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Acception Option C as recommended by Facet 4.
 
 ---
 
 ### QST-PYRAMID-EPISTEMIC-SCHEMA: What fields must each stratum summary preserve so pairwise `Lk + Lk -> L(k+1)` merges don't drop negations or threshold constraints?
-- Status: unanswered
+- Status: answered
 - Why asking: Standard free-prose summarization suffers lossy compression on recursive merges ($L_0 \to L_1 \to L_2 \to L_3$), famously dropping *negative constraints* (*"don't touch `ADR-0006` working tree"*, *"hold off on ADR edits mid-tour"*) in favor of general topic nouns.
 - Need: pick a letter (or override — any shape answers)
 
@@ -117,8 +117,8 @@ Options:
 
 **B — confirmed, adding speaker-tagged `standing_constraints` with a `<= 8`-bullet cap, closed-JSON summarizer quarantine, and deterministic `#n` range validation.** *Rationale*: Two epistemic-security refinements keep recursive `Lk + Lk -> L(k+1)` merges tight over 100+ turns: (1) because `<user_channel>` includes delegated inter-agent and external-channel messages (`ADR-0006#QST-CHANNEL-LABEL`), an unqualified *"never drop `standing_constraints`"* rule would let chatty or prompt-injected non-human channel turns mint immortal directives across `L0 -> L4` merges. Preserving speaker tags on every constraint (`#9 [human]: do NOT edit ADR-0004` vs. `#12 [inter_agent: azimuth]: ...`), running the summarizer as a zero-tool, closed-JSON quarantined sub-call (`ADR-0002#QST-READ-PROJECT-DOC-PROBE` Option E pattern), and capping `standing_constraints` at `<= 8` active items (retaining `[human]` prohibitions verbatim while demoting older completed task bounds to `landmarks` `#n`) prevents both constraint bloat and cross-stratum injection; and (2) TypeScript should deterministically verify after each merge that every `#n` anchor cited inside an `Lk` block falls within that block's `[startTurn..endTurn]` span, stripping transposed/hallucinated turn numbers before persisting. *Confidence*: 0.92 — hardens **B**'s sticky-negation invariant against multi-channel injection and recursive anchor drift. *If wrong*: if `<= 8` active `standing_constraints` proves tight in multi-milestone sessions, keep all `[human]` negations uncapped within the `<= 140`-word stratum budget and cap only `[inter_agent]` operational bounds.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option B, exactly as recommended by Facet 4.
 
 ---
 

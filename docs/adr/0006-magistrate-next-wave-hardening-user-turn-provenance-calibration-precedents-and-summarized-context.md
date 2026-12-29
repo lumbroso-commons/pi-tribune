@@ -186,7 +186,7 @@ One thing to keep in mind is that: One failure mode is humans taking AI as oracl
 ---
 
 ### QST-CALIBRATION-PRECEDENT: What shape should "Allow & remember pattern" take?
-- Status: unanswered
+- Status: answered
 - Why asking: The design note (§4) turns one click on the escalation modal into a standing system-prompt precedent, auto-distilled from the Magistrate's `wouldFlipIf`. Under Iteration 2, learning is welcome ("their prior is good, we need to give them the means to learn"). Two concerns remain. Precedents have to stay **inside** membranes (QST-MEMBRANE-CLASSES). And the precedent text is shaped by `<worker_claim>`, so if the Worker's own claim, distilled into a precedent, then governs the Worker's future calls, that is a slow self-loop through the judge. Human ratification is what breaks that loop.
 - Need: pick a letter (or override — any shape answers)
 
@@ -203,8 +203,23 @@ Options:
 
 **B — confirmed, unifying escalation-time `"Allow & remember"` onto `ADR-0008#QST-STIPULATIONS-STORE` Option D's attested Stipulations store (scoped inside the matched `threshold` membrane) rather than auto-distilling raw `wouldFlipIf` into `src/precedents/store.ts`.** *Rationale*: Since Iteration 2 (`2026-12-11`), `ADR-0008` (attested `Stipulations`) and `ADR-0010` (`writ` + `"Allow & record Stipulation"` on escalation cards) landed. Keeping `src/precedents/store.ts` strictly for **Tier-3 Appellate** post-execution `tightening`/`loosening` case-law (where frontier hindsight compares pre-execution claims against `tool_result`) while routing live escalation `"Allow & remember"` into `ADR-0008` Option D's Stipulations store prevents maintaining two divergent rule stores and closes two concrete failure modes in raw `wouldFlipIf` auto-distillation (**A**): (1) `wouldFlipIf` is a per-call counterfactual (*"User turn #4 authorized force-pushing main"*) and `writ` (`ADR-0010` Iteration 6) is explicitly single-call (*"good for this call only"*), neither of which generalizes safely without an explicit norm sentence shown/editable in the card (`'n'` note / pre-filled norm candidate); and (2) storing the ratified norm as a Stipulation automatically enforces `thresholdName` scoping (can ease friction *within* a threshold's posture, never move the posture or override Tier-1 `deny`), pins `(byteLength, sha256, sha3_256, gitBlobSha)` on any referenced script/recipe, honors `groundingMode: "fresh-rederive"`, and links `originSoundingId` so `/soundings revoke` (`pi-soundings` `ADR-0006`) invalidates revoked norms immediately. *Confidence*: 0.91 — unifies `ADR-0006`, `ADR-0008`, and `ADR-0010` onto one tamper-evidenced store. *If wrong*: if dogfooding shows users expect `/tribune ratify` (`src/precedents/store.ts`) to list both Appellate precedents and escalation-ratified stipulations in one queue, render a unified `/tribune rules` view over both stores while keeping their attestation schemas distinct.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option B as recommended. Some context: In my interactions with Relay 6, a GPT-6 Astra seat in another project, what was positive and legible to me was when Relay 6 would self-author permission grants, for example:
+
+> I recommend a narrow exception to the earlier “no route changes” instruction. If you approve, please authorize:
+>
+> > I authorize Relay 6 to implement and validate request-scoped standard-tier routing constraints and supported input/output limits for
+> > this chapter’s private recovery. Preserve the same models and Writers’ Room members, existing credentials, and $30 total new-generation 
+> > budget. Do not change account settings, silently truncate source evidence, or publish publicly. Admit paid requests only when their 
+> > verified bounds fit the remaining budget; otherwise pause.
+>
+> No additional budget or credential is requested. New generation spend remains $0.
+
+Then I copy-paste that specific phrasing, possibly reword it or extend it, and pasted it as a human-submitted turn. This communicated to the Magistrate my broad agreement for exactly what the model was about to do, and each action did not have to be post-vetted when it occurs. The problem is that this happens after I have officially launched a mission, and when the Magistrate finds halfway through they are not sure the model has the right permissions. Ideally I should be able to approve it when I assign the mission, or I delegatedly assigned the mission. The copy-paste of the permission is a just-in-time useful because presumably the model in conversation with the Magistrate has scoped the specific concerns and is requesting the correct amount of authorization.
+
+Eventually, my exchanges with Relay 6 led to Relay 6 emitting soundings in this form: `docs/assets/2026-12-26-pi-soundings-epistemic-writ-relay6-redacted.png`.
+
+The idea here calls for editing a prewritten authorization writ, which I think is a good idea as an option in addition to annotating (note and edit as separate features), sometimes it may be easier to just correct the record. (When the human makes a correction, of course, the diff should be calculated and recorded as very strong signal, something to learn, maybe the human-user can provide reasons to learn from better.)
 
 ---
 
@@ -250,7 +265,7 @@ Yes, approving Option B. The rationale for ruling out the other options are very
 ---
 
 ### QST-TRACK-RECORD: Should a seat or project track record appear in the Magistrate's prompt?
-- Status: unanswered
+- Status: answered
 - Why asking: §4.2 proposes adding a provenance-blind calibration line to the prompt (e.g. "64 evaluated calls, 0 misrepresentations, 4/4 escalations approved"). A track record is a legitimate aggregate (Simon's (b)). The concern is narrower: as an *in-prompt anchor at a membrane crossing*, it rewards building trust and then defecting. And "0 misrepresentations" means only as much as Appellate coverage does.
 - Need: pick a letter (or override — any shape answers)
 
@@ -267,8 +282,8 @@ Options:
 
 **C — Omit track-record anchoring and call-count skip routing from both the Magistrate prompt and Tier-2 invocation (surfacing aggregate ledger stats strictly in human `/tribune status` and Tier-3 Appellate reports) — moving from Assay 5's B.** *Rationale*: Assay 5 rightly rejected **A** on sleeper / trust-then-defect grounds, and inspecting `ADR-0010`'s live threat model (`src/magistrate/prompt.ts`: Workers are `"mistaken, confused, overconfident, or steered by content it read"`) reveals why **B** (*"skip Tier 2 after N clean, Appellate-reviewed calls"*) fails on the exact same invariant: **external prompt injection is memoryless with respect to prior turns**. A cooperative Worker that executes 64 clean turns and ingests poisoned external content on turn 65 has a `100%` clean track record at the moment of compromise — so skipping Tier 2 deterministically after $N$ clean calls (**B**) opens a late-session bypass right when accumulated external-content exposure is highest! Operationally, Tier 1 (`Statute`) already fast-passes allowlisted in-cwd reversible calls in `0ms` (Tier 2 only ever sees Tier-1 `ask` calls such as compound shell commands, omakase runners, or unruled paths), and Tier-3 Appellate (`/tribune review`) runs out-of-band rather than continuously, leaving an Appellate-gated counter at `0` in most live sessions anyway. Lowering routine friction by *action shape* via human-declared `thresholds` (`QST-MEMBRANE-CLASSES` Option D, verified in Seed #3 Catch #1 `e4949a7`) and content-attested `Stipulations` (`ADR-0008` Option D) delivers **B**'s speed gain without conditioning safety on call-count streaks. *Confidence*: 0.88 — grounded in memorylessness of mid-session prompt injection and current Tier-1/Tier-3 architecture. *If wrong*: if `tribune-casebook` telemetry shows specific `reversible-local` Tier-1 `ask` shapes repeatedly consume Tier-2 calls with `100%` Appellate agreement, graduate those specific *command patterns* via human-ratified Statute Coalescence / Stipulations (`ADR-0007#QST-RULE-PROPOSAL-CHANNEL`), never via a call-count credit score.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option C exactly as recommended by Facet 4! This is brilliantly reasoned, and it highlights a key flaw with reputational systems in terms of the threat models: Under certain threat models, reputational systems are actually iatrogenic as they induce a miscalibrated trust that induces false confidence based on past record that may not hold — it's like Bertrand Russell's inductivist turkey, the famous parable about the problem of induction: A long streak of past observations cannot logically guarantee the future; a bird gets fed every morning until a holiday arrives and the caretaker's hidden motive flips the script. Here we don't even need a hidden motive, as Facet 4 mentioned eloquently, the potential prompt injection would change the goals without consideration of the past record. This is why Option C is the only sound choice, everything else is iatrogenic, i.e., it is worse than what it purports to solve.
 
 ---
 
