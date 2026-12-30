@@ -49,6 +49,7 @@ import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { findUnresolvedInquiryRepeat } from "./magistrate/context.ts";
 import { TRIBUNE_DOCKET_TOOL_NAME, tribuneDocketTool } from "./magistrate/docket-tool.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
+import { addStipulation, checkStipulationStaleness, loadStipulations, registerStipulationWitnessProbe, removeStipulation } from "./magistrate/stipulations.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
 import { lastDocketCases, readDocketLedgerCases, renderDocketText } from "./magistrate/worker-docket.ts";
 import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "./precedents/store.ts";
@@ -313,6 +314,58 @@ async function tribuneVersion(ctx: ExtensionCommandContext): Promise<void> {
   notifyOrPrint(ctx, `${LOADED_BADGE} loaded ${LOADED_AT}.`);
 }
 
+/**
+ * `/tribune stipulate [add <text> [--refs <path1>,<path2>,...] | remove <id>]`
+ * — ADR-0008#QST-STIPULATIONS-STORE's human-facing write surface over
+ * `.pi/tribune.json`'s own `"stipulations"` array (already
+ * *sacrosanctitas*-protected by living there). No args lists every
+ * Stipulation with live staleness, same read-only-by-default shape as
+ * `/tribune status`/`docket`.
+ */
+async function tribuneStipulate(args: string, ctx: ExtensionCommandContext): Promise<void> {
+  const trimmed = args.trim();
+  if (trimmed === "add" || trimmed.startsWith("add ")) {
+    const rest = trimmed.slice("add".length).trim();
+    const refsMarker = "--refs ";
+    const refsIdx = rest.indexOf(refsMarker);
+    const text = (refsIdx === -1 ? rest : rest.slice(0, refsIdx)).trim();
+    const refFilePaths =
+      refsIdx === -1
+        ? []
+        : rest
+            .slice(refsIdx + refsMarker.length)
+            .split(",")
+            .map((p) => p.trim())
+            .filter((p) => p.length > 0);
+    if (!text) {
+      notifyOrPrint(ctx, `${PREFIX} /tribune stipulate add requires text, e.g. /tribune stipulate add "just safe-commit is expected without per-commit confirmation" --refs justfile`, "error");
+      return;
+    }
+    const { stipulation, unattestedPaths } = addStipulation(ctx.cwd, text, refFilePaths);
+    const refsNote = stipulation.refFiles && stipulation.refFiles.length > 0 ? ` (attested: ${stipulation.refFiles.map((f) => f.path).join(", ")})` : "";
+    const warnNote = unattestedPaths.length > 0 ? ` -- could not attest (not found, saved as unpinned prose for these): ${unattestedPaths.join(", ")}` : "";
+    notifyOrPrint(ctx, `${PREFIX} Added ${stipulation.id}${refsNote}${warnNote}`, "info");
+    return;
+  }
+  if (trimmed === "remove" || trimmed.startsWith("remove ")) {
+    const id = trimmed.slice("remove".length).trim();
+    const removed = removeStipulation(ctx.cwd, id);
+    notifyOrPrint(ctx, removed ? `${PREFIX} Removed ${id}.` : `${PREFIX} No stipulation with id "${id}".`, removed ? "info" : "warning");
+    return;
+  }
+  const stipulations = loadStipulations(ctx.cwd);
+  if (stipulations.length === 0) {
+    notifyOrPrint(ctx, `${PREFIX} No stipulations recorded yet. Add one: /tribune stipulate add "<text>" [--refs <path1>,<path2>].`, "info");
+    return;
+  }
+  const lines = stipulations.map((s) => {
+    const staleCount = checkStipulationStaleness(ctx.cwd, s).filter((f) => f.stale).length;
+    const refsNote = s.refFiles && s.refFiles.length > 0 ? ` (refs: ${s.refFiles.map((f) => f.path).join(", ")}${staleCount > 0 ? ` -- ${staleCount} STALE` : ""})` : "";
+    return `[${s.id}] ${s.text}${refsNote}`;
+  });
+  notifyOrPrint(ctx, [`${PREFIX} ${stipulations.length} stipulation(s):`, ...lines].join("\n"), "info");
+}
+
 /** Jérémie's own framing, `QST-APPEALS-DOCKET`: "the five moves after the appeal" (the mechanism now named "exception" — see ADR-0002 Iteration 15). */
 const COUNTERFACTUAL_WINDOW = 5;
 
@@ -550,12 +603,13 @@ async function tribuneRatify(ctx: ExtensionCommandContext): Promise<void> {
 
 export default function (pi: ExtensionAPI) {
   registerBuiltinWitnessProbes();
+  registerStipulationWitnessProbe();
   pi.registerTool(tribuneExceptionTool);
   pi.registerTool(tribuneDocketTool);
 
   pi.registerCommand("tribune", {
     description:
-      "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id] | exceptions | docket [session-id] [--full] [last-n] | version",
+      "pi-tribune: /tribune [status] | review [session-id] [--batch | --collect [job-id]] | ratify | export [session-id] | exceptions | docket [session-id] [--full] [last-n] | stipulate [add <text> [--refs <path,...>] | remove <id>] | version",
     handler: async (args, ctx) => {
       const trimmed = args.trim();
       const spaceIdx = trimmed.indexOf(" ");
@@ -579,10 +633,12 @@ export default function (pi: ExtensionAPI) {
           return tribuneExceptions(ctx);
         case "docket":
           return tribuneDocket(rest, ctx);
+        case "stipulate":
+          return tribuneStipulate(rest, ctx);
         case "version":
           return tribuneVersion(ctx);
         default:
-          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, export, exceptions, docket, or version`, "error");
+          notifyOrPrint(ctx, `${PREFIX} Unknown subcommand "${sub}" — try status, review, ratify, export, exceptions, docket, stipulate, or version`, "error");
       }
     },
   });

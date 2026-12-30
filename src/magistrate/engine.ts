@@ -25,6 +25,7 @@ import { buildResolvedRecipeAtHeadText } from "./recipe-prefetch.ts";
 import type { PlaceHeader } from "./place.ts";
 import { buildMagistrateSystemPrompt, buildMagistrateUserMessage, witnessProbeTools } from "./prompt.ts";
 import { queryRecentSoundingResolutions, querySoundingResolution, SOUNDING_RESOLUTION_GET_PROBE, SOUNDING_RESOLUTION_LIST_PROBE } from "./soundings-contract.ts";
+import { loadStipulations, renderStipulationsText } from "./stipulations.ts";
 import type { MagistrateOutcome, MagistrateRadius, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
 
 /**
@@ -335,7 +336,12 @@ export async function runMagistrateDialectic(
   // lifetime, and re-reading it mid-loop would risk destabilizing the
   // very cache key the comment below is trying to keep stable.
   const placeText = options.place ? buildPlaceSystemText(options.place) : undefined;
-  const systemPrompt = buildMagistrateSystemPrompt(activePrecedents(options.cwd), placeText);
+  // ADR-0008#QST-STIPULATIONS-STORE, Option D: read once per dialectic,
+  // same timing rationale as placeText/systemPrompt above -- Stipulations
+  // only change via /tribune stipulate, a cold path outside every hot
+  // tool_call.
+  const stipulationsText = renderStipulationsText(options.cwd, loadStipulations(options.cwd));
+  const systemPrompt = buildMagistrateSystemPrompt(activePrecedents(options.cwd), placeText, stipulationsText);
 
   const tools = witnessProbeTools();
   // Stable across every round of this dialectic's own probe loop AND across

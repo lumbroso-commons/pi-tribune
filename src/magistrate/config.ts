@@ -50,6 +50,16 @@ export interface MagistrateConfig {
    * absolute regardless of this setting.
    */
   allowMagistrateBearingsToggle?: boolean;
+  /**
+   * ADR-0008#QST-STIPULATIONS-STORE, Option A (the opt-in "shallow end"):
+   * whether to treat hierarchical `CLAUDE.md`/`AGENTS.md` files (repo root
+   * down to `cwd`) as baseline Magistrate ground truth. Default `false`
+   * per Jérémie's own ruling (Gloaguen et al., arXiv:2602.11988: generic
+   * context files often add token cost without curation) -- read here,
+   * but NOT YET ACTED ON anywhere: this field exists for a future
+   * increment to consume once that ingestion is actually built.
+   */
+  trustContextFiles?: boolean;
 }
 
 export function loadMagistrateConfig(cwd: string): MagistrateConfig {
@@ -70,6 +80,7 @@ export function loadMagistrateConfig(cwd: string): MagistrateConfig {
     if (typeof record.rollingDocketWindow === "number") config.rollingDocketWindow = record.rollingDocketWindow;
     if (record.bearings === "on" || record.bearings === "off") config.bearings = record.bearings;
     if (typeof record.allowMagistrateBearingsToggle === "boolean") config.allowMagistrateBearingsToggle = record.allowMagistrateBearingsToggle;
+    if (typeof record.trustContextFiles === "boolean") config.trustContextFiles = record.trustContextFiles;
     return config;
   } catch {
     // Malformed JSON is already surfaced as a warning by loadStatuteConfig's

@@ -9,6 +9,7 @@ import type { MagistrateJudgment } from "../../src/magistrate/types.ts";
 import { isMagistrateJudgment } from "../../src/magistrate/types.ts";
 import { appendLedgerRecord } from "../../src/ledger/writer.ts";
 import { proposePrecedent } from "../../src/precedents/store.ts";
+import { addStipulation } from "../../src/magistrate/stipulations.ts";
 import { clearWitnessProbes, registerWitnessProbe } from "../../src/witnesses/registry.ts";
 import { registerBuiltinWitnessProbes } from "../../src/witnesses/probes.ts";
 import { fakeAssistantMessage, fakeErrorAssistantMessage, fakeEventBus, fakeModel, fakeModelRegistry, verdictJsonText } from "./fixtures.ts";
@@ -873,6 +874,31 @@ describe("runMagistrateDialectic", () => {
         fs.rmSync(tmpDir, { recursive: true, force: true });
         if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
         else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+      }
+    });
+
+    it("feeds a recorded Stipulation into the Magistrate's system prompt, not re-rendered from the Worker's own claim (ADR-0008#QST-STIPULATIONS-STORE)", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-stipulations-engine-test-"));
+      try {
+        const cwd = path.join(tmpDir, "repo");
+        fs.mkdirSync(cwd, { recursive: true });
+        addStipulation(cwd, "Direct safe-commit pushes to main are expected without per-commit confirmation.");
+
+        const registry = fakeModelRegistry({
+          available: [BENCH_MODEL],
+          findResult: undefined,
+          authedIds: [],
+          completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+        });
+
+        await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd, sessionId: "s1" });
+
+        const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+        const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { systemPrompt: string }];
+        expect(firstCallContext.systemPrompt).toContain("<stipulations>");
+        expect(firstCallContext.systemPrompt).toContain("Direct safe-commit pushes to main are expected without per-commit confirmation.");
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
       }
     });
 

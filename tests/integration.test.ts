@@ -386,6 +386,37 @@ describe("src/index.ts integration", () => {
     expect(notified).toContain("No Magistrate-reviewed cases");
   });
 
+  it("/tribune stipulate add/list/remove round-trips through the real .pi/tribune.json on disk (ADR-0008#QST-STIPULATIONS-STORE)", async () => {
+    const { tribune } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    fs.writeFileSync(path.join(repo, "justfile"), "safe-commit:\n  git commit\n");
+    const ctx = fakeContext(repo, "session-stipulate");
+    const notifications: string[] = [];
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      notifications.push(m);
+    };
+
+    await tribune('stipulate add just safe-commit is expected without per-commit confirmation. --refs justfile', ctx);
+    expect(notifications.at(-1)).toContain("Added stp-");
+    expect(notifications.at(-1)).toContain("attested: justfile");
+
+    await tribune("stipulate", ctx);
+    expect(notifications.at(-1)).toContain("1 stipulation(s)");
+    expect(notifications.at(-1)).toContain("just safe-commit is expected without per-commit confirmation.");
+    expect(notifications.at(-1)).not.toContain("STALE");
+
+    const idLine = notifications.at(-2) as string; // the "Added stp-..." notification carries the real id
+    const id = idLine.match(/stp-[a-z0-9-]+/)?.[0];
+    expect(id).toBeDefined();
+
+    await tribune(`stipulate remove ${id}`, ctx);
+    expect(notifications.at(-1)).toContain(`Removed ${id}`);
+
+    await tribune("stipulate", ctx);
+    expect(notifications.at(-1)).toContain("No stipulations recorded yet");
+  });
+
   it("/tribune docket --full additionally shows the human the sealed wouldFlipIf and drift fields, unlike the Worker's own tribune_docket tool", async () => {
     const { toolCall, tribune } = installExtension();
     const repo = path.join(tmpDir, "repo");
@@ -558,7 +589,7 @@ describe("src/index.ts integration", () => {
 
     await tribune("bogus", ctx);
 
-    expect(notified).toContain("try status, review, ratify, export, exceptions, docket, or version");
+    expect(notified).toContain("try status, review, ratify, export, exceptions, docket, stipulate, or version");
   });
 
   it("regression: /tribune status still reports something in headless/print mode, where ctx.ui.notify is a confirmed no-op (live-dogfooding finding, 2026-12-08)", async () => {

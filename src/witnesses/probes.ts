@@ -250,8 +250,8 @@ function gitLogRecent(input: unknown, cwd: string): WitnessProbeResult {
   }
 }
 
-/** Per-call, read fresh from `.pi/tribune.json` every time (same convention as `membranes.ts`/`territory.ts`): never throws, defaults `true` on a missing file, malformed JSON, or an unset/non-boolean key. */
-function probeEnabled(cwd: string, key: "projectDocs" | "justfileRecipes"): boolean {
+/** Per-call, read fresh from `.pi/tribune.json` every time (same convention as `membranes.ts`/`territory.ts`): never throws, defaults `true` on a missing file, malformed JSON, or an unset/non-boolean key. Exported (not just used internally) so `src/magistrate/stipulations.ts`'s own `stipulation_diff_get` probe follows the exact same per-probe toggle convention without duplicating this check. */
+export function probeEnabled(cwd: string, key: "projectDocs" | "justfileRecipes" | "stipulationDiff"): boolean {
   try {
     const text = fs.readFileSync(path.join(cwd, ".pi", "tribune.json"), "utf8");
     const parsed = JSON.parse(text);
