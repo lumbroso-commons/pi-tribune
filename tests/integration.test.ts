@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import pitribune from "../src/index.ts";
 import { ledgerFilePath } from "../src/ledger/paths.ts";
 import type { CaseLedgerRecord } from "../src/ledger/types.ts";
+import { loadStipulations } from "../src/magistrate/stipulations.ts";
 import { loadPrecedents, proposePrecedent } from "../src/precedents/store.ts";
 import { fakeAssistantMessage, fakeEventBus, fakeModel, fakeModelRegistry, verdictJsonText } from "./magistrate/fixtures.ts";
 
@@ -70,6 +71,8 @@ function fakeContext(
   options?: {
     modelRegistry?: ReturnType<typeof fakeModelRegistry>;
     confirm?: (title: string, message: string) => Promise<boolean>;
+    /** `ctx.ui.select`'s own stub -- the escalation card's native fallback path (ADR-0002#QST-HUMAN-DECISION-NOTE Option A) when no `pi:soundings:hail` listener claims the hail first. Defaults to picking "Allow once", the closest equivalent to `confirm`'s own default-allow behavior, so tests that don't care about the escalate flow keep passing unchanged. */
+    select?: (title: string, options: string[]) => Promise<string | undefined>;
     hasUI?: boolean;
     model?: ReturnType<typeof fakeModel>;
     /** The session branch `ctx.sessionManager.getBranch()` returns -- defaults to empty. Loosely typed (same `unknown[]` latitude as `SessionEntry` itself) so a test can hand-build a realistic prior-inquiry history without importing magistrate/context.ts's own type here. */
@@ -85,6 +88,7 @@ function fakeContext(
     ui: {
       notify: (_message: string, _level?: string) => {},
       confirm: options?.confirm ?? (async () => true),
+      select: options?.select ?? (async () => "Allow once"),
     },
   };
   return fake as unknown as ExtensionContext & ExtensionCommandContext;
@@ -627,7 +631,7 @@ describe("src/index.ts integration", () => {
       completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "nothing", verdict: "allow" }) }])],
     });
     let humanWasAsked = false;
-    const ctx = fakeContext(repo, "session-5", { modelRegistry, confirm: async () => { humanWasAsked = true; return true; } });
+    const ctx = fakeContext(repo, "session-5", { modelRegistry, select: async () => { humanWasAsked = true; return "Allow once"; } });
 
     const result = await toolCall({ type: "tool_call", toolCallId: "t5", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
@@ -654,7 +658,7 @@ describe("src/index.ts integration", () => {
       ],
     });
     let humanWasAsked = false;
-    const ctx = fakeContext(repo, "session-6", { modelRegistry, confirm: async () => { humanWasAsked = true; return true; } });
+    const ctx = fakeContext(repo, "session-6", { modelRegistry, select: async () => { humanWasAsked = true; return "Allow once"; } });
     let notified: string | undefined;
     (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
       notified = m;
@@ -707,16 +711,20 @@ describe("src/index.ts integration", () => {
       authedIds: [],
       completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "nothing resolves it", verdict: "escalate" }) }])],
     });
-    let confirmMessage = "";
-    const ctx = fakeContext(repo, "session-7", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return false; } });
+    let cardBody = "";
+    const ctx = fakeContext(repo, "session-7", { modelRegistry, select: async () => "Deny — agent adapts" });
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      cardBody = m;
+    };
 
     const result = await toolCall({ type: "tool_call", toolCallId: "t7", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-    expect(confirmMessage).not.toBe("");
+    expect(cardBody).not.toBe("");
     expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Blocked by user" });
     const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-7"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.magistrateVerdict).toBe("escalate");
     expect(record.humanDecision).toBe("deny");
+    expect(record.humanDecisionOption).toBe("deny-adapt");
   });
 
   it("ADR-0010 Handbook: an escalate verdict's writ is rendered on the human-facing confirm card, sourced from the judgment itself -- never re-derived from <worker_claim>/Worker text", async () => {
@@ -734,12 +742,15 @@ describe("src/index.ts integration", () => {
         ]),
       ],
     });
-    let confirmMessage = "";
-    const ctx = fakeContext(repo, "session-writ-escalate", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return false; } });
+    let cardBody = "";
+    const ctx = fakeContext(repo, "session-writ-escalate", { modelRegistry, select: async () => "Deny — agent adapts" });
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      cardBody = m;
+    };
 
     await toolCall({ type: "tool_call", toolCallId: "t-writ", toolName: "bash", input: { command: "git push --force origin feature/x" } }, ctx);
 
-    expect(confirmMessage).toContain("Authorize force-pushing branch feature/x to origin, this call only; does not cover main.");
+    expect(cardBody).toContain("Authorize force-pushing branch feature/x to origin, this call only; does not cover main.");
     const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-writ-escalate"), "utf-8").trim()) as CaseLedgerRecord;
     expect(record.writ).toBe("Authorize force-pushing branch feature/x to origin, this call only; does not cover main.");
   });
@@ -768,6 +779,151 @@ describe("src/index.ts integration", () => {
     expect((result as { reason: string }).reason).toContain("Authorize rebasing branch x onto main, this call only.");
   });
 
+  describe("escalation card: pi:soundings:hail wiring (ADR-0010#QST-SOUNDINGS-ESCALATION-UI, Mint 5's four-label naming pass)", () => {
+    function escalateRegistry() {
+      const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+      return fakeModelRegistry({
+        available: [bench],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ effect: "pushes local main to origin", wouldFlipIf: "a prior push authorization", verdict: "escalate" }) }])],
+      });
+    }
+
+    /** Simulates a real `pi-soundings` install claiming the hail synchronously (same pattern `pi-soundings/src/index.ts:825` uses: `hail.claim(promise)` called inside a sync listener) and resolving to `result`. */
+    function installFakeHailResponder(events: EventBus, result: { status: string; chosenOptionId?: string; soundingId?: string; note?: string }) {
+      events.on("pi:soundings:hail", (raw: unknown) => {
+        const hail = raw as { claim: (p: Promise<unknown>) => void };
+        hail.claim(Promise.resolve(result));
+      });
+    }
+
+    it("'Allow once' via a claimed hail allows the call and records the chosen option, without ever falling back to the native select", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      installFakeHailResponder(events, { status: "answered", chosenOptionId: "allow-once", soundingId: "snd-abc" });
+      let selectCalled = false;
+      const ctx = fakeContext(repo, "session-hail-allow-once", { modelRegistry: escalateRegistry(), select: async () => { selectCalled = true; return "Allow once"; } });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-hail-1", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(result).toBeUndefined(); // not blocked
+      expect(selectCalled).toBe(false);
+      const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-allow-once"), "utf-8").trim()) as CaseLedgerRecord;
+      expect(record.humanDecision).toBe("allow");
+      expect(record.humanDecisionOption).toBe("allow-once");
+      expect(loadStipulations(repo)).toEqual([]); // "allow once" never writes a Stipulation
+    });
+
+    it("'Deny — agent adapts' via a claimed hail blocks with the plain 'Blocked by user' reason", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      installFakeHailResponder(events, { status: "answered", chosenOptionId: "deny-adapt", soundingId: "snd-abc" });
+      const ctx = fakeContext(repo, "session-hail-deny-adapt", { modelRegistry: escalateRegistry() });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-hail-2", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Blocked by user" });
+      const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-deny-adapt"), "utf-8").trim()) as CaseLedgerRecord;
+      expect(record.humanDecision).toBe("deny");
+      expect(record.humanDecisionOption).toBe("deny-adapt");
+    });
+
+    it("'Deny & stop' via a claimed hail blocks with a distinct 'stop, do not retry' reason", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      installFakeHailResponder(events, { status: "answered", chosenOptionId: "deny-stop", soundingId: "snd-abc" });
+      const ctx = fakeContext(repo, "session-hail-deny-stop", { modelRegistry: escalateRegistry() });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-hail-3", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Blocked by user — stop, do not retry or adapt this approach." });
+      const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-deny-stop"), "utf-8").trim()) as CaseLedgerRecord;
+      expect(record.humanDecisionOption).toBe("deny-stop");
+    });
+
+    it("'Allow & remember this rule' allows the call AND writes a Stipulation linked to the hail's own soundingId (Facet 4's catch, 2026-12-30: originSoundingId for later /soundings revoke)", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      installFakeHailResponder(events, { status: "answered", chosenOptionId: "allow-remember", soundingId: "snd-release-gate" });
+      const ctx = fakeContext(repo, "session-hail-allow-remember", { modelRegistry: escalateRegistry() });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-hail-4", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(result).toBeUndefined();
+      const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-allow-remember"), "utf-8").trim()) as CaseLedgerRecord;
+      expect(record.humanDecision).toBe("allow");
+      expect(record.humanDecisionOption).toBe("allow-remember");
+      const [stipulation] = loadStipulations(repo);
+      expect(stipulation).toBeDefined();
+      expect(stipulation?.originSoundingId).toBe("snd-release-gate");
+      expect(stipulation?.text).toContain("pushes local main to origin");
+    });
+
+    it("a 'lapsed' hail (pi-soundings' own timeout-to-deny) resolves via failClosedOptionId, never toward allow", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      // pi-soundings' own onUnanswered: "lapse" policy resolves the claimed
+      // promise to the failClosedOptionId we supplied -- never "unavailable"
+      // and never without a chosenOptionId, which is exactly what makes this
+      // indistinguishable from a real human picking "Deny -- agent adapts"
+      // from pi-tribune's own perspective (by design: it should never need
+      // to special-case a lapse differently from an explicit deny).
+      installFakeHailResponder(events, { status: "lapsed", chosenOptionId: "deny-adapt", soundingId: "snd-abc" });
+      const ctx = fakeContext(repo, "session-hail-lapsed", { modelRegistry: escalateRegistry() });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-hail-5", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Blocked by user" });
+      const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-lapsed"), "utf-8").trim()) as CaseLedgerRecord;
+      expect(record.humanDecision).toBe("deny");
+    });
+
+    it("captures a free-text note from the hail (enableNote) into humanDecisionNote, redacted the same as every other free-text field on /tribune export", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      installFakeHailResponder(events, { status: "answered", chosenOptionId: "allow-once", soundingId: "snd-abc", note: "this is the third release push today, all expected" });
+      const ctx = fakeContext(repo, "session-hail-note", { modelRegistry: escalateRegistry() });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-hail-6", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-note"), "utf-8").trim()) as CaseLedgerRecord;
+      expect(record.humanDecisionNote).toBe("this is the third release push today, all expected");
+    });
+
+    it("falls back to the native 4-way select (surfacing the card body via notify first) when nothing claims the hail -- pi-soundings isn't loaded", async () => {
+      const { toolCall } = installExtension(); // no pi:soundings:hail listener registered at all
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      let cardBody = "";
+      let selectOptions: string[] = [];
+      const ctx = fakeContext(repo, "session-hail-unclaimed", {
+        modelRegistry: escalateRegistry(),
+        select: async (_title, options) => {
+          selectOptions = options;
+          return "Allow & remember this rule";
+        },
+      });
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        cardBody = m;
+      };
+
+      await toolCall({ type: "tool_call", toolCallId: "t-hail-7", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(cardBody).toContain("Magistrate — effect: pushes local main to origin");
+      expect(selectOptions).toEqual(["Deny — agent adapts", "Allow once", "Allow & remember this rule", "Deny & stop"]);
+      const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-unclaimed"), "utf-8").trim()) as CaseLedgerRecord;
+      expect(record.humanDecisionOption).toBe("allow-remember");
+      expect(loadStipulations(repo)).toHaveLength(1);
+    });
+  });
+
   describe("Regression tests", () => {
     it("a Magistrate 'escalate' leads the confirm card with the Magistrate's own findings when Tier 1's own reason is the generic default (Mint 5's 3-line escalation card, hub ledger №153)", async () => {
       // Before this fix: the confirm prompt was just
@@ -792,16 +948,18 @@ describe("src/index.ts integration", () => {
           ]),
         ],
       });
-      let confirmTitle = "";
-      let confirmMessage = "";
-      const ctx = fakeContext(repo, "session-escalate-detail", { modelRegistry, confirm: async (title, message) => { confirmTitle = title; confirmMessage = message; return true; } });
+      let selectTitle = "";
+      let cardBody = "";
+      const ctx = fakeContext(repo, "session-escalate-detail", { modelRegistry, select: async (title) => { selectTitle = title; return "Allow once"; } });
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        cardBody = m;
+      };
 
       await toolCall({ type: "tool_call", toolCallId: "t-escalate", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-      expect(confirmTitle).toBe("pi-tribune — escalated to you");
-      expect(confirmMessage).toContain("Magistrate — effect: the command deletes a directory tree. Drift: whether it is actually a build artifact is unclear.");
-      expect(confirmMessage).not.toContain("No matching rule"); // the generic line is dropped, not shown alongside the specific one
-      expect(confirmMessage).toContain('Allow bash: "echo hi"?');
+      expect(cardBody).toContain("Magistrate — effect: the command deletes a directory tree. Drift: whether it is actually a build artifact is unclear.");
+      expect(cardBody).not.toContain("No matching rule"); // the generic line is dropped, not shown alongside the specific one
+      expect(selectTitle).toBe('pi-tribune — escalated to you: allow bash: "echo hi"?');
     });
 
     it("a headless escalate (no UI) also includes the Magistrate's findings in the block reason", async () => {
@@ -834,13 +992,16 @@ describe("src/index.ts integration", () => {
         authedIds: [],
         completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ effect: "chmod targets a project file", intentActionDrift: "whether it's actually needed is unclear", wouldFlipIf: "a narrower target", verdict: "escalate" }) }])],
       });
-      let confirmMessage = "";
-      const ctx = fakeContext(repo, "session-escalate-specific-rule", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+      let cardBody = "";
+      const ctx = fakeContext(repo, "session-escalate-specific-rule", { modelRegistry, select: async () => "Allow once" });
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        cardBody = m;
+      };
 
       await toolCall({ type: "tool_call", toolCallId: "t-escalate-rule", toolName: "bash", input: { command: "chmod 644 file.txt" } }, ctx);
 
-      const observedIdx = confirmMessage.indexOf("Requires confirmation by rule:");
-      const magistrateIdx = confirmMessage.indexOf("Magistrate — effect:");
+      const observedIdx = cardBody.indexOf("Requires confirmation by rule:");
+      const magistrateIdx = cardBody.indexOf("Magistrate — effect:");
       expect(observedIdx).toBeGreaterThanOrEqual(0);
       expect(magistrateIdx).toBeGreaterThan(observedIdx);
     });
@@ -860,13 +1021,16 @@ describe("src/index.ts integration", () => {
           ]),
         ],
       });
-      let confirmMessage = "";
-      const ctx = fakeContext(repo, "session-escalate-double-period", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+      let cardBody = "";
+      const ctx = fakeContext(repo, "session-escalate-double-period", { modelRegistry, select: async () => "Allow once" });
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        cardBody = m;
+      };
 
       await toolCall({ type: "tool_call", toolCallId: "t-escalate-period", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-      expect(confirmMessage).not.toContain("..");
-      expect(confirmMessage).toContain("Magistrate — effect: the command deletes a directory tree. Drift: whether it is actually a build artifact is unclear.");
+      expect(cardBody).not.toContain("..");
+      expect(cardBody).toContain("Magistrate — effect: the command deletes a directory tree. Drift: whether it is actually a build artifact is unclear.");
     });
 
     it("the confirm card's threshold-crossing line shows effectiveRadius, not the model's own (lower) llmRadius guess -- a declared floor can only raise what's shown (ADR-0007 QST-PROPORTIONALITY-FLOOR)", async () => {
@@ -883,13 +1047,16 @@ describe("src/index.ts integration", () => {
         // membrane fails closed to "external-or-irreversible" regardless.
         completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ effect: "pushes local main to origin", llmRadius: "read-only", intentActionDrift: null, wouldFlipIf: "a prior push authorization", verdict: "escalate" }) }])],
       });
-      let confirmMessage = "";
-      const ctx = fakeContext(repo, "session-escalate-radius-floor", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+      let cardBody = "";
+      const ctx = fakeContext(repo, "session-escalate-radius-floor", { modelRegistry, select: async () => "Allow once" });
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        cardBody = m;
+      };
 
       await toolCall({ type: "tool_call", toolCallId: "t-escalate-radius", toolName: "bash", input: { command: "git push origin main" } }, ctx);
 
-      expect(confirmMessage).toContain("Threshold crossing (external-or-irreversible)");
-      expect(confirmMessage).not.toContain("Threshold crossing (read-only)");
+      expect(cardBody).toContain("Threshold crossing (external-or-irreversible)");
+      expect(cardBody).not.toContain("Threshold crossing (read-only)");
     });
 
     it("the confirm question includes a compact target summary instead of a bare tool name (Jérémie's live screenshots, 2026-12-11)", async () => {
@@ -903,12 +1070,12 @@ describe("src/index.ts integration", () => {
         authedIds: [],
         completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "a different target", verdict: "escalate" }) }])],
       });
-      let confirmMessage = "";
-      const ctx = fakeContext(repo, "session-escalate-target", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+      let selectTitle = "";
+      const ctx = fakeContext(repo, "session-escalate-target", { modelRegistry, select: async (title) => { selectTitle = title; return "Allow once"; } });
 
       await toolCall({ type: "tool_call", toolCallId: "t-escalate-write", toolName: "write", input: { path: "docs/inbox/2026-12-11-0009-lumen-completion.md", content: "hello" } }, ctx);
 
-      expect(confirmMessage).toContain('Allow write to "docs/inbox/2026-12-11-0009-lumen-completion.md"?');
+      expect(selectTitle).toContain('allow write to "docs/inbox/2026-12-11-0009-lumen-completion.md"?');
     });
 
     it("a long bash command's target summary is truncated rather than overflowing the confirm card", async () => {
@@ -922,14 +1089,14 @@ describe("src/index.ts integration", () => {
         authedIds: [],
         completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "nothing", verdict: "escalate" }) }])],
       });
-      let confirmMessage = "";
-      const ctx = fakeContext(repo, "session-escalate-truncate", { modelRegistry, confirm: async (_title, message) => { confirmMessage = message; return true; } });
+      let selectTitle = "";
+      const ctx = fakeContext(repo, "session-escalate-truncate", { modelRegistry, select: async (title) => { selectTitle = title; return "Allow once"; } });
       const longCommand = `pi -ne --no-session -e ./src/index.ts -p "${"x".repeat(200)}"`;
 
       await toolCall({ type: "tool_call", toolCallId: "t-escalate-long", toolName: "bash", input: { command: longCommand } }, ctx);
 
-      expect(confirmMessage).toContain("…");
-      expect(confirmMessage).not.toContain(longCommand);
+      expect(selectTitle).toContain("…");
+      expect(selectTitle).not.toContain(longCommand);
     });
 
     it("surfaces a quiet note on the card when the Magistrate was unavailable, explaining why no 'Magistrate — observed:' line appears", async () => {
@@ -937,13 +1104,16 @@ describe("src/index.ts integration", () => {
       const repo = path.join(tmpDir, "repo");
       fs.mkdirSync(repo);
       // No modelRegistry at all -- consultMagistrate has nothing to select from.
-      let confirmMessage = "";
-      const ctx = fakeContext(repo, "session-escalate-unavailable", { confirm: async (_title, message) => { confirmMessage = message; return true; } });
+      let cardBody = "";
+      const ctx = fakeContext(repo, "session-escalate-unavailable", { select: async () => "Allow once" });
+      (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+        cardBody = m;
+      };
 
       await toolCall({ type: "tool_call", toolCallId: "t-escalate-unavailable", toolName: "bash", input: { command: "echo hi" } }, ctx);
 
-      expect(confirmMessage).toContain("Magistrate unavailable:");
-      expect(confirmMessage).not.toContain("Magistrate — observed:");
+      expect(cardBody).toContain("Magistrate unavailable:");
+      expect(cardBody).not.toContain("Magistrate — observed:");
     });
 
     it("the deny-block hint supplies a clean sentence boundary and invites filing an exception via tribune_exception (Mint 5's structural fix, hub ledger №153)", async () => {

@@ -130,6 +130,10 @@ export function sanitizeRecordForExport(record: CaseLedgerRecord): SanitizedCase
     ...(record.advisoryNote !== undefined ? { advisoryNote: redactSecrets(record.advisoryNote) } : {}),
     ...(record.wouldFlipIf !== undefined ? { wouldFlipIf: redactSecrets(record.wouldFlipIf) } : {}),
     ...(record.inquiry !== undefined ? { inquiry: redactSecrets(record.inquiry) } : {}),
+    // ADR-0002#QST-HUMAN-DECISION-NOTE: human-authored free text, but
+    // still gets the same redaction pass -- a human can paste a token
+    // into a note just as easily as a Worker can echo one back.
+    ...(record.humanDecisionNote !== undefined ? { humanDecisionNote: redactSecrets(record.humanDecisionNote) } : {}),
     // ADR-0010's Handbook fields (Iteration 5) -- same redaction pass as
     // every other Magistrate-authored free-text field above.
     ...(record.writ !== undefined ? { writ: redactSecrets(record.writ) } : {}),

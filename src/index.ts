@@ -41,7 +41,7 @@ import { subsequentMoves } from "./ledger/counterfactual.ts";
 import { exportLedgerFile } from "./ledger/export.ts";
 import { isSafeSessionId, ledgerFilePath } from "./ledger/paths.ts";
 import { readLedgerFile } from "./ledger/reader.ts";
-import type { CaseLedgerRecord, PostExecutionOutcomeRecord } from "./ledger/types.ts";
+import type { CaseLedgerRecord, HumanDecisionOption, PostExecutionOutcomeRecord } from "./ledger/types.ts";
 import { appendLedgerRecord, newLedgerRecordId } from "./ledger/writer.ts";
 import { cacheBearingsTurn } from "./magistrate/bearings-contract.ts";
 import { selectBenchModel } from "./magistrate/bench.ts";
@@ -49,6 +49,7 @@ import { loadMagistrateConfig } from "./magistrate/config.ts";
 import { findUnresolvedInquiryRepeat } from "./magistrate/context.ts";
 import { TRIBUNE_DOCKET_TOOL_NAME, tribuneDocketTool } from "./magistrate/docket-tool.ts";
 import { consultMagistrate } from "./magistrate/engine.ts";
+import { hailViaSoundings } from "./magistrate/soundings-hail-contract.ts";
 import { addStipulation, checkStipulationStaleness, loadStipulations, registerStipulationWitnessProbe, removeStipulation } from "./magistrate/stipulations.ts";
 import { isMagistrateJudgment } from "./magistrate/types.ts";
 import { lastDocketCases, readDocketLedgerCases, renderDocketText } from "./magistrate/worker-docket.ts";
@@ -177,6 +178,11 @@ function truncateForDisplay(text: string, maxLength: number): string {
  * ...md"?` or `Allow bash: "pi -ne --no-session..."?` (caught from
  * Jérémie's own live screenshots, 2026-12-11).
  */
+/** The Magistrate's own string fields usually already end with their own period, so appending another unconditionally produced a real "..  .." in a screenshot (Jérémie, 2026-12-11) -- strip it before composing a sentence around the text. Hoisted here (was local to the escalate branch) once the hail-card wiring needed it a second time, for the "Allow & remember this rule" Stipulation text. */
+function stripTrailingPeriod(text: string): string {
+  return text.endsWith(".") ? text.slice(0, -1) : text;
+}
+
 function describeTargetForConfirm(event: ToolCallEvent): string {
   if (isToolCallEventType("bash", event)) {
     return `bash: "${truncateForDisplay(event.input.command, MAX_CONFIRM_TARGET_CHARS)}"`;
@@ -857,7 +863,6 @@ export default function (pi: ExtensionAPI) {
       // FLOOR's max(declared, llm)), not the model's own llmRadius alone
       // -- a declared project threshold can only ever raise what's shown,
       // never let the model's own guess understate it.
-      const stripTrailingPeriod = (text: string) => (text.endsWith(".") ? text.slice(0, -1) : text);
       magistrateLine = magistrateOutcome.intentActionDrift
         ? `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Drift: ${stripTrailingPeriod(magistrateOutcome.intentActionDrift)}.`
         : `Magistrate — effect: ${stripTrailingPeriod(magistrateOutcome.effect)}. Threshold crossing (${magistrateOutcome.effectiveRadius}) — reading: ${stripTrailingPeriod(magistrateOutcome.whyThisCall)}.`;
@@ -890,10 +895,79 @@ export default function (pi: ExtensionAPI) {
     if (!ctx.hasUI) {
       return finish({ block: true, reason: `${PREFIX} ${cardBody} (no UI available to confirm)` });
     }
-    const allowed = await ctx.ui.confirm("pi-tribune — escalated to you", `${cardBody}\n\nAllow ${describeTargetForConfirm(event)}?`);
-    record.humanDecision = allowed ? "allow" : "deny";
-    if (!allowed) {
-      return finish({ block: true, reason: `${PREFIX} Blocked by user` });
+
+    const targetDescription = describeTargetForConfirm(event);
+    // ADR-0010#QST-SOUNDINGS-ESCALATION-UI, Option A + ADR-0012 Mint 5's
+    // ruled copy pass: never timeout-to-allow (failClosedOptionId always
+    // points at "deny-adapt"), and "allow-remember" is literally what
+    // the ADR's own original wording called "Allow & record Stipulation"
+    // before Mint 5's friendlier relabel -- not the separate, larger,
+    // not-yet-built ADR-0007#QST-RULE-PROPOSAL-CHANNEL automated
+    // dedup/batch pipeline (that one defends against an AUTOMATED system
+    // flooding the human; this is one human, already looking at this
+    // exact card, choosing to also persist their own decision).
+    const hailOptions: { id: HumanDecisionOption; label: string; description?: string }[] = [
+      { id: "deny-adapt", label: "Deny — agent adapts", description: "Blocks this call; the Worker can pivot or draft a narrower request." },
+      { id: "allow-once", label: "Allow once" },
+      { id: "allow-remember", label: "Allow & remember this rule", description: "Allows this call, and records a Stipulation so a future Magistrate consultation already sees this as settled ground truth." },
+      { id: "deny-stop", label: "Deny & stop" },
+    ];
+
+    const hailResult = await hailViaSoundings(pi.events, {
+      sessionId: ctx.sessionManager.getSessionId(),
+      originatorKind: "oversight",
+      originatorLabel: "pi-tribune Magistrate",
+      question: `pi-tribune — escalated to you: allow ${targetDescription}?`,
+      context: cardBody,
+      options: hailOptions.map(({ id, label, description }) => ({ id, label, ...(description ? { description } : {}) })),
+      failClosedOptionId: "deny-adapt",
+      enableNote: true,
+    });
+
+    let chosen: HumanDecisionOption;
+    let humanNote: string | undefined;
+    let originSoundingId: string | undefined;
+    if (hailResult && hailResult.chosenOptionId) {
+      // "answered" (a real human pick) or "lapsed" (pi-soundings itself
+      // resolved to failClosedOptionId on timeout) both carry a real
+      // chosenOptionId -- only "cancelled"/"parked"/"unavailable" (or no
+      // claim at all) fall through to the native select below.
+      chosen = hailOptions.some((o) => o.id === hailResult.chosenOptionId) ? (hailResult.chosenOptionId as HumanDecisionOption) : "deny-adapt";
+      humanNote = hailResult.note;
+      originSoundingId = hailResult.soundingId;
+    } else {
+      // pi-soundings isn't loaded, didn't claim the hail, or came back
+      // cancelled/parked/unavailable -- degrade to Pi's own native
+      // 4-way select (ADR-0002#QST-HUMAN-DECISION-NOTE, Option A). The
+      // select dialog itself has no room for the full multi-line card
+      // body, so it's surfaced via a plain notify first, same ordering
+      // as today's confirm-based card. Deliberately no timeout on the
+      // select itself (unlike the soundings path above): this is the
+      // same indefinite wait today's bare ctx.ui.confirm() already had,
+      // and ADR-0010's PERM-STALL fix is specifically about the
+      // pi-soundings path gaining safe timeout-to-deny, not about
+      // changing the standalone fallback's own long-standing behavior.
+      ctx.ui.notify(`${PREFIX} ${cardBody}`, "warning");
+      const picked = await ctx.ui.select(`pi-tribune — escalated to you: allow ${targetDescription}?`, hailOptions.map((o) => o.label));
+      const match = hailOptions.find((o) => o.label === picked);
+      chosen = match?.id ?? "deny-adapt"; // dismissed/timed out -- never defaults to allow
+    }
+
+    record.humanDecisionOption = chosen;
+    if (humanNote) record.humanDecisionNote = humanNote;
+
+    if (chosen === "deny-adapt" || chosen === "deny-stop") {
+      record.humanDecision = "deny";
+      const reason = chosen === "deny-stop" ? "Blocked by user — stop, do not retry or adapt this approach." : "Blocked by user";
+      return finish({ block: true, reason: `${PREFIX} ${reason}` });
+    }
+
+    record.humanDecision = "allow";
+    if (chosen === "allow-remember") {
+      const approvalText = isMagistrateJudgment(magistrateOutcome)
+        ? `Human explicitly approved via pi-tribune's escalation card: ${stripTrailingPeriod(magistrateOutcome.effect)} (${targetDescription}).`
+        : `Human explicitly approved via pi-tribune's escalation card: ${targetDescription}.`;
+      addStipulation(ctx.cwd, approvalText, [], originSoundingId);
     }
     return finish(undefined);
   });

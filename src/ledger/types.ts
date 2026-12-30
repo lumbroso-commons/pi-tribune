@@ -112,7 +112,19 @@ export interface CaseLedgerRecord {
   magistrateUnavailable?: string;
   /** Set only when a human was actually shown an interactive confirm (Tier-2 escalate, or no Tier 2 available). */
   humanDecision?: "allow" | "deny";
+  /**
+   * ADR-0002#QST-HUMAN-DECISION-NOTE, Option D ("both, same storage
+   * field"): a free-text note the human attached to this escalation
+   * decision, whether typed via `pi-soundings`' own hail card
+   * (`enableNote: true`) or Pi's native `ctx.ui.input` fallback.
+   */
+  humanDecisionNote?: string;
+  /** ADR-0012 Mint 5's four-label escalation card, which option the human actually picked -- distinct from `humanDecision`'s plain allow/deny, since both "allow-once" and "allow-remember" map to `humanDecision: "allow"` but mean different things (the latter also writes a Stipulation). */
+  humanDecisionOption?: HumanDecisionOption;
 }
+
+/** Mint 5's ratified four escalation-card labels (`ADR-0010#QST-SOUNDINGS-ESCALATION-UI`, `ADR-0012` naming pass), as stable ids rather than the display labels themselves -- named here, not in `src/index.ts`, so `CaseLedgerRecord` and the hail-card wiring share one definition. */
+export type HumanDecisionOption = "deny-adapt" | "allow-once" | "allow-remember" | "deny-stop";
 
 /** What actually happened after a call executed (Milestone 3b, ADR-0002's `postExecutionOutcome`). */
 export interface PostExecutionOutcomeRecord {
