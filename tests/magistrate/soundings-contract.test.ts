@@ -35,6 +35,101 @@ describe("querySoundingResolution", () => {
     expect(resolution).toMatchObject({ soundingId: "snd-abc123", resolvedBy: "human", chosenOptionId: "meridian_plum" });
   });
 
+  it("matches by petname when the Worker cited the SND-<HANDLE> form instead of the raw soundingId (regression: the old r.soundingId === soundingId check silently dropped every petname-cited lookup, even though pi-soundings' own producer had already resolved it correctly)", async () => {
+    const events = fakeEventBus();
+    events.on("pi:soundings:query", (raw) => {
+      const req = raw as { soundingId?: string; reply?: (result: unknown) => void };
+      expect(req.soundingId).toBe("SND-RELEASE-GATE"); // the Magistrate passes the petname straight through, unmodified
+      req.reply?.({
+        protocol: 1,
+        source: "pi-soundings",
+        records: [
+          {
+            soundingId: "snd-7f3a9c21", // producer resolved the petname to its real raw id before replying
+            petname: "SND-RELEASE-GATE",
+            question: "Ship v0.2.1 today?",
+            status: "absolute",
+            resolvedBy: "human",
+            chosenOptionId: "yes",
+            chosenOptionLabel: "Yes",
+            reversible: true,
+            createdAt: 1000,
+            updatedAt: 2000,
+            answeredAt: 2000,
+          },
+        ],
+        timestamp: 2000,
+      });
+    });
+
+    const resolution = await querySoundingResolution(events, "SND-RELEASE-GATE");
+    expect(resolution).toMatchObject({ soundingId: "snd-7f3a9c21", petname: "SND-RELEASE-GATE", chosenOptionId: "yes" });
+  });
+
+  it("passes a superseded-by-ID redirect straight through rather than treating it as not found (ADR-0002#QST-SOUNDING-EVIDENCE-CAPSULE)", async () => {
+    const events = fakeEventBus();
+    events.on("pi:soundings:query", (raw) => {
+      const req = raw as { reply?: (result: unknown) => void };
+      req.reply?.({
+        protocol: 1,
+        source: "pi-soundings",
+        records: [
+          {
+            soundingId: "snd-old-revision",
+            question: "[superseded — verify supersededById]",
+            status: "superseded",
+            supersededById: "snd-new-revision",
+            reversible: true,
+            createdAt: 1000,
+            updatedAt: 2000,
+          },
+        ],
+        timestamp: 2000,
+      });
+    });
+
+    const resolution = await querySoundingResolution(events, "snd-old-revision");
+    expect(resolution).toMatchObject({ status: "superseded", supersededById: "snd-new-revision" });
+  });
+
+  it("carries the bounded evidence capsule fields through (context, chosen-option description/preview, scopeTruncated) -- not just the question/chosen-option-id/provenance it used to carry", async () => {
+    const events = fakeEventBus();
+    events.on("pi:soundings:query", (raw) => {
+      const req = raw as { reply?: (result: unknown) => void };
+      req.reply?.({
+        protocol: 1,
+        source: "pi-soundings",
+        records: [
+          {
+            soundingId: "snd-abc123",
+            question: "Which palette?",
+            context: "Brand guidelines require a palette that passes WCAG AA against both light and dark backgrounds.",
+            status: "absolute",
+            resolvedBy: "human",
+            chosenOptionId: "meridian_plum",
+            chosenOptionLabel: "Meridian Plum",
+            chosenOptionDescription: "A muted plum that passes AA contrast on both themes.",
+            uncheckedOptionIds: ["solar_amber", "glacier_blue"],
+            scopeTruncated: true,
+            reversible: true,
+            createdAt: 1000,
+            updatedAt: 2000,
+            answeredAt: 2000,
+          },
+        ],
+        timestamp: 2000,
+      });
+    });
+
+    const resolution = await querySoundingResolution(events, "snd-abc123");
+    expect(resolution).toMatchObject({
+      context: "Brand guidelines require a palette that passes WCAG AA against both light and dark backgrounds.",
+      chosenOptionDescription: "A muted plum that passes AA contrast on both themes.",
+      uncheckedOptionIds: ["solar_amber", "glacier_blue"],
+      scopeTruncated: true,
+    });
+  });
+
   it("resolves to undefined when pi-soundings replies with no matching record (e.g. not yet resolved by a human)", async () => {
     const events = fakeEventBus();
     events.on("pi:soundings:query", (raw) => {

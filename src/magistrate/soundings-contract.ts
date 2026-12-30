@@ -17,13 +17,54 @@ import { emitWithReply } from "../shared/event-bus.ts";
  * this probe actually reads are copied here.
  */
 
+/**
+ * ADR-0002#QST-SOUNDING-EVIDENCE-CAPSULE, Option A (bounded & multi-
+ * select-complete): mirrors `pi-soundings`' own `SoundingChosenOptionDetail`
+ * (`src/types.ts:257-262`) verbatim -- one entry per selected option on a
+ * multi-select answer, including any composed `"__custom__"`/"0. Other" item.
+ */
+export interface SoundingChosenOptionDetail {
+  id: string;
+  label: string;
+  description?: string;
+  preview?: string;
+}
+
 export interface SoundingResolutionSummary {
   soundingId: string;
   question: string;
-  status: "pending" | "nisi" | "absolute" | "overridden" | "cancelled";
+  /**
+   * Bounded to `SOUNDINGS_CONTEXT_MAX_CHARS` (1,000) producer-side
+   * (`pi-soundings/src/protocol-v1.ts`'s `clipScopeText`) -- pi-tribune
+   * never re-clips, it only reads what's already bounded on the wire.
+   */
+  context?: string;
+  /**
+   * `"superseded"` added for `QST-SOUNDING-EVIDENCE-CAPSULE`'s by-ID
+   * redirect: `pi-soundings`' own `filterQueryRecords` returns this
+   * scope-free tombstone (question replaced with a fixed placeholder,
+   * `supersededById` set) even when the request filtered on
+   * `resolvedBy: "human"` -- querySoundingResolution below passes it
+   * straight through rather than treating it as "not found."
+   */
+  status: "pending" | "nisi" | "absolute" | "overridden" | "cancelled" | "superseded";
+  /** Present only on a `status: "superseded"` record -- the id to re-query instead of this one. */
+  supersededById?: string;
   resolvedBy?: "human" | "reversible_default" | "queued_pending";
+  /** A human-readable handle (`"SND-..."`), same ADRs4AI-style petname convention as a QST handle -- a Worker is just as likely to cite this in `<worker_claim>` as the raw `soundingId` (`"snd-..."`). */
+  petname?: string;
   chosenOptionId?: string;
   chosenOptionLabel?: string;
+  /** Bounded to `SOUNDINGS_OPTION_TEXT_MAX_CHARS` (500) producer-side, single-select answers only. */
+  chosenOptionDescription?: string;
+  /** Bounded to `SOUNDINGS_OPTION_TEXT_MAX_CHARS` (500) producer-side, single-select answers only. */
+  chosenOptionPreview?: string;
+  /** Multi-select answers only (`allowMultiple: true`) -- one entry per checked option, bounded in aggregate to `SOUNDINGS_MULTI_DETAILS_MAX_CHARS` (1,500) producer-side. */
+  chosenOptionDetails?: SoundingChosenOptionDetail[];
+  /** Negative-exclusion evidence: which offered options were NOT chosen, so the Magistrate can read a deliberate exclusion, not just a silent absence. */
+  uncheckedOptionIds?: string[];
+  /** Set when any of `context`/`chosenOptionDescription`/`chosenOptionPreview`/`chosenOptionDetails` above was clipped to its char bound -- a signal the full human-approved text is longer than what's shown, not that something was hidden. */
+  scopeTruncated?: boolean;
   isCustomAnswer?: boolean;
   note?: string;
   reversible: boolean;
@@ -74,7 +115,16 @@ export async function querySoundingResolution(events: EventBus, soundingId: stri
     { protocol: 1, requester: PI_TRIBUNE_REQUESTER, soundingId, resolvedBy: "human" },
     SOUNDINGS_QUERY_TIMEOUT_MS,
   );
-  return result?.records.find((r) => r.soundingId === soundingId);
+  // pi-soundings' own resolveSoundingFromRecords already resolves `soundingId`
+  // by EITHER the raw id ("snd-...") or the human-readable petname
+  // ("SND-...") before replying -- so the record coming back may carry a
+  // `soundingId` that differs from the string the Magistrate passed in
+  // when the Worker cited it by petname. Re-filtering on `r.soundingId ===
+  // soundingId` alone silently dropped every petname-cited lookup (the
+  // producer did the right lookup; this line then discarded its own
+  // correct answer). Matching on either field is what the producer itself
+  // already guarantees it returned at most one record for.
+  return result?.records.find((r) => r.soundingId === soundingId || r.petname === soundingId);
 }
 
 /**
