@@ -20,12 +20,19 @@ jobs:
   publish:
     name: Publish to npm (OIDC Provenance) & GitHub Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
+      - name: Install pinned just 1.60.0 (SHA-256 verified)
+        run: |
+          curl -fsSL https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-unknown-linux-musl.tar.gz -o /tmp/just.tar.gz
+          echo "c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131  /tmp/just.tar.gz" | sha256sum -c -
+          sudo tar -xzf /tmp/just.tar.gz -C /usr/local/bin just
+          rm -f /tmp/just.tar.gz
       - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
         run: npm install -g npm@latest
       - run: npm ci
