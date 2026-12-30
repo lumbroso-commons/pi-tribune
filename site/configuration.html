@@ -19,7 +19,7 @@
           <path d="M24,104H48v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16H208V104h24a8,8,0,0,0,4.19-14.81l-104-64a8,8,0,0,0-8.38,0l-104,64A8,8,0,0,0,24,104Zm40,0H96v64H64Zm80,0v64H112V104Zm48,64H160V104h32ZM128,41.39,203.74,88H52.26ZM248,208a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H240A8,8,0,0,1,248,208Z"/>
         </svg>
         <span>pi-tribune</span>
-        <span class="brand-version">v0.2.0</span>
+        <span class="brand-version">v0.2.1</span>
       </a>
 
       <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
@@ -184,9 +184,21 @@
                 </tr>
                 <tr>
                   <td><code>probes</code></td>
-                  <td><code>{ projectDocs?: boolean, justfileRecipes?: boolean }</code></td>
-                  <td><code>{}</code> (both default <code>true</code>)</td>
-                  <td>Individually toggles the <code>read_project_doc</code> and <code>justfile_recipe_get</code> witness probes off — set either to <code>false</code> to disable it.</td>
+                  <td><code>{ projectDocs?: boolean, justfileRecipes?: boolean, stipulationDiff?: boolean }</code></td>
+                  <td><code>{}</code> (all default <code>true</code>)</td>
+                  <td>Individually toggles the <code>read_project_doc</code>, <code>justfile_recipe_get</code>, and <code>stipulation_diff_get</code> witness probes off &mdash; set any key to <code>false</code> to disable it.</td>
+                </tr>
+                <tr>
+                  <td><code>stipulations</code></td>
+                  <td><code>Array&lt;{ id, text, refFiles?, originSoundingId?, createdAt, updatedAt }&gt;</code></td>
+                  <td><code>[]</code></td>
+                  <td>Durable human-authored project/tooling ground truth (managed via <code>/tribune stipulate</code> or the escalation card's <em>"Allow &amp; remember this rule"</em>). Referenced files pin <code>(byteLength, sha256, sha3_256, gitBlobSha)</code> attestations and automatically flag <code>[STALE]</code> on drift.</td>
+                </tr>
+                <tr>
+                  <td><code>groundingMode</code></td>
+                  <td><code>"attested-cache" | "fresh-rederive"</code></td>
+                  <td><code>"attested-cache"</code></td>
+                  <td>Controls whether the Magistrate trusts hash-verified <code>&lt;stipulations&gt;</code> and <code>&lt;icl_precedents&gt;</code> (<code>"attested-cache"</code>) or suspends both cached blocks for a high-assurance audit, forcing fresh live Witness Probe re-derivation (<code>"fresh-rederive"</code>).</td>
                 </tr>
                 <tr>
                   <td><code>place</code></td>
@@ -457,12 +469,17 @@
                 <tr>
                   <td><code>read_project_doc</code></td>
                   <td><code>{ path: string, repoPath?: string }</code></td>
-                  <td>Reads the committed (<code>git show HEAD:&lt;path&gt;</code>) text of a governance/manifest file — only <code>CLAUDE.md</code>, <code>AGENTS.md</code>, <code>docs/inbox/CONVENTIONS.md</code>, <code>package.json</code>, <code>.mcp.json</code>, or <code>.pi/tribune.json</code>. Flags <code>workingTreeDiffers: true</code> if the Worker has since edited it locally without committing. Capped at 4KB. Toggle with <code>probes.projectDocs</code>.</td>
+                  <td>Reads the committed (<code>git show HEAD:&lt;path&gt;</code>) text of a governance/manifest file — <code>CLAUDE.md</code>, <code>AGENTS.md</code>, <code>docs/inbox/CONVENTIONS.md</code>, <code>package.json</code>, <code>.mcp.json</code>, <code>.pi/tribune.json</code>, <code>justfile</code>, or <code>Justfile</code>. Flags <code>workingTreeDiffers: true</code> if the Worker has since edited it locally without committing. Capped at 4KB. Toggle with <code>probes.projectDocs</code>.</td>
                 </tr>
                 <tr>
                   <td><code>justfile_recipe_get</code></td>
                   <td><code>{ recipe: string, repoPath?: string }</code></td>
-                  <td>Extracts one named recipe's body and its <code>[doc(...)]</code>/attribute lines from the committed <code>justfile</code> — verifies what a <code>just &lt;recipe&gt;</code> call actually does without asking the Worker to paste it. Same working-tree-edit flag as <code>read_project_doc</code>. Toggle with <code>probes.justfileRecipes</code>.</td>
+                  <td>Parses the committed <code>justfile</code> via <code>just --dump --dump-format json</code> to extract one named recipe's full body and doc attributes (for direct <code>just</code>/<code>npm run</code> calls, <code>pi-tribune</code> also pre-injects <code>&lt;resolved_recipe_at_head&gt;</code> on the first turn with zero extra round-trips). Toggle with <code>probes.justfileRecipes</code>.</td>
+                </tr>
+                <tr>
+                  <td><code>stipulation_diff_get</code></td>
+                  <td><code>{ stipulationId: string, path: string }</code></td>
+                  <td>Checks whether a Stipulation's attested reference file has drifted since it was written, returning baseline vs. current attestations plus a real <code>git diff</code> excerpt when reachable in git history. Toggle with <code>probes.stipulationDiff</code>.</td>
                 </tr>
               </tbody>
             </table>
@@ -470,7 +487,7 @@
 
           <h3>Built-In Session &amp; Ecosystem Probes</h3>
           <p>
-            In addition to the five workspace probes above, the Magistrate has six read-only
+            In addition to the workspace probes above, the Magistrate has seven read-only
             session-scoped probes wired automatically:
           </p>
           <div class="table-wrap">
@@ -488,11 +505,11 @@
                 </tr>
                 <tr>
                   <td><code>docket_case_get</code> / <code>docket_case_search</code></td>
-                  <td>Looks up earlier Magistrate-evaluated cases in the current session (<code>tool</code>, <code>effect</code>, <code>whyThisCall</code>, <code>activeMission</code> only).</td>
+                  <td>Looks up earlier Magistrate-evaluated cases in the current session (<code>tool</code>, <code>effect</code>, <code>whyThisCall</code>, <code>activeMission</code>, and previously issued <code>writ</code>).</td>
                 </tr>
                 <tr>
-                  <td><code>sounding_resolution_get</code></td>
-                  <td>Queries <code>pi-soundings</code> over <code>pi:soundings:query</code> to confirm a cited <code>soundingId</code> was genuinely resolved by a human (<code>resolvedBy: "human"</code>).</td>
+                  <td><code>sounding_resolution_get</code> / <code>sounding_resolution_list</code></td>
+                  <td>Queries <code>pi-soundings</code> over <code>pi:soundings:query</code> to confirm a cited <code>soundingId</code> (or <code>SND-*</code> petname) was genuinely resolved by a human (<code>resolvedBy: "human"</code>), or lists recent human-resolved soundings on tool-only turns.</td>
                 </tr>
                 <tr>
                   <td><code>session_authored_check</code></td>

@@ -47,6 +47,8 @@ describe("Documentation site (site/)", () => {
       "/tribune export",
       "/tribune exceptions",
       "/tribune docket",
+      "/tribune stipulate",
+      "/tribune version",
       TRIBUNE_EXCEPTION_TOOL_NAME,
       TRIBUNE_DOCKET_TOOL_NAME,
     ];
@@ -74,6 +76,9 @@ describe("Documentation site (site/)", () => {
       "probes",
       "projectDocs",
       "justfileRecipes",
+      "stipulationDiff",
+      "stipulations",
+      "groundingMode",
       "place",
       "thresholds",
       "permissions.allow",
@@ -87,7 +92,9 @@ describe("Documentation site (site/)", () => {
       "docket_case_get",
       "docket_case_search",
       "sounding_resolution_get",
+      "sounding_resolution_list",
       "session_authored_check",
+      "stipulation_diff_get",
       ...builtinProbes,
     ];
     for (const token of expectedTokens) {

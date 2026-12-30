@@ -19,7 +19,7 @@
           <path d="M24,104H48v64H32a8,8,0,0,0,0,16H224a8,8,0,0,0,0-16H208V104h24a8,8,0,0,0,4.19-14.81l-104-64a8,8,0,0,0-8.38,0l-104,64A8,8,0,0,0,24,104Zm40,0H96v64H64Zm80,0v64H112V104Zm48,64H160V104h32ZM128,41.39,203.74,88H52.26ZM248,208a8,8,0,0,1-8,8H16a8,8,0,0,1,0-16H240A8,8,0,0,1,248,208Z"/>
         </svg>
         <span>pi-tribune</span>
-        <span class="brand-version">v0.2.0</span>
+        <span class="brand-version">v0.2.1</span>
       </a>
 
       <button class="nav-toggle" type="button" aria-expanded="false" aria-label="Toggle navigation">Menu</button>
@@ -67,6 +67,7 @@
           <li><a href="#cmd-export">/tribune export</a></li>
           <li><a href="#cmd-exceptions">/tribune exceptions</a></li>
           <li><a href="#cmd-docket">/tribune docket</a></li>
+          <li><a href="#cmd-stipulate">/tribune stipulate &amp; version</a></li>
           <li><a href="#tool-exception">tribune_exception Tool</a></li>
           <li><a href="#tool-docket">tribune_docket Tool</a></li>
         </ul>
@@ -122,6 +123,14 @@
                 <tr>
                   <td><code>/tribune docket [session-id] [--full] [last-n]</code></td>
                   <td>Reads the Magistrate's docket for a session (defaults to current) &mdash; the same sealed "rulings public, investigations sealed" view the <code>tribune_docket</code> Worker tool sees, plus the sealed fields (<code>wouldFlipIf</code>, drift, probes run) when <code>--full</code> is given.</td>
+                </tr>
+                <tr>
+                  <td><code>/tribune stipulate [add &lt;text&gt; [--refs &lt;path,...&gt;] | remove &lt;id&gt;]</code></td>
+                  <td>Lists, records, or removes durable human-authored <strong>Stipulations</strong> in <code>.pi/tribune.json</code>. Each <code>--refs</code> file is cryptographically attested (<code>byteLength</code>, <code>sha256</code>, <code>sha3_256</code>, <code>gitBlobSha</code>) so drift flags <code>[STALE]</code> automatically.</td>
+                </tr>
+                <tr>
+                  <td><code>/tribune version</code></td>
+                  <td>Prints the loaded <code>pi-tribune</code> package version and git SHA for quick drift/reload checks.</td>
                 </tr>
               </tbody>
             </table>
@@ -382,6 +391,24 @@ Exceptions Roll: 2 filed across 1 rule(s).</code></pre>
             case. Never shows the witness probes it ran, the exact fact that would have flipped
             its verdict (<code>wouldFlipIf</code>), or which case-law precedents it applied &mdash;
             a human can see those via <code>/tribune docket --full</code>.
+          </div>
+        </section>
+
+        <section id="cmd-stipulate">
+          <h2><code>/tribune stipulate</code> &amp; <code>/tribune version</code></h2>
+          <p>
+            Record durable project or tooling ground truth once so the Magistrate never has to
+            re-argue confirmed facts across turns. Stipulations live inside
+            <code>.pi/tribune.json</code> (protected against Worker edits by config protection), and
+            every <code>--refs</code> file pins a <code>(byteLength, sha256, sha3_256, gitBlobSha)</code>
+            baseline so any later file change flags <code>[STALE]</code> and lets the Magistrate
+            inspect the real diff via <code>stipulation_diff_get</code>:
+          </p>
+          <div class="code-wrap">
+            <pre><code>/tribune stipulate
+/tribune stipulate add "just safe-commit only stages explicit paths" --refs justfile
+/tribune stipulate remove stip-a1b2c3d4
+/tribune version</code></pre>
           </div>
         </section>
       </div>
