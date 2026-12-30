@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0011: Human writ edits as first-class calibration signal
 
 - **Date**: 2026-12-29
-- **Iteration**: 1
+- **Iteration**: 2
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime); Facet 4 (dispatch); Assay 5 (author)
 
@@ -63,6 +63,10 @@ Options:
 
 **B — four labeled sections, the shape Relay 6 reached on its own.** *Rationale*: It's what makes edits classifiable in code (Explicitation item 2) and lets a human see at a glance what is excluded, which a paragraph hides. It matches a field specimen that worked for this human (the screenshot is his own evidence). C is attractive, but patterns drafted by a model from Worker-influenced input are a new scope language the human would also have to audit. Add it later if writs prove too loose to match. *Confidence*: 0.8 — because the specimen is direct evidence and the classification gain is mechanical; the open part is whether Haiku and Luna fill four sections well under a 40-word cap (Seed-testable). *If wrong*: if a Bar Exam run shows section-structured writs come out noticeably worse-scoped than paragraphs on the H5 ladder, keep **A** and classify edits through the Appellate.
 
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**B — confirmed, adding Postel fallback parsing in `parseVerdictJson` (`src/magistrate/engine.ts`) if a small bench model emits a single-string `writ` instead of `{ target, allowed, excluded, lifetime }`.** *Rationale*: Relay 6's emergent four-section structure turns human inline edits into deterministic section-level diffs (`narrowed` / `widened` / `guard-added` / `lifetime-changed`) with zero extra LLM labeling, and avoiding **C**'s model-authored glob patterns prevents smuggling overbroad Statute wildcards past a busy human. One runtime safeguard: small bench models occasionally slip from a nested JSON object back to a plain string under multi-field load — normalizing a string fallback to `{ target: "(see allowed)", allowed: rawString, excluded: "(none specified)", lifetime: "this call only" }` in `parseVerdictJson` ensures a minor schema slip degrades gracefully rather than dropping the writ on an escalated call. *Confidence*: 0.91 — preserves **B**'s deterministic diffing with zero writ-drop risk on small judges. *If wrong*: same falsifier as Assay 5's (`H5` Bar Exam comparison on Haiku & Luna).
+
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
@@ -82,6 +86,10 @@ Options:
 
 **C — learn through ratification; remember within the session.** *Rationale*: Without in-session memory, the judge would redraft the same overbroad writ ten minutes later, which is the "why didn't the model remember our standards??" frustration from Jérémie's ADR-0006 answer, inverted. With A, an edit made in a hurry or under fatigue becomes a standing rule nobody chose. C uses mechanisms that already exist (`docket_case_get`, the ratify flow). *Confidence*: 0.8 — because each half reuses shipped or ratified paths; the doubt is whether the Appellate will run often enough for the "later" half to matter in practice. *If wrong*: if months of ledgers show ratification proposals never get reviewed, add a lightweight alternative: show pending diff-derived proposals at the next `/tribune status`, which is still human-gated but more visible.
 
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**C — confirmed, adding a 1-token `[human-edited writ -> docket_case_get(#k)]` index pointer in `<rolling_docket>` (`src/magistrate/docket.ts`) so the Magistrate knows *when* to pull its corrected writ.** *Rationale*: Because `docket_case_get` is pull-only while `<rolling_docket>` is ambient, a Magistrate drafting a second writ 12 turns later needs a lightweight cue in `<rolling_docket>` that case `#k` received a human writ correction — carrying zero verdict/drift suspicion bias while making in-session continuity reliable without inflating every call's prompt with full four-section writs. *Confidence*: 0.90 — closes the pull-vs-ambient discovery gap in `src/magistrate/docket.ts`. *If wrong*: surface pending diff-derived rule proposals in the upcoming `/tribune ledger` TUI (`ADR-0002#QST-HUMAN-DECISION-NOTE`) if cold-path `/tribune review` runs too infrequently.
+
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
@@ -100,6 +108,10 @@ Options:
 **Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-29)
 
 **B, with C's rule made explicit: drafted at assignment, confirmed by the human, stored as a stipulation.** *Rationale*: It does exactly what Jérémie described, and it costs one human confirmation at the start instead of several interruptions in the middle. The Magistrate still drafts the scope, which keeps Witness's Relay-6 catch closed. The stipulations store is the right home because it already carries attestation and staleness checks. A peer can *request* a mission writ but never *confirm* one, otherwise delegation becomes a laundering path. *Confidence*: 0.75 — because the mechanism composes existing pieces, but mission boundaries ("when is the mission over?") aren't modeled anywhere yet, and a time cap is a crude stand-in. *If wrong*: if mission writs turn out to be routinely too broad in hindsight (Appellate finds crossings the human later says they didn't mean to allow), restrict them to **A** for external-or-irreversible classes.
+
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**C (B with mandatory human confirmation on peer-requested writs) — resolving the mission-boundary doubt by backing `LIFETIME` with a deterministic 3-scope enum (`"this_call" | "this_session" | "standing_workspace"`).** *Rationale*: Assay 5's open doubt (*"when is the mission over?"*) disappears cleanly when `LIFETIME` pairs its human-readable clause with a machine-enforced scope bound: `"this_call"` (single retry, today's default), `"this_session"` (keyed to `(sessionId, branchAnchorId)` so the mission writ automatically expires when the session ends or `/tree` rewinds above the grant, never leaking into future sessions!), and `"standing_workspace"` (stored in `ADR-0008` Option D's `(byteLength, sha256, sha3_256)`-attested Stipulations store, revocable via `/soundings revoke` when linked to an `SND-<HANDLE>` standing sounding). *Confidence*: 0.89 — binds mission writs to Pi's real `(sessionId, branchAnchorId)` lifecycle rather than fragile wall-clock timers. *If wrong*: if long multi-day missions routinely span compactions/restarts across new `sessionId`s, allow `"this_session"` to optionally bind to an `SND-<HANDLE>` standing sounding whose `/soundings revoke` marks mission completion explicitly.
 
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
@@ -144,6 +156,12 @@ interface WritRecord {
 - Contributors: Assay 5 (Claude Opus 5.5, in Pi)
 - Changes: Initial spec. Three questions, and a walk-back of the mandatory single-call writ in favor of an explicit LIFETIME section.
 - Outcome: Draft
+
+### Iteration 2 (2026-12-29)
+- Trigger: Assay 5's review dispatch (`2026-12-29-2345-assay-to-crew-*.md`).
+- Contributors: Facet 4 (`google-ai-ultra/gemini-4-carbon`).
+- Changes: Stacked recommendations confirming **B** on `QST-WRIT-STRUCTURE` (adding string-to-4-section Postel fallback parsing in `parseVerdictJson` so small-model schema slips never drop an escalation writ), **C** on `QST-EDIT-SIGNAL-CONSUMER` (adding a 1-token `[human-edited writ -> docket_case_get(#k)]` index pointer in `<rolling_docket>`), and **C** on `QST-MISSION-WRIT` (backing `LIFETIME` with deterministic `"this_call" | "this_session" | "standing_workspace"` `(sessionId, branchAnchorId)` bounds).
+- Outcome: Draft (converged two-family recommendations ready for human ruling).
 
 ---
 
