@@ -336,12 +336,19 @@ export async function runMagistrateDialectic(
   // lifetime, and re-reading it mid-loop would risk destabilizing the
   // very cache key the comment below is trying to keep stable.
   const placeText = options.place ? buildPlaceSystemText(options.place) : undefined;
-  // ADR-0008#QST-STIPULATIONS-STORE, Option D: read once per dialectic,
-  // same timing rationale as placeText/systemPrompt above -- Stipulations
-  // only change via /tribune stipulate, a cold path outside every hot
-  // tool_call.
-  const stipulationsText = renderStipulationsText(options.cwd, loadStipulations(options.cwd));
-  const systemPrompt = buildMagistrateSystemPrompt(activePrecedents(options.cwd), placeText, stipulationsText);
+  // ADR-0008#QST-STIPULATIONS-STORE, Explicitation item 3:
+  // groundingMode: "fresh-rederive" suspends BOTH <stipulations> and
+  // <icl_precedents> entirely for a high-assurance audit, forcing the
+  // Magistrate to re-derive every fact itself via live Witness Probes
+  // rather than trust any cached claim -- checked here, not inside
+  // either render function, so there is exactly one place this
+  // high-assurance mode can take effect (Facet 4's catch, 2026-12-30).
+  const freshRederive = options.config.groundingMode === "fresh-rederive";
+  // Read once per dialectic, same timing rationale as placeText/
+  // systemPrompt above -- Stipulations only change via /tribune
+  // stipulate, a cold path outside every hot tool_call.
+  const stipulationsText = freshRederive ? undefined : renderStipulationsText(options.cwd, loadStipulations(options.cwd));
+  const systemPrompt = buildMagistrateSystemPrompt(freshRederive ? [] : activePrecedents(options.cwd), placeText, stipulationsText);
 
   const tools = witnessProbeTools();
   // Stable across every round of this dialectic's own probe loop AND across

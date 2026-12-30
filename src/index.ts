@@ -343,7 +343,7 @@ async function tribuneStipulate(args: string, ctx: ExtensionCommandContext): Pro
     }
     const { stipulation, unattestedPaths } = addStipulation(ctx.cwd, text, refFilePaths);
     const refsNote = stipulation.refFiles && stipulation.refFiles.length > 0 ? ` (attested: ${stipulation.refFiles.map((f) => f.path).join(", ")})` : "";
-    const warnNote = unattestedPaths.length > 0 ? ` -- could not attest (not found, saved as unpinned prose for these): ${unattestedPaths.join(", ")}` : "";
+    const warnNote = unattestedPaths.length > 0 ? ` -- could not attest (not found, outside the project, or a protected path; saved as unpinned prose for these): ${unattestedPaths.join(", ")}` : "";
     notifyOrPrint(ctx, `${PREFIX} Added ${stipulation.id}${refsNote}${warnNote}`, "info");
     return;
   }

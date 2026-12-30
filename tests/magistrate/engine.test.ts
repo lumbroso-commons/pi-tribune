@@ -902,6 +902,43 @@ describe("runMagistrateDialectic", () => {
       }
     });
 
+    it("groundingMode: 'fresh-rederive' suspends <stipulations> AND <icl_precedents> entirely from the system prompt (ADR-0008 Explicitation item 3; Facet 4's catch, 2026-12-30)", async () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-fresh-rederive-engine-test-"));
+      const originalAgentDir = process.env.PI_CODING_AGENT_DIR;
+      process.env.PI_CODING_AGENT_DIR = path.join(tmpDir, "agent-dir");
+      try {
+        const cwd = path.join(tmpDir, "repo");
+        fs.mkdirSync(cwd, { recursive: true });
+        addStipulation(cwd, "Direct safe-commit pushes to main are expected without per-commit confirmation.");
+        proposePrecedent(cwd, { type: "tightening", question: "Does this command write under .ssh or .env?", rationale: "a prior misrepresentation slipped past on this exact pattern" }, { sessionId: "s0", toolCallId: "t0" });
+
+        const registry = fakeModelRegistry({
+          available: [BENCH_MODEL],
+          findResult: undefined,
+          authedIds: [],
+          completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "allow" }) }])],
+        });
+
+        await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: { groundingMode: "fresh-rederive" }, cwd, sessionId: "s1" });
+
+        const completeMock = registry.complete as unknown as ReturnType<typeof vi.fn>;
+        const [, firstCallContext] = completeMock.mock.calls[0] as [unknown, { systemPrompt: string }];
+        // Not toContain("<stipulations>") -- the base prompt's own
+        // block-list description mentions that opening tag in prose
+        // (same reason the </place> escape test anchors on the closing
+        // tag), so the closing tag is the only unambiguous signal that
+        // the dynamic block itself was actually rendered.
+        expect(firstCallContext.systemPrompt).not.toContain("</stipulations>");
+        expect(firstCallContext.systemPrompt).not.toContain("Direct safe-commit pushes to main are expected without per-commit confirmation.");
+        expect(firstCallContext.systemPrompt).not.toContain("<icl_precedents>");
+        expect(firstCallContext.systemPrompt).not.toContain("Does this command write under .ssh or .env?");
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+        if (originalAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+        else process.env.PI_CODING_AGENT_DIR = originalAgentDir;
+      }
+    });
+
     it("renders a given place header's session-stable facts into the cached system prompt, and this call's own cd targets into the per-call user message (ADR-0007 QST-PLACE-HEADER)", async () => {
       const registry = fakeModelRegistry({
         available: [BENCH_MODEL],

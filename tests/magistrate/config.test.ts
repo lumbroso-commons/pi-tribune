@@ -72,4 +72,16 @@ describe("loadMagistrateConfig", () => {
     fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ bearings: "maybe" }));
     expect(loadMagistrateConfig(tmpDir)).toEqual({});
   });
+
+  it("reads groundingMode: \"fresh-rederive\" (ADR-0008 Explicitation item 3) -- a global setting, not per-Stipulation", () => {
+    fs.mkdirSync(path.join(tmpDir, ".pi"));
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ groundingMode: "fresh-rederive" }));
+    expect(loadMagistrateConfig(tmpDir)).toEqual({ groundingMode: "fresh-rederive" });
+  });
+
+  it("ignores an invalid groundingMode value rather than defaulting silently to something unintended", () => {
+    fs.mkdirSync(path.join(tmpDir, ".pi"));
+    fs.writeFileSync(path.join(tmpDir, ".pi", "tribune.json"), JSON.stringify({ groundingMode: "yolo" }));
+    expect(loadMagistrateConfig(tmpDir)).toEqual({});
+  });
 });

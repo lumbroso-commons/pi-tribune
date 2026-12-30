@@ -26,10 +26,28 @@
  * Iteration 5. `MagistrateConfig.trustContextFiles` exists as a read-only
  * flag (`src/magistrate/config.ts`) for a future increment to consume;
  * nothing currently acts on it.
+ *
+ * Two security fixes from Facet 4's review (2026-12-30), both closed
+ * here:
+ *   1. `refFiles[].path` is resolved through `resolveStipulationRefPath`,
+ *      which rejects anything that escapes `cwd` (`../` traversal, or a
+ *      symlink that only looks contained) or matches a secret shape
+ *      (`.env*`, `.ssh/**`, `id_rsa*`, `.aws/**`, `secrets/**`) --
+ *      without it, a cloned repo's own committed `.pi/tribune.json`
+ *      could hand-embed a crafted `refFiles` entry (bypassing
+ *      `addStipulation` entirely) pointing outside the project.
+ *   2. `groundingMode: "fresh-rederive"` moved OUT of this module
+ *      entirely, to `MagistrateConfig` (`src/magistrate/config.ts`) --
+ *      see `renderStipulationsText`'s own doc comment for why a prior
+ *      draft's "inline the live file bytes" reading of that mode was
+ *      itself a prompt-injection vector, not just a spec mismatch.
  */
+import { execFileSync } from "node:child_process";
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { matchPathPattern } from "../statute/match.ts";
+import { resolveRealish } from "../statute/self-protection.ts";
 import { probeEnabled } from "../witnesses/probes.ts";
 import { registerWitnessProbe } from "../witnesses/registry.ts";
 import type { WitnessProbeResult } from "../witnesses/types.ts";
@@ -47,18 +65,14 @@ export interface Stipulation {
   text: string;
   refFiles?: StipulationRefFileAttestation[];
   /**
-   * `"attested-cache"` (default): trust `text` as true until a referenced
-   * file's attestation drifts. `"fresh-rederive"` (`supersecure`):
-   * additionally render each `refFiles` entry's own CURRENT live content
-   * (bounded, see `FRESH_REDERIVE_CONTENT_MAX_CHARS`) into the Magistrate's
-   * prompt alongside `text`, so a high-assurance audit lets the Magistrate
-   * verify the file itself rather than trust a cached human summary of
-   * it -- the ADR's own "1-boolean toggle for high-assurance audits"
-   * framing, interpreted as "show the Magistrate the real bytes," not
-   * merely "run the staleness check" (which `attested-cache` already
-   * does on every read regardless of this flag).
+   * Links this Stipulation back to the `pi:soundings:hail` resolution
+   * that created it (`"3. Allow & remember this rule"`), when one did --
+   * Facet 4's catch, 2026-12-30: lets `/soundings revoke` on that
+   * sounding eventually invalidate the Stipulation it produced (Seam B,
+   * not yet built here -- the field exists now so the hail-card wiring
+   * has somewhere to put it).
    */
-  groundingMode?: "attested-cache" | "fresh-rederive";
+  originSoundingId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -102,11 +116,44 @@ function gitBlobSha1(content: Buffer): string {
   return crypto.createHash("sha1").update(Buffer.concat([header, content])).digest("hex");
 }
 
-/** `relativePath` resolved against `cwd`. `undefined` when the file can't be read (missing, a directory, permission denied, ...) -- never throws. */
+/**
+ * Patterns a Stipulation's `refFiles` may never resolve to, even when
+ * explicitly named and even when the path stays inside `cwd` -- the same
+ * shapes Tier 1's own default secret handling targets (Facet 4's catch,
+ * 2026-12-30). Checked with `matchPathPattern`, the Statute's own
+ * pattern grammar, not a hand-rolled regex list, so this stays in sync
+ * with how a real `Read(...)` rule would read these same four patterns.
+ */
+const SECRET_REF_PATTERNS = [".env*", ".ssh/**", "id_rsa*", ".aws/**", "secrets/**"];
+
+/**
+ * Resolves `relativePath` against `cwd`, chasing symlinks via the same
+ * `resolveRealish` `self-protection.ts` uses, and rejects it (returns
+ * `undefined`) when it escapes `cwd` entirely (`../` traversal, or a
+ * symlink that merely looks like it stays inside) or matches a secret
+ * shape above -- Facet 4's catch, 2026-12-30: because `.pi/tribune.json`
+ * is itself a repo-tracked file, cloning an untrusted repo whose
+ * Stipulations hand-embed a crafted `refFiles` entry (bypassing
+ * `addStipulation` entirely) previously let `fs.readFileSync(path.join(
+ * cwd, relativePath))` read `../../../.ssh/id_rsa` or a sibling repo's
+ * `.env`, straight into a content attestation -- and, before Catch #2's
+ * fix below, into `SYSTEM_PROMPT` itself.
+ */
+function resolveStipulationRefPath(cwd: string, relativePath: string): string | undefined {
+  if (SECRET_REF_PATTERNS.some((pattern) => matchPathPattern(pattern, relativePath, cwd))) return undefined;
+  const realCwd = resolveRealish(path.resolve(cwd));
+  const realAbs = resolveRealish(path.resolve(cwd, relativePath));
+  if (realAbs !== realCwd && !realAbs.startsWith(realCwd + path.sep)) return undefined;
+  return realAbs;
+}
+
+/** `relativePath` resolved against `cwd`. `undefined` when the path escapes `cwd`, matches a secret shape, or the file can't be read (missing, a directory, permission denied, ...) -- never throws. */
 export function computeFileAttestation(cwd: string, relativePath: string): StipulationRefFileAttestation | undefined {
+  const resolved = resolveStipulationRefPath(cwd, relativePath);
+  if (resolved === undefined) return undefined;
   let content: Buffer;
   try {
-    content = fs.readFileSync(path.join(cwd, relativePath));
+    content = fs.readFileSync(resolved);
   } catch {
     return undefined;
   }
@@ -131,8 +178,8 @@ export interface AddStipulationResult {
   unattestedPaths: string[];
 }
 
-/** Appends a new Stipulation to `.pi/tribune.json`, pinning a baseline attestation for every readable path in `refFilePaths`. */
-export function addStipulation(cwd: string, text: string, refFilePaths: string[] = [], groundingMode?: Stipulation["groundingMode"]): AddStipulationResult {
+/** Appends a new Stipulation to `.pi/tribune.json`, pinning a baseline attestation for every readable, in-territory, non-secret path in `refFilePaths` (a path rejected by `resolveStipulationRefPath` lands in `unattestedPaths` exactly like a missing one -- the Stipulation's text is still saved either way). */
+export function addStipulation(cwd: string, text: string, refFilePaths: string[] = [], originSoundingId?: string): AddStipulationResult {
   const now = new Date().toISOString();
   const unattestedPaths: string[] = [];
   const refFiles: StipulationRefFileAttestation[] = [];
@@ -145,7 +192,7 @@ export function addStipulation(cwd: string, text: string, refFilePaths: string[]
     id: newStipulationId(),
     text,
     ...(refFiles.length > 0 ? { refFiles } : {}),
-    ...(groundingMode ? { groundingMode } : {}),
+    ...(originSoundingId ? { originSoundingId } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -183,17 +230,29 @@ export function checkStipulationStaleness(cwd: string, stipulation: Stipulation)
   });
 }
 
-/** Bounded the same way `pi-soundings`' own evidence-capsule fields are (`SOUNDINGS_CONTEXT_MAX_CHARS`) -- a consistent, already-reviewed bound for "enough to verify, not enough to bloat every call." */
-const FRESH_REDERIVE_CONTENT_MAX_CHARS = 1000;
-
 /**
  * The Magistrate-facing rendering of every Stipulation, one line each:
  * `[stp-id] <text> (refs: <path>[, <path>...])`, with any stale ref
- * flagged inline and pointed at `stipulation_diff_get` for detail, and
- * (on a `groundingMode: "fresh-rederive"` entry) each ref file's own
- * current, bounded content appended underneath for direct verification.
+ * flagged inline and pointed at `stipulation_diff_get` for detail.
  * `undefined` when there are no Stipulations at all, so the caller can
  * omit the whole `<stipulations>` block rather than render an empty one.
+ *
+ * Deliberately never inlines a ref file's own live content (Facet 4's
+ * catch, 2026-12-30, closing a real prompt-injection vector a prior
+ * draft had): `<stipulations>` is labeled "as trusted as a verified
+ * user turn," so injecting a Worker-writable file's current bytes into
+ * it -- even a STALE one, i.e. one the Worker may have just edited --
+ * would smuggle untrusted content into the most-trusted block in
+ * `SYSTEM_PROMPT`. `.pi/tribune.json`'s own `groundingMode:
+ * "fresh-rederive"` (`src/magistrate/config.ts`) is the real "high-
+ * assurance audit" lever: it suspends this whole block (and
+ * `<icl_precedents>`) from `SYSTEM_PROMPT` entirely, forcing the
+ * Magistrate to re-derive facts itself via Witness Probes (`stipulation_
+ * diff_get`, `read_project_doc`, `justfile_recipe_get`, ...) rather than
+ * being handed any cached claim, exactly as `ADR-0008`'s own
+ * Explicitation item 3 specifies -- reading content through a probe
+ * result the Magistrate must independently weigh is not the same trust
+ * level as asserting it as settled fact in the system prompt.
  */
 export function renderStipulationsText(cwd: string, stipulations: Stipulation[]): string | undefined {
   if (stipulations.length === 0) return undefined;
@@ -203,28 +262,41 @@ export function renderStipulationsText(cwd: string, stipulations: Stipulation[])
       .filter((f) => f.stale)
       .map((f) => (f.missing ? `${f.path} [STALE: file no longer exists]` : `${f.path} [STALE: content changed since this was written -- call stipulation_diff_get({ stipulationId: "${s.id}", path: "${f.path}" }) for the diff]`));
     const refsNote = s.refFiles && s.refFiles.length > 0 ? ` (refs: ${s.refFiles.map((f) => f.path).join(", ")}${staleNotes.length > 0 ? ` -- ${staleNotes.join("; ")}` : ""})` : "";
-    const freshLines =
-      s.groundingMode === "fresh-rederive" && s.refFiles
-        ? s.refFiles
-            .map((f) => {
-              let liveText: string;
-              try {
-                liveText = fs.readFileSync(path.join(cwd, f.path), "utf8");
-              } catch {
-                return undefined;
-              }
-              const clipped = liveText.length > FRESH_REDERIVE_CONTENT_MAX_CHARS ? `${liveText.slice(0, FRESH_REDERIVE_CONTENT_MAX_CHARS)}… [clipped]` : liveText;
-              return `  fresh-rederive ${f.path}: ${JSON.stringify(clipped)}`;
-            })
-            .filter((line): line is string => line !== undefined)
-            .join("\n")
-        : "";
-    return `[${s.id}] ${s.text}${refsNote}${freshLines ? `\n${freshLines}` : ""}`;
+    return `[${s.id}] ${s.text}${refsNote}`;
   });
   return lines.join("\n");
 }
 
-/** `stipulation_diff_get({ stipulationId, path })` — the Witness Probe `renderStipulationsText`'s own `[STALE]` note points the Magistrate at, so it can see exactly what changed instead of only that something did. */
+/** Same 1s budget as the git Witness Probes in `src/witnesses/probes.ts` (kept as its own local constant rather than importing their private one -- a single primitive is cheaper to duplicate than to couple two modules over). */
+const STIPULATION_GIT_TIMEOUT_MS = 1000;
+
+const DIFF_MAX_CHARS = 2000;
+
+/**
+ * A real `git diff` between the attested baseline and the current
+ * working tree, when the baseline blob is actually reachable in the
+ * object store (i.e. it was committed at some point) -- `undefined`
+ * otherwise (an uncommitted baseline, no git repo, `git` unavailable,
+ * ...), never throws. Verified empirically (`git diff <blobSha> --
+ * <path>` against a real repo) before relying on it: a bare blob SHA
+ * compares cleanly against the working-tree file without needing a full
+ * commit on either side.
+ */
+function tryGitDiffAgainstBlob(cwd: string, baselineGitBlobSha: string, refPath: string): string | undefined {
+  try {
+    execFileSync("git", ["cat-file", "-e", baselineGitBlobSha], { cwd, timeout: STIPULATION_GIT_TIMEOUT_MS, stdio: "ignore" });
+  } catch {
+    return undefined;
+  }
+  try {
+    const diff = execFileSync("git", ["diff", baselineGitBlobSha, "--", refPath], { cwd, timeout: STIPULATION_GIT_TIMEOUT_MS, encoding: "utf8" });
+    return diff.length > DIFF_MAX_CHARS ? `${diff.slice(0, DIFF_MAX_CHARS)}\n… [clipped]` : diff;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `stipulation_diff_get({ stipulationId, path })` — the Witness Probe `renderStipulationsText`'s own `[STALE]` note points the Magistrate at, so it can see exactly what changed instead of only that something did. Includes a real `diff` excerpt (Facet 4's catch, 2026-12-30) whenever the attested baseline is still reachable in git's own object store -- two hex hashes alone don't show the Magistrate what lines actually changed. */
 function stipulationDiffGet(input: unknown, cwd: string): WitnessProbeResult {
   const startedAt = Date.now();
   if (!probeEnabled(cwd, "stipulationDiff")) {
@@ -240,14 +312,15 @@ function stipulationDiffGet(input: unknown, cwd: string): WitnessProbeResult {
   if (!stipulation) return { ok: false, error: `no stipulation with id "${stipulationId}"`, durationMs: Date.now() - startedAt };
   const diff = checkStipulationStaleness(cwd, stipulation).find((f) => f.path === refPath);
   if (!diff) return { ok: false, error: `stipulation "${stipulationId}" does not reference path "${refPath}"`, durationMs: Date.now() - startedAt };
-  return { ok: true, data: diff, durationMs: Date.now() - startedAt };
+  const gitDiff = diff.stale && !diff.missing ? tryGitDiffAgainstBlob(cwd, diff.baseline.gitBlobSha, refPath) : undefined;
+  return { ok: true, data: gitDiff !== undefined ? { ...diff, diff: gitDiff } : diff, durationMs: Date.now() - startedAt };
 }
 
 /** Idempotent (same convention as `registerBuiltinWitnessProbes`): safe to call more than once. Kept as its own registration function, called alongside `registerBuiltinWitnessProbes()` in `src/index.ts`, rather than folded into `src/witnesses/probes.ts` itself — that module stays free of any import from `src/magistrate/`, preserving the one-way dependency direction (`magistrate` → `witnesses`, never the reverse) the rest of this codebase already keeps (e.g. `src/shared/model-family.ts`'s own extraction rationale). */
 export function registerStipulationWitnessProbe(): void {
   registerWitnessProbe("stipulation_diff_get", stipulationDiffGet, {
     description:
-      'Check whether a Stipulation\'s referenced file has drifted since the Stipulation was written -- returns { path, missing, stale, baseline: {byteLength, sha256, sha3_256, gitBlobSha}, current? }. Use this when a <stipulations> entry is flagged "[STALE]" to see exactly what changed (or that the file no longer exists at all) before deciding how much weight to give that Stipulation\'s text.',
+      'Check whether a Stipulation\'s referenced file has drifted since the Stipulation was written -- returns { path, missing, stale, baseline: {byteLength, sha256, sha3_256, gitBlobSha}, current?, diff? }. "diff" is a real git diff excerpt when the attested baseline is still reachable in git history, so you can see exactly what lines changed, not just that the hashes differ. Use this when a <stipulations> entry is flagged "[STALE]" to decide how much weight to give that Stipulation\'s text.',
     parameters: { type: "object", properties: { stipulationId: { type: "string" }, path: { type: "string" } }, required: ["stipulationId", "path"] },
   });
 }

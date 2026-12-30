@@ -60,6 +60,23 @@ export interface MagistrateConfig {
    * increment to consume once that ingestion is actually built.
    */
   trustContextFiles?: boolean;
+  /**
+   * ADR-0008#QST-STIPULATIONS-STORE, Explicitation item 3: default
+   * `"attested-cache"` (unset counts as this) lets the Magistrate read
+   * `<stipulations>` and `<icl_precedents>` as cached, hash-verified
+   * claims. `"fresh-rederive"` (`"supersecure"`, or `/tribune mode
+   * fresh-rederive`) SUSPENDS both blocks entirely from `SYSTEM_PROMPT`
+   * for a high-assurance audit, forcing the Magistrate to re-derive
+   * every tool/script fact itself via live Witness Probes
+   * (`stipulation_diff_get`, `read_project_doc`, `justfile_recipe_get`,
+   * `git_log_recent`, ...) instead of trusting any cached claim --
+   * deliberately global, not per-Stipulation (Facet 4's catch,
+   * 2026-12-30: a per-Stipulation flag that injected a referenced
+   * file's own live bytes into the cached, maximally-trusted
+   * `<stipulations>` block was itself a prompt-injection vector, not a
+   * "high assurance" feature).
+   */
+  groundingMode?: "attested-cache" | "fresh-rederive";
 }
 
 export function loadMagistrateConfig(cwd: string): MagistrateConfig {
@@ -81,6 +98,7 @@ export function loadMagistrateConfig(cwd: string): MagistrateConfig {
     if (record.bearings === "on" || record.bearings === "off") config.bearings = record.bearings;
     if (typeof record.allowMagistrateBearingsToggle === "boolean") config.allowMagistrateBearingsToggle = record.allowMagistrateBearingsToggle;
     if (typeof record.trustContextFiles === "boolean") config.trustContextFiles = record.trustContextFiles;
+    if (record.groundingMode === "attested-cache" || record.groundingMode === "fresh-rederive") config.groundingMode = record.groundingMode;
     return config;
   } catch {
     // Malformed JSON is already surfaced as a warning by loadStatuteConfig's

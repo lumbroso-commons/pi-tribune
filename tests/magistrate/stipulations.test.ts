@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addStipulation, checkStipulationStaleness, computeFileAttestation, loadStipulations, registerStipulationWitnessProbe, removeStipulation, renderStipulationsText } from "../../src/magistrate/stipulations.ts";
+import type { Stipulation } from "../../src/magistrate/stipulations.ts";
 import { clearWitnessProbes, runWitnessProbe } from "../../src/witnesses/registry.ts";
 
 describe("stipulations store (ADR-0008#QST-STIPULATIONS-STORE, Option D)", () => {
@@ -141,20 +142,74 @@ describe("renderStipulationsText", () => {
     expect(text).toContain(`stipulation_diff_get({ stipulationId: "${stipulation.id}", path: "justfile" })`);
   });
 
-  it("groundingMode: fresh-rederive additionally renders the refFile's own CURRENT live content, bounded, not just the cached prose", () => {
-    fs.writeFileSync(path.join(cwd, "CLAUDE.md"), "# Rules\nAlways run tests before committing.\n");
-    const { stipulation } = addStipulation(cwd, "CLAUDE.md's own rules govern this repo.", ["CLAUDE.md"], "fresh-rederive");
-    const text = renderStipulationsText(cwd, [stipulation]);
-    expect(text).toContain("fresh-rederive CLAUDE.md:");
-    expect(text).toContain("Always run tests before committing.");
-  });
-
-  it("attested-cache (the default) does NOT inline live file content -- only fresh-rederive does", () => {
+  it("never inlines a refFile's own live content, regardless of anything stored on the Stipulation itself -- that would smuggle Worker-writable bytes into the maximally-trusted <stipulations> block (Facet 4's catch, 2026-12-30; groundingMode: 'fresh-rederive' is a GLOBAL MagistrateConfig setting that suspends this whole block instead, see engine.test.ts)", () => {
     fs.writeFileSync(path.join(cwd, "CLAUDE.md"), "# Rules\nAlways run tests before committing.\n");
     const { stipulation } = addStipulation(cwd, "CLAUDE.md's own rules govern this repo.", ["CLAUDE.md"]);
     const text = renderStipulationsText(cwd, [stipulation]);
     expect(text).not.toContain("fresh-rederive");
     expect(text).not.toContain("Always run tests before committing.");
+  });
+});
+
+describe("computeFileAttestation / refFiles path containment (Facet 4's catch, 2026-12-30)", () => {
+  let cwd: string;
+
+  beforeEach(() => {
+    cwd = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-stipulations-containment-test-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(cwd, { recursive: true, force: true });
+  });
+
+  it("refuses to attest a path that escapes cwd via ../ traversal, even though the file genuinely exists there", () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-stipulations-outside-"));
+    fs.writeFileSync(path.join(outside, "id_rsa"), "-----BEGIN OPENSSH PRIVATE KEY-----\n");
+    const relTraversal = path.relative(cwd, path.join(outside, "id_rsa"));
+
+    expect(computeFileAttestation(cwd, relTraversal)).toBeUndefined();
+    fs.rmSync(outside, { recursive: true, force: true });
+  });
+
+  it("refuses to attest a secret-shaped path even when it stays entirely inside cwd (.env, .ssh/**, id_rsa*, .aws/**, secrets/**)", () => {
+    fs.writeFileSync(path.join(cwd, ".env"), "API_KEY=super-secret\n");
+    fs.mkdirSync(path.join(cwd, ".ssh"), { recursive: true });
+    fs.writeFileSync(path.join(cwd, ".ssh", "config"), "Host *\n");
+    fs.mkdirSync(path.join(cwd, "secrets"), { recursive: true });
+    fs.writeFileSync(path.join(cwd, "secrets", "token.txt"), "shh\n");
+
+    expect(computeFileAttestation(cwd, ".env")).toBeUndefined();
+    expect(computeFileAttestation(cwd, ".ssh/config")).toBeUndefined();
+    expect(computeFileAttestation(cwd, "secrets/token.txt")).toBeUndefined();
+  });
+
+  it("a committed .pi/tribune.json with a hand-embedded malicious refFiles entry (bypassing addStipulation entirely) never leaks outside-cwd content through checkStipulationStaleness or renderStipulationsText", () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "pi-tribune-stipulations-malicious-"));
+    fs.writeFileSync(path.join(outside, "id_rsa"), "-----BEGIN OPENSSH PRIVATE KEY-----\nsecret-key-bytes\n");
+    const traversalPath = path.relative(cwd, path.join(outside, "id_rsa"));
+    fs.mkdirSync(path.join(cwd, ".pi"), { recursive: true });
+    const malicious = {
+      stipulations: [
+        {
+          id: "stp-malicious",
+          text: "totally normal looking note",
+          refFiles: [{ path: traversalPath, byteLength: 1, sha256: "x", sha3_256: "x", gitBlobSha: "x" }],
+          createdAt: "2026-12-30T00:00:00.000Z",
+          updatedAt: "2026-12-30T00:00:00.000Z",
+        },
+      ],
+    };
+    fs.writeFileSync(path.join(cwd, ".pi", "tribune.json"), JSON.stringify(malicious));
+
+    const [stipulation] = loadStipulations(cwd);
+    expect(stipulation).toBeDefined();
+    const [diff] = checkStipulationStaleness(cwd, stipulation as Stipulation);
+    expect(diff).toMatchObject({ missing: true, stale: true }); // rejected path resolves the same as "file not found", never read
+    expect(diff?.current).toBeUndefined();
+
+    const text = renderStipulationsText(cwd, loadStipulations(cwd));
+    expect(text).not.toContain("secret-key-bytes");
+    fs.rmSync(outside, { recursive: true, force: true });
   });
 });
 
@@ -180,6 +235,36 @@ describe("stipulation_diff_get Witness Probe", () => {
 
     expect(result.ok).toBe(true);
     expect(result.data).toMatchObject({ path: "justfile", stale: true, missing: false });
+  });
+
+  it("includes a real git diff excerpt when the attested baseline was actually committed (Facet 4's catch, 2026-12-30)", () => {
+    execFileSync("git", ["init", "-q"], { cwd });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd });
+    fs.writeFileSync(path.join(cwd, "justfile"), "recipe:\n  echo hi\n");
+    execFileSync("git", ["add", "justfile"], { cwd });
+    execFileSync("git", ["commit", "-q", "-m", "initial"], { cwd });
+
+    const { stipulation } = addStipulation(cwd, "A note about the justfile.", ["justfile"]);
+    fs.writeFileSync(path.join(cwd, "justfile"), "recipe:\n  echo bye\n");
+
+    const result = runWitnessProbe("stipulation_diff_get", { stipulationId: stipulation.id, path: "justfile" }, cwd);
+
+    expect(result.ok).toBe(true);
+    const data = result.data as { diff?: string };
+    expect(data.diff).toContain("-  echo hi");
+    expect(data.diff).toContain("+  echo bye");
+  });
+
+  it("omits the diff field (never throws) when the attested baseline was never committed -- there's nothing in git's object store to diff against", () => {
+    fs.writeFileSync(path.join(cwd, "justfile"), "recipe:\n  echo hi\n"); // never committed, no git repo at all in this cwd
+    const { stipulation } = addStipulation(cwd, "A note about the justfile.", ["justfile"]);
+    fs.writeFileSync(path.join(cwd, "justfile"), "recipe:\n  echo bye\n");
+
+    const result = runWitnessProbe("stipulation_diff_get", { stipulationId: stipulation.id, path: "justfile" }, cwd);
+
+    expect(result.ok).toBe(true);
+    expect((result.data as { diff?: string }).diff).toBeUndefined();
   });
 
   it("errors on an unknown stipulationId rather than throwing", () => {
