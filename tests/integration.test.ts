@@ -755,6 +755,42 @@ describe("src/index.ts integration", () => {
     expect(record.writ).toBe("Authorize force-pushing branch feature/x to origin, this call only; does not cover main.");
   });
 
+  it("ADR-0011#QST-WRIT-STRUCTURE: an escalate verdict with SEVERAL independent writs renders each as its own numbered line on the card, not just the first", async () => {
+    const { toolCall } = installExtension();
+    const repo = path.join(tmpDir, "repo");
+    fs.mkdirSync(repo);
+    const bench = fakeModel({ provider: "anthropic", id: "claude-haiku-5-5", costInput: 1 });
+    const modelRegistry = fakeModelRegistry({
+      available: [bench],
+      findResult: undefined,
+      authedIds: [],
+      completions: [
+        fakeAssistantMessage([
+          {
+            type: "text",
+            text: verdictJsonText({
+              wouldFlipIf: "nothing resolves it",
+              verdict: "escalate",
+              writ: ["Authorize deploying the iOS build to TestFlight, this call only.", "Authorize deploying the Android build to the Play internal track, this call only."],
+            }),
+          },
+        ]),
+      ],
+    });
+    let cardBody = "";
+    const ctx = fakeContext(repo, "session-writ-plural", { modelRegistry, select: async () => "Deny — agent adapts" });
+    (ctx as unknown as { ui: { notify: (m: string) => void } }).ui.notify = (m: string) => {
+      cardBody = m;
+    };
+
+    await toolCall({ type: "tool_call", toolCallId: "t-writ-plural", toolName: "bash", input: { command: "just release-both" } }, ctx);
+
+    expect(cardBody).toContain('1. "Authorize deploying the iOS build to TestFlight, this call only."');
+    expect(cardBody).toContain('2. "Authorize deploying the Android build to the Play internal track, this call only."');
+    const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-writ-plural"), "utf-8").trim()) as CaseLedgerRecord;
+    expect(record.writ).toEqual(["Authorize deploying the iOS build to TestFlight, this call only.", "Authorize deploying the Android build to the Play internal track, this call only."]);
+  });
+
   it("ADR-0010 Handbook: an inquire verdict's writ (ladder step 3) is appended to the in-band block reason the Worker sees, so it can be relayed to the human", async () => {
     const { toolCall } = installExtension();
     const repo = path.join(tmpDir, "repo");
@@ -895,6 +931,52 @@ describe("src/index.ts integration", () => {
 
       const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-note"), "utf-8").trim()) as CaseLedgerRecord;
       expect(record.humanDecisionNote).toBe("this is the third release push today, all expected");
+    });
+
+    it("preserves a qualifying human note INSIDE the saved Stipulation's own text on 'Allow & remember this rule', not just on record.humanDecisionNote (Facet 4's catch, 2026-12-30: a scoping condition like 'staging only' was previously dropped from the permanent rule)", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      installFakeHailResponder(events, { status: "answered", chosenOptionId: "allow-remember", soundingId: "snd-abc", note: "Staging only -- never prod!" });
+      const ctx = fakeContext(repo, "session-hail-remember-note", { modelRegistry: escalateRegistry() });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-hail-note-remember", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      const [stipulation] = loadStipulations(repo);
+      expect(stipulation?.text).toContain("Human note: Staging only -- never prod!");
+    });
+
+    it("never falls back to the native select once the hail is claimed, even on an unrecognized/absent chosenOptionId -- defaults to the safe fail-closed option instead of risking a second, stacked prompt (Facet 4's catch, 2026-12-30)", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      installFakeHailResponder(events, { status: "cancelled", soundingId: "snd-abc" }); // claimed, but no chosenOptionId at all
+      let selectCalled = false;
+      const ctx = fakeContext(repo, "session-hail-cancelled", { modelRegistry: escalateRegistry(), select: async () => { selectCalled = true; return "Allow once"; } });
+
+      const result = await toolCall({ type: "tool_call", toolCallId: "t-hail-cancelled", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(selectCalled).toBe(false);
+      expect(result).toMatchObject({ block: true, reason: "[pi-tribune] Blocked by user" });
+      const record = JSON.parse(fs.readFileSync(ledgerFilePath(repo, "session-hail-cancelled"), "utf-8").trim()) as CaseLedgerRecord;
+      expect(record.humanDecisionOption).toBe("deny-adapt");
+    });
+
+    it("emits allowOther: false on the hail request -- a closed four-option card has its own free-text channel (enableNote) and must not also offer pi-soundings' own '0. Other' (Facet 4's catch, 2026-12-30)", async () => {
+      const { toolCall, events } = installExtension();
+      const repo = path.join(tmpDir, "repo");
+      fs.mkdirSync(repo);
+      let seenAllowOther: unknown;
+      events.on("pi:soundings:hail", (raw) => {
+        const hail = raw as { claim: (p: Promise<unknown>) => void; allowOther?: unknown };
+        seenAllowOther = hail.allowOther;
+        hail.claim(Promise.resolve({ status: "answered", chosenOptionId: "allow-once", soundingId: "snd-abc" }));
+      });
+      const ctx = fakeContext(repo, "session-hail-allow-other", { modelRegistry: escalateRegistry() });
+
+      await toolCall({ type: "tool_call", toolCallId: "t-hail-allow-other", toolName: "bash", input: { command: "git push origin main" } }, ctx);
+
+      expect(seenAllowOther).toBe(false);
     });
 
     it("falls back to the native 4-way select (surfacing the card body via notify first) when nothing claims the hail -- pi-soundings isn't loaded", async () => {

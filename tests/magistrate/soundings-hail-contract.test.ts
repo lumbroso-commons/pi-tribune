@@ -48,7 +48,7 @@ describe("hailViaSoundings", () => {
     expect(result).toEqual({ status: "answered", chosenOptionId: "allow-once", soundingId: "snd-xyz" });
   });
 
-  it("resolves to undefined (never hangs) if the claimed promise never settles -- an outer safety ceiling independent of pi-soundings' own timeout handling", async () => {
+  it("resolves to a synthesized fail-closed result (never undefined, never hangs) if the claimed promise never settles -- once pi-soundings has claimed the hail, falling back to a second, unbounded ctx.ui.select would stack a new indefinite prompt on top of whatever it's already showing (Facet 4's catch, 2026-12-30)", async () => {
     vi.useFakeTimers();
     try {
       const events = fakeEventBus();
@@ -65,13 +65,13 @@ describe("hailViaSoundings", () => {
         failClosedOptionId: "a",
       });
       await vi.advanceTimersByTimeAsync(11 * 60 * 1000); // past the 10-minute outer ceiling
-      expect(await resultPromise).toBeUndefined();
+      expect(await resultPromise).toEqual({ status: "lapsed", chosenOptionId: "a", fastPathReason: "outer_safety_timeout" });
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it("resolves to undefined (never throws) if the claimed promise rejects", async () => {
+  it("resolves to the same synthesized fail-closed result (never undefined, never throws) if the claimed promise rejects", async () => {
     const events = fakeEventBus();
     events.on("pi:soundings:hail", (raw) => {
       const hail = raw as { claim: (p: Promise<unknown>) => void };
@@ -85,6 +85,6 @@ describe("hailViaSoundings", () => {
       options: [{ id: "a", label: "A" }],
       failClosedOptionId: "a",
     });
-    expect(result).toBeUndefined();
+    expect(result).toEqual({ status: "lapsed", chosenOptionId: "a", fastPathReason: "outer_safety_timeout" });
   });
 });

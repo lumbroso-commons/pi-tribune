@@ -343,6 +343,21 @@ Deliberately NOT the same mechanism as ADR-0007#QST-RULE-PROPOSAL-CHANNEL's Opti
 
 Every existing escalate-path integration test (11 of them) migrated from the old binary ctx.ui.confirm stub to the new ctx.ui.select + ctx.ui.notify split (the "Allow ...?" question moved from confirm's message into select's own title; the card body itself moved to a dedicated notify call). Added 7 new integration tests over the real pi:soundings:hail wiring (all four option outcomes, a lapsed-hail resolving via failClosedOptionId, note capture, and the unclaimed-hail native fallback) plus 4 unit tests on hailViaSoundings itself (wire shape, no-claim, outer-ceiling timeout, claimed-promise rejection). 697/697 tests green, tsc --noEmit clean, npm pack --dry-run clean (58 files).
 
+### Iteration 12 (2026-12-30)
+- Human: Facet 4 (google-ai-ultra/gemini-4-carbon), second-round audit, 2026-12-30
+- AI: Witness 5 (Claude Sonnet 5)
+- Outcome: Four small catches from Facet 4's line-by-line audit of Iteration 11 (c17058d), all fixed:
+
+1. allowOther now explicitly false on every hailViaSoundings request. pi-soundings defaults allowOther to true, so the closed four-option escalation card was silently also offering "0. Other" -- a human typing a qualifying free-text answer there came back as chosenOptionId: "__custom__", matched none of the four real ids, and fell through to the safe-but-wrong "deny-adapt" default. Free-text already has its own channel on this card (enableNote's "n" key).
+
+2. A human note attached via "Allow & remember this rule" was recorded on record.humanDecisionNote but silently dropped from the Stipulation's own saved text (approvalText) -- a scoping condition like "Staging only -- never prod!" never reached the one place a future Magistrate consultation would actually read it. Fixed: appended to approvalText.
+
+3. hailViaSoundings' outer safety ceiling used to resolve undefined on timeout/rejection even after pi-soundings had genuinely claimed the hail -- which made src/index.ts fall through to a SECOND, unbounded ctx.ui.select prompt stacked on top of whatever pi-soundings was already showing, reopening the exact indefinite PERM-STALL this feature exists to close. Fixed: once claimed, hailViaSoundings always resolves to a real result, synthesizing { status: "lapsed", chosenOptionId: request.failClosedOptionId, fastPathReason: "outer_safety_timeout" } instead of undefined on timeout or rejection. src/index.ts's own branch tightened to `if (hailResult !== undefined)` (claimed, in any outcome) vs. strictly `undefined` (nobody claimed it at all) -- the native select fallback is now reserved for that second case only.
+
+4. Partially corrected, not blindly implemented: Facet's catch named SECRET_REF_PATTERNS as "root-only" for all four patterns and asked for a uniform **/-prefix fix plus a post-resolveRealish re-check. Verified empirically first (matchPathPattern against a real nested path): ".env*"/"id_rsa*" (no "/" in the pattern) already match by BASENAME at any depth -- Facet's "root-only" framing didn't hold for those two, so they were left as-is rather than "fixed" into a redundant duplicate. ".ssh/**"/".aws/**"/"secrets/**" (patterns WITH a "/") genuinely were root-only (verified: a nested packages/app/.ssh/config did not match) -- those three got the real fix, a "**/ " prefix (re-verified against both root and nested cases). Also added the second, post-symlink-resolution pattern check Facet asked for, catching a symlink whose own name looks innocent (note.txt) but resolves to a secret path (.env) -- the first check alone, against the literal pre-resolution name, would have missed this.
+
+708/708 tests green (12 new: allowOther wire-shape, note-preserved-in-Stipulation, never-double-prompt-on-claimed-hail, nested secret paths for all three slash patterns, symlink-resolved secret path), tsc --noEmit clean, npm pack --dry-run clean (58 files).
+
 ---
 
 ## Links

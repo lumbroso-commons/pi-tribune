@@ -211,6 +211,26 @@ describe("computeFileAttestation / refFiles path containment (Facet 4's catch, 2
     expect(text).not.toContain("secret-key-bytes");
     fs.rmSync(outside, { recursive: true, force: true });
   });
+
+  it("refuses a NESTED secret-shaped path too, not just one sitting at the root of cwd (Facet 4's second-round catch, 2026-12-30: '.ssh/**'/'.aws/**'/'secrets/**' alone only matched at the root)", () => {
+    fs.mkdirSync(path.join(cwd, "packages", "app", ".ssh"), { recursive: true });
+    fs.writeFileSync(path.join(cwd, "packages", "app", ".ssh", "config"), "Host *\n");
+    fs.mkdirSync(path.join(cwd, "nested", "secrets"), { recursive: true });
+    fs.writeFileSync(path.join(cwd, "nested", "secrets", "token.txt"), "shh\n");
+    fs.mkdirSync(path.join(cwd, "deep", ".aws"), { recursive: true });
+    fs.writeFileSync(path.join(cwd, "deep", ".aws", "credentials"), "shh\n");
+
+    expect(computeFileAttestation(cwd, "packages/app/.ssh/config")).toBeUndefined();
+    expect(computeFileAttestation(cwd, "nested/secrets/token.txt")).toBeUndefined();
+    expect(computeFileAttestation(cwd, "deep/.aws/credentials")).toBeUndefined();
+  });
+
+  it("refuses a symlink whose own name looks innocent but resolves to a secret path (Facet 4's second-round catch, 2026-12-30: the pattern check ran only against the literal pre-resolution name)", () => {
+    fs.writeFileSync(path.join(cwd, ".env"), "API_KEY=super-secret\n");
+    fs.symlinkSync(path.join(cwd, ".env"), path.join(cwd, "note.txt"));
+
+    expect(computeFileAttestation(cwd, "note.txt")).toBeUndefined();
+  });
 });
 
 describe("stipulation_diff_get Witness Probe", () => {

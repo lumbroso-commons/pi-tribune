@@ -122,9 +122,30 @@ function gitBlobSha1(content: Buffer): string {
  * shapes Tier 1's own default secret handling targets (Facet 4's catch,
  * 2026-12-30). Checked with `matchPathPattern`, the Statute's own
  * pattern grammar, not a hand-rolled regex list, so this stays in sync
- * with how a real `Read(...)` rule would read these same four patterns.
+ * with how a real `Read(...)` rule would read these same patterns.
+ *
+ * `.env*`/`id_rsa*` have no `/` in them, so `matchPathPattern` already
+ * matches them by BASENAME at any depth (verified empirically:
+ * `matchPathPattern(".env*", "packages/app/.env.local", cwd)` is
+ * `true`) -- Facet 4's own "root-only" framing for these two turned out
+ * not to match the real behavior, so they're deliberately left as-is
+ * rather than "fixed" into a form that would just be a redundant
+ * doubly-starred-prefixed duplicate. `.ssh` / `.aws` / `secrets`
+ * (each followed by a doubly-starred suffix) DO contain a `/`, which
+ * makes `matchPathPattern` test the relative path from `cwd` directly
+ * -- and that genuinely was root-only (verified: a nested
+ * `packages/app/.ssh/config` did NOT match the un-prefixed pattern),
+ * so those three get a doubly-starred prefix too, which actually
+ * closes the nested gap (re-verified against both the root and nested
+ * case). (Spelled out in prose here, not in backticked glob syntax,
+ * because a literal double-star-slash inside a /** block comment
+ * would terminate the comment itself.)
  */
-const SECRET_REF_PATTERNS = [".env*", ".ssh/**", "id_rsa*", ".aws/**", "secrets/**"];
+const SECRET_REF_PATTERNS = [".env*", "**/.ssh/**", "id_rsa*", "**/.aws/**", "**/secrets/**"];
+
+function matchesSecretPattern(relativePath: string, cwd: string): boolean {
+  return SECRET_REF_PATTERNS.some((pattern) => matchPathPattern(pattern, relativePath, cwd));
+}
 
 /**
  * Resolves `relativePath` against `cwd`, chasing symlinks via the same
@@ -138,12 +159,20 @@ const SECRET_REF_PATTERNS = [".env*", ".ssh/**", "id_rsa*", ".aws/**", "secrets/
  * cwd, relativePath))` read `../../../.ssh/id_rsa` or a sibling repo's
  * `.env`, straight into a content attestation -- and, before Catch #2's
  * fix below, into `SYSTEM_PROMPT` itself.
+ *
+ * Checks the secret-pattern match TWICE: once against the literal
+ * `relativePath` as given (catches an obviously-named secret), and
+ * again against the symlink-RESOLVED path relative to the real `cwd`
+ * (catches a symlink whose own name looks innocent -- `note.txt` --
+ * but that resolves to `.env` or `.ssh/id_rsa`, which the first check
+ * alone would miss entirely).
  */
 function resolveStipulationRefPath(cwd: string, relativePath: string): string | undefined {
-  if (SECRET_REF_PATTERNS.some((pattern) => matchPathPattern(pattern, relativePath, cwd))) return undefined;
+  if (matchesSecretPattern(relativePath, cwd)) return undefined;
   const realCwd = resolveRealish(path.resolve(cwd));
   const realAbs = resolveRealish(path.resolve(cwd, relativePath));
   if (realAbs !== realCwd && !realAbs.startsWith(realCwd + path.sep)) return undefined;
+  if (matchesSecretPattern(path.relative(realCwd, realAbs), realCwd)) return undefined;
   return realAbs;
 }
 

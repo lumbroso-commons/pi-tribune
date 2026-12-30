@@ -51,7 +51,7 @@ import { TRIBUNE_DOCKET_TOOL_NAME, tribuneDocketTool } from "./magistrate/docket
 import { consultMagistrate } from "./magistrate/engine.ts";
 import { hailViaSoundings } from "./magistrate/soundings-hail-contract.ts";
 import { addStipulation, checkStipulationStaleness, loadStipulations, registerStipulationWitnessProbe, removeStipulation } from "./magistrate/stipulations.ts";
-import { isMagistrateJudgment } from "./magistrate/types.ts";
+import { isMagistrateJudgment, writAsList } from "./magistrate/types.ts";
 import { lastDocketCases, readDocketLedgerCases, renderDocketText } from "./magistrate/worker-docket.ts";
 import { activePrecedents, proposePrecedent, ratifyPrecedent, unreviewedPrecedents } from "./precedents/store.ts";
 import { familyOf } from "./shared/model-family.ts";
@@ -181,6 +181,12 @@ function truncateForDisplay(text: string, maxLength: number): string {
 /** The Magistrate's own string fields usually already end with their own period, so appending another unconditionally produced a real "..  .." in a screenshot (Jérémie, 2026-12-11) -- strip it before composing a sentence around the text. Hoisted here (was local to the escalate branch) once the hail-card wiring needed it a second time, for the "Allow & remember this rule" Stipulation text. */
 function stripTrailingPeriod(text: string): string {
   return text.endsWith(".") ? text.slice(0, -1) : text;
+}
+
+/** Renders a `MagistrateJudgment.writ` (plain string or ADR-0011#QST-WRIT-STRUCTURE's plural `string[]`, "write separate writs so each can be decided on its own") as one quoted line, or a numbered list when there's more than one. */
+function renderWrit(writ: string | string[]): string {
+  const writs = writAsList(writ);
+  return writs.length === 1 ? `"${writs[0]}"` : writs.map((w, i) => `${i + 1}. "${w}"`).join("\n");
 }
 
 function describeTargetForConfirm(event: ToolCallEvent): string {
@@ -834,7 +840,7 @@ export default function (pi: ExtensionAPI) {
         // place the writ legitimately reaches the Worker at all; every
         // later rendering (the escalation card above) reads the stored
         // ledger value instead of trusting whatever the Worker echoes back.
-        const reason = magistrateOutcome.writ ? `${magistrateOutcome.inquiry ?? result.reason}\n\nIf you intend to proceed, the human would need to authorize exactly: "${magistrateOutcome.writ}"` : (magistrateOutcome.inquiry ?? result.reason);
+        const reason = magistrateOutcome.writ ? `${magistrateOutcome.inquiry ?? result.reason}\n\nIf you intend to proceed, the human would need to authorize exactly: ${renderWrit(magistrateOutcome.writ)}` : (magistrateOutcome.inquiry ?? result.reason);
         // Same target-naming fix as the deny toast above, for the same
         // parallel-tool-turn ambiguity -- the exact block-reason text
         // returned to the Worker just below is untouched (its
@@ -873,7 +879,11 @@ export default function (pi: ExtensionAPI) {
       // wrote before the human sees it (closing Witness 5's Relay-6
       // scope-creep catch).
       if (magistrateOutcome.writ) {
-        writLine = `Magistrate's writ (what you'd need to authorize for this exact call only): ${magistrateOutcome.writ}`;
+        const writs = writAsList(magistrateOutcome.writ);
+        writLine =
+          writs.length === 1
+            ? `Magistrate's writ (what you'd need to authorize for this exact call only): "${writs[0]}"`
+            : `Magistrate's writs (what you'd need to authorize, each decided on its own):\n${renderWrit(magistrateOutcome.writ)}`;
       }
     } else {
       record.magistrateUnavailable = magistrateOutcome.reason;
@@ -922,31 +932,42 @@ export default function (pi: ExtensionAPI) {
       options: hailOptions.map(({ id, label, description }) => ({ id, label, ...(description ? { description } : {}) })),
       failClosedOptionId: "deny-adapt",
       enableNote: true,
+      // Free-text qualification on this closed four-option card already
+      // has its own channel ("n" -> enableNote -> humanDecisionNote) --
+      // without this, a human answer typed into pi-soundings' own
+      // "0. Other" came back as chosenOptionId: "__custom__", matching
+      // none of our four ids (Facet 4's catch, 2026-12-30).
+      allowOther: false,
     });
 
     let chosen: HumanDecisionOption;
     let humanNote: string | undefined;
     let originSoundingId: string | undefined;
-    if (hailResult && hailResult.chosenOptionId) {
-      // "answered" (a real human pick) or "lapsed" (pi-soundings itself
-      // resolved to failClosedOptionId on timeout) both carry a real
-      // chosenOptionId -- only "cancelled"/"parked"/"unavailable" (or no
-      // claim at all) fall through to the native select below.
-      chosen = hailOptions.some((o) => o.id === hailResult.chosenOptionId) ? (hailResult.chosenOptionId as HumanDecisionOption) : "deny-adapt";
+    if (hailResult !== undefined) {
+      // Once pi-soundings has CLAIMED the hail, it always resolves to a
+      // real result (answered, or a synthesized "lapsed" on timeout --
+      // hailViaSoundings' own contract, Facet 4's catch, 2026-12-30) --
+      // never fall through to the native select below in this branch,
+      // or a human already looking at a pi-soundings card could get a
+      // SECOND, unbounded prompt stacked on top of it. Default to the
+      // fail-closed option on anything unrecognized (a future pi-
+      // soundings status/id this code doesn't know about yet), never to
+      // an allow.
+      chosen = hailResult.chosenOptionId && hailOptions.some((o) => o.id === hailResult.chosenOptionId) ? (hailResult.chosenOptionId as HumanDecisionOption) : "deny-adapt";
       humanNote = hailResult.note;
       originSoundingId = hailResult.soundingId;
     } else {
-      // pi-soundings isn't loaded, didn't claim the hail, or came back
-      // cancelled/parked/unavailable -- degrade to Pi's own native
-      // 4-way select (ADR-0002#QST-HUMAN-DECISION-NOTE, Option A). The
-      // select dialog itself has no room for the full multi-line card
-      // body, so it's surfaced via a plain notify first, same ordering
-      // as today's confirm-based card. Deliberately no timeout on the
-      // select itself (unlike the soundings path above): this is the
-      // same indefinite wait today's bare ctx.ui.confirm() already had,
-      // and ADR-0010's PERM-STALL fix is specifically about the
-      // pi-soundings path gaining safe timeout-to-deny, not about
-      // changing the standalone fallback's own long-standing behavior.
+      // Nobody claimed the hail at all -- pi-soundings isn't loaded.
+      // Degrade to Pi's own native 4-way select (ADR-0002#QST-HUMAN-
+      // DECISION-NOTE, Option A). The select dialog itself has no room
+      // for the full multi-line card body, so it's surfaced via a plain
+      // notify first, same ordering as today's confirm-based card.
+      // Deliberately no timeout on the select itself (unlike the
+      // soundings path above): this is the same indefinite wait today's
+      // bare ctx.ui.confirm() already had, and ADR-0010's PERM-STALL fix
+      // is specifically about the pi-soundings path gaining safe
+      // timeout-to-deny, not about changing the standalone fallback's
+      // own long-standing behavior.
       ctx.ui.notify(`${PREFIX} ${cardBody}`, "warning");
       const picked = await ctx.ui.select(`pi-tribune — escalated to you: allow ${targetDescription}?`, hailOptions.map((o) => o.label));
       const match = hailOptions.find((o) => o.label === picked);
@@ -964,9 +985,16 @@ export default function (pi: ExtensionAPI) {
 
     record.humanDecision = "allow";
     if (chosen === "allow-remember") {
-      const approvalText = isMagistrateJudgment(magistrateOutcome)
+      const baseApprovalText = isMagistrateJudgment(magistrateOutcome)
         ? `Human explicitly approved via pi-tribune's escalation card: ${stripTrailingPeriod(magistrateOutcome.effect)} (${targetDescription}).`
         : `Human explicitly approved via pi-tribune's escalation card: ${targetDescription}.`;
+      // A qualifying note (e.g. "Staging only -- never prod!") is the
+      // human's own scoping condition on this exact approval -- dropping
+      // it from the permanent Stipulation text while still keeping it on
+      // record.humanDecisionNote stripped the one thing a future
+      // Magistrate consultation most needs to see (Facet 4's catch,
+      // 2026-12-30).
+      const approvalText = humanNote ? `${baseApprovalText} Human note: ${stripTrailingPeriod(humanNote)}.` : baseApprovalText;
       addStipulation(ctx.cwd, approvalText, [], originSoundingId);
     }
     return finish(undefined);
