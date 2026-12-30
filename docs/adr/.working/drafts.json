@@ -64,5 +64,16 @@
     "history": [],
     "totalOccurrences": 1,
     "source": "panel"
+  },
+  {
+    "key": "lumbroso-commons-pi-tribune:12::e5fb4394d846::0",
+    "adrPath": "docs/adr/0012-magistrate-outward-legibility-over-pi-bearings-contribute.md",
+    "adrNumber": 12,
+    "questionText": "What exactly does pi-tribune publish when `bearings.contribute: true`?",
+    "draftText": "First, we need to separate to questions:\n- What metadata is published to pi-bearings is one thing. (This is our concern.)\n- What `pi-bearings` does with this metadata is another thing. (And absolutely not our problem.)\n\nIn other words: We should be reasoning about transparency and discoverability of the state of `pi-tribune`; not making editorial decisions. My understanding in stating this is that no model bears the inference cost of the string that we are building here, it is purely a protocol layer string. If my understanding were incorrect, you would have to let me know so I could revisit this answer. Continuing, assuming it is correct.\n\nTherefore, while initially I felt that the caution shown by Assay 5, re: the pending writ, was wise. But in thinking more carefully about it (and reviewing any passage mentioning \"tamper\" in ADR-0010), I find that it is not at all clear why this is a concern. What is the threat exactly? The writ must be approved by a specific entity (human or seat); under our existing threat model, I don't understand harm is introduced by knowledge of a writ.\n\nI am open to the possibility that one seat may be doing something the other seats shouldn't know about, so we could allow writs to have a `private` property defaulting to `false`. However, by default, hives seem to work best in a collaborative mindset, where everything is transparent and the record is traceable and continuous.\n\nOne catch though: The assumption that there is only one `pendingWrit` seems like a random limitation; also is the writ session-wide or workspace-wide? My understanding is that we were thinking session-wide — but I still think that, for decoupling reasons, one might request two writs at once. Say for instance that a seat is deploying the new release to iOS and Android platforms; maybe this is one uniform deployment writ — or maybe each target platform is a different writ; but maybe they are emitted in a bundle, but with the proviso that the human-user (or delegated seat) must be able to rule and deliberate on each individually, not in a coupled way. I think therefore that thinking about \"pending writ\" singular is short-sighted and architecturally deficient.\n\nI've noticed Relay 6 look at the last few cases on the docket frequently, so they don't seem to need notifications of the last case. I am assuming `lastCase` here is the session's, and is for the benefit of the human.\n\nHow any/all of this would be displayed to the human and the model, again, is a separate question to punt to bearings — at least that's my understanding.\n\n\n\n",
+    "updatedAt": "2026-12-30T19:40:18.047Z",
+    "history": [],
+    "totalOccurrences": 1,
+    "source": "panel"
   }
 ]

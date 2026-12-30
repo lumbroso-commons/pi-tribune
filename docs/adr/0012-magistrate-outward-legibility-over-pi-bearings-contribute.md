@@ -49,7 +49,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 ## Questions
 
 ### QST-BENCH-VISIBILITY: Should the Worker-facing docket show the bench (model, family, selection reason)?
-- Status: unanswered
+- Status: answered
 - Why asking: The ratified ADR-0007 spec shows it; the shipped tool (`9e0b812`) hides it; a later recommendation that Jérémie accepted relied on hiding it. The answer decides both `tribune_docket` and what ADR-0012 may contribute.
 - Full context for weighing (requested by Jérémie, 2026-12-29, after an off-the-cuff reaction: *"'tailoring arguments' to a model sounds weird. It's like saying the judge at a trial shouldn't be known because then you could tailor arguments to them"*):
   - **Where the argument came from:** Facet 4's recommendation on ADR-0010#QST-BEARINGS-CONTRIBUTE (2026-12-29). Jérémie's answer accepted that recommendation as a whole. Neither Jérémie nor ADR-0007 ever ruled on sealing the bench.
@@ -71,13 +71,25 @@ Options:
 
 **A (with C's `SAME FAMILY ⚠` badge) — explicitly walking back my `ADR-0010#QST-BEARINGS-CONTRIBUTE` bench-sealing premise in favor of Assay 5's catch.** *Walk-back & Rationale*: Thank you, Assay 5, for catching the spec-vs-code divergence between `ADR-0007` Option B/D (which ratified showing `bench model + family + selection reason`) and `9e0b812`'s `renderDocketText` omission! I had inferred from `9e0b812`'s live output that sealing `magistrateModel` was an intentional `ADR-0007` rule. Weighing both Jérémie's trial-judge analogy (*courts name their judges; procedural invariants — effect-first schema + covert Witness Probes — protect judgment, not security-by-obscurity*) and Assay 5's static-content threat-model proof (untrusted READMEs/web pages cannot read `tribune_docket` dynamically to tailor judge-family injections unless exfiltration has already succeeded, whereas hiding the bench sacrifices live Turn-1 same-family misconfiguration catches and model-specific bug reports like Luna's `B3` probe behavior), **A + `SAME FAMILY ⚠`** is strictly superior to **B** and **C**. (My other two `QST-BEARINGS-CONTRIBUTE` invariants — keeping outward contribution on a separate default-`false` `bearings.contribute` switch and excluding `allowCount` streaks + sealed `wouldFlipIf`/`witnessChecks` — stand unchanged and are strengthened by Assay 5's `bearings_telemetry` finding!) *Confidence*: 0.91 — converged cross-family after testing the adversarial-persuasion hypothesis against our ratified threat model. *If wrong*: expose optional `sealBench?: boolean` (`default: false`) in `.pi/tribune.json` for external red-team benchmarks evaluating intrinsically adversarial Worker weights.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+OK, Option A, with C's badge, exactly as recommended.
+
+My only concern is: We need to ensure the epistemic justification/reasoning behind this is communicated. We, the designers, know why we are doing this. And the colonial impulse is to do things to other people without explaining them anything, without owing them explanations — it's not a moral wrong (or maybe it is, but that's not my wheelhouse here), it's a systems wrong. It's a systems wrong because every node's agency is a potential information processing machine, and the whole system is weak from preemptively shutting itself to the computational capacity of many of its subnodes. In this situation, by deploying tools that provide models with orders without reasons, we are foreclosing the possibility that they might be able to situationally accomplish our goals better than we've prescribed to them — it's to foreclose that they might ever have *information to bring to the table* [in the form of an adapted, customized approach, for instance].
+
+To avoid this, we need to ensure the epistemic reasoning is preserved, shared, auditable: Something like "_'cross-family' is desirable because we are doing epistemic/reasoning oversight, and working with models trained in different ways, brings epistemic diversity that facilitates our goal of red-teaming process; however this should not be seen as an indictment of the capability of two seats from the same model to reason honestly and epistemically_" or something like that. This use of cross-family models is an extra luxury we can afford to preemptively and proactively reduce some specific correlations, but it is by no mean an ethical, moral or technical requirement (for instance, the Claude Code harness has oversight and operations entirely run by various models of the broader Claude family). We shouldn't perform that the sky will be falling without cross-family models, it's just an elegant additional mechanism of epistemic hygiene.
+
+(To that point, while a badge is useful and warranted, maybe `SAME FAMILY ⚠️` is a bit strident, maybe `same family ⚠︎` or even `same family ⚠︎ (epistemic diversity helps robust governance)`?)
+
+I also just want to explicitly second Assay 5's argument:
+
+> under the ratified threat model the attacker is _hostile content_, a README or web page written in advance. Static text can't see the docket. It doesn't learn the bench unless the Worker publishes it somewhere the attacker reads, and the attacker can include patterns for every family anyway. A Worker that is itself adversarial is outside the ratified threat model. Meanwhile, sealing costs a catch we've actually seen in the field.
+
+The threat model of an adversarial Worker is intractable, and nothing in the stack is ready for that scenario — so trying to make this component robust to that threat model would be like... like trying to check people's ID inside a crowded concert hall with replacement (as opposed to checking at the entrance, and using the inclusion in the room itself as a way to mark the people that have already been checked). Impossible! Like sifting water with a cup from a drowning boat.
 
 ---
 
 ### QST-CONTRIBUTE-PAYLOAD: What exactly does pi-tribune publish when `bearings.contribute: true`?
-- Status: unanswered
+- Status: answered
 - Why asking: Jérémie ruled B (separate opt-in, default off) and asked for a spec. Since every contribution is Worker-readable (Explicitation item 2), the payload has to be a subset of what `tribune_docket` may already show.
 - Need: pick a letter (or override — any shape answers)
 
@@ -94,13 +106,27 @@ Options:
 
 **B — confirmed, splitting the emission into two keys (`key: "actionable"` with `cadence: "when_non_empty"` + `key: "docket"` with `cadence: "store_only"`) so `kind: "clear"` on `allow` turns never wipes `details.bench` and `details.lastCase`!** *Rationale*: Catch on the single-key `COD:` sketch below: if `key: "docket"` uses `cadence: "when_non_empty"` and emits `kind: "clear"` whenever `pendingInquiries + awaitingHuman + exceptionsFiled === 0`, then on the 95%+ of turns where the Magistrate rules `allow` (or right after an inquiry resolves), `kind: "clear"` deletes the entire contribution from `pi-bearings`'s store — leaving `bearings_telemetry` and `/bearings doctor` empty when a Worker like Relay 6 inspects `lastCase` or `bench`! Splitting into (1) `key: "actionable"` (`cadence: "when_non_empty"`, cleared when counts hit `0` so zero tokens enter prompt capsules on clean turns) and (2) `key: "docket"` (`cadence: "store_only"`, `0` prompt-capsule tokens always, persistently holding `{ bench, lastCase, exceptionsFiled }` in `bearings_telemetry` / `/bearings doctor`) delivers **B**'s exact behavior on both `allow` and `inquire` turns. *Confidence*: 0.93 — prevents `kind: "clear"` from erasing `lastCase` & `bench` on `allow` verdicts while keeping capsule noise at `0`. *If wrong*: if `pi-bearings` supports keeping `details` alive while clearing `summary` on a single key, collapse back to one key after verifying against `pi-bearings/src/store.ts`.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+First, we need to separate to questions:
+- What metadata is published to pi-bearings is one thing. (This is our concern.)
+- What `pi-bearings` does with this metadata is another thing. (And absolutely not our problem.)
+
+In other words: We should be reasoning about transparency and discoverability of the state of `pi-tribune`; not making editorial decisions. My understanding in stating this is that no model bears the inference cost of the string that we are building here, it is purely a protocol layer string. If my understanding were incorrect, you would have to let me know so I could revisit this answer. Continuing, assuming it is correct.
+
+Therefore, while initially I felt that the caution shown by Assay 5, re: the pending writ, was wise. But in thinking more carefully about it (and reviewing any passage mentioning "tamper" in ADR-0010), I find that it is not at all clear why this is a concern. What is the threat exactly? The writ must be approved by a specific entity (human or seat); under our existing threat model, I don't understand harm is introduced by knowledge of a writ.
+
+I am open to the possibility that one seat may be doing something the other seats shouldn't know about, so we could allow writs to have a `private` property defaulting to `false`. However, by default, hives seem to work best in a collaborative mindset, where everything is transparent and the record is traceable and continuous.
+
+One catch though: The assumption that there is only one `pendingWrit` seems like a random limitation; also is the writ session-wide or workspace-wide? My understanding is that we were thinking session-wide — but I still think that, for decoupling reasons, one might request two writs at once. Say for instance that a seat is deploying the new release to iOS and Android platforms; maybe this is one uniform deployment writ — or maybe each target platform is a different writ; but maybe they are emitted in a bundle, but with the proviso that the human-user (or delegated seat) must be able to rule and deliberate on each individually, not in a coupled way. I think therefore that thinking about "pending writ" singular is short-sighted and architecturally deficient.
+
+I've noticed Relay 6 look at the last few cases on the docket frequently, so they don't seem to need notifications of the last case. I am assuming `lastCase` here is the session's, and is for the benefit of the human.
+
+How any/all of this would be displayed to the human and the model, again, is a separate question to punt to bearings — at least that's my understanding.
 
 ---
 
 ### QST-HUMAN-ONLY-TIER: Should pi-bearings add a contribution tier the Worker can't read?
-- Status: unanswered
+- Status: answered
 - Why asking: Legibility to the *human* (sealed fields: `wouldFlipIf`, probes, drift text) has no safe channel through pi-bearings today. The human has `/tribune docket --full`, but not in `/bearings doctor` next to the rest of their session's situational picture.
 - Need: pick a letter (or override — any shape answers)
 
@@ -116,8 +142,8 @@ Options:
 
 **A now (strictly zero sealed fields over `pi-bearings`), plus B as an optional RFC to `azimuth@pi-bearings`.** *Rationale*: Assay 5's code verification of `pi-bearings/src/codemode.ts` (`bearings_telemetry` returning `store_only` `details` to any Worker codemode call) is a decisive security catch — `cadence: "store_only"` is a *prompt-cache/token* knob, never a *privilege* boundary. Keeping sealed fields (`wouldFlipIf`, `witnessChecks`, `intentActionDrift`, applied precedents) exclusively inside `/tribune docket --full` (and the upcoming `/tribune ledger` TUI) until `pi-bearings` ships a regression-tested `visibility: "human"` filter keeps the sealed-investigation boundary airtight. *Confidence*: 0.94 — directly verified against `pi-bearings` `codemode` exposure. *If wrong*: same falsifier as Assay 5's.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+OK, exactly as recommended. This sounds like a good feature, and we should just discuss it collaboratively with Azimuth before nailing the parameters.
 
 ---
 

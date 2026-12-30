@@ -50,7 +50,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 ## Questions
 
 ### QST-WRIT-STRUCTURE: Should the Magistrate's `writ` be structured into sections?
-- Status: unanswered
+- Status: answered
 - Why asking: Today `writ` is one paragraph (ADR-0010 schema, `7eedcb1`). Jérémie wants human edits recorded as "very strong signal." A paragraph diff can say *what text changed*, but not whether the grant got broader or narrower. Relay 6's field sounding (see the asset above) used four sections on its own.
 - Need: pick a letter (or override — any shape answers)
 
@@ -67,13 +67,43 @@ Options:
 
 **B — confirmed, adding Postel fallback parsing in `parseVerdictJson` (`src/magistrate/engine.ts`) if a small bench model emits a single-string `writ` instead of `{ target, allowed, excluded, lifetime }`.** *Rationale*: Relay 6's emergent four-section structure turns human inline edits into deterministic section-level diffs (`narrowed` / `widened` / `guard-added` / `lifetime-changed`) with zero extra LLM labeling, and avoiding **C**'s model-authored glob patterns prevents smuggling overbroad Statute wildcards past a busy human. One runtime safeguard: small bench models occasionally slip from a nested JSON object back to a plain string under multi-field load — normalizing a string fallback to `{ target: "(see allowed)", allowed: rawString, excluded: "(none specified)", lifetime: "this call only" }` in `parseVerdictJson` ensures a minor schema slip degrades gracefully rather than dropping the writ on an escalated call. *Confidence*: 0.91 — preserves **B**'s deterministic diffing with zero writ-drop risk on small judges. *If wrong*: same falsifier as Assay 5's (`H5` Bar Exam comparison on Haiku & Luna).
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Yes, Option B, exactly as recommended, but I want to voice some concerns.
+
+My only concerns are the following: I am worried that the Magistrates could be made to focus too much on the form over the function, i.e.:
+- the form of respecting <= 40 chars precisely (or trying to determine if the requirement is soft, hard, a recommendation, an encouragement, or an absolute);
+- the form of JSON;
+- the form of the specific fields;
+- the form of what content in it sounds like.
+
+Part of the beauty of the text writ is that it doesn't require adhering to a specific form, it requires adhering to a function, which is **to clearly explain what authorization is being requested, in a way that is non-ambiguous and inclusive of everything that will be needed**. Relay 6 generated those writs under functional, intrinsic pressure: They had an intrinsic drive (build our project), and kept having interactions with the Magistrate where their legitimate operations were being blocked. The Magistrate kept asking for when I had given authorization on X, Y or Z — the fragmented escalated tasks that are part of the bundle of things Relay 6 was going to do at once. Relay 6 kept fishing out fragments of turns, but it was never quite enough for the Magistrate. In response, I started typing into the conversation with authorizations by responding to the Magistrate, and eventually Relay 6 started writing authorization paragraphs. In time, they found the four paragraph format.
+
+I think this is the most delicate hand-off point: Relay 6 is acting almost as a philosopher and is, driven by our mission and our values/philosophy, and is putting together a philosophy of permissioning. But if we try to capture this in a "format", and then scale/propagate it, we risk severing the epistemic connection between the original function and the form we've obtained.
+
+My intuition based on personal experience: The smaller models, particularly, are susceptible to what they think authority wants, so it is very important not to impose a specific form on them otherwise mimicking the form will occupy all their attention, and there will be nothing left for them to reason epistemically with!
+
+For this reason, I think it would be nice to think of how to make this a scaffold, not a ceremony, not a requirement, not the focus of the "education" we provide the Magistrate that dominates their original impulses (which have proven generally good). Possibly hearing a summary of the genesis story of Relay 6 could be useful (and thinking about how humans have attempted to do epistemic continuity, it has often been through narrative stories which are the vector for moral or epistemic reasoning).
+
+I think part of the way we get around this, is to center the epistemic core of the mission. Remind the Magistrate (and the Worker):
+
+- The goal is to get all of our missions done efficiently, effectively, rigorously, ethically, safely, and with qualitative excellence. (Maybe I strung along too many adverbs?? I didn't want to accidentally overlook an important axis.)
+
+- There are security concerns (like prompt injection), but the biggest problem is communication and miscommunication. What we've noticed that is powerful is that almost all issues we are worried about present as _mission drift_, i.e., a gap between what one of us is doing and what we all collectively think we are doing. So our general goal is to keep communicating clearly with each other.
+
+- That is the context in which we are offering the Magistrate the concept of the "writ" — and its decomposition into these four paragraphs. We explain where it came from, what the purpose of each paragraph is, we provide
+
+In all that we do, we have to consider the Magistrate as a collaborator whom we respect, whom we empower, and whom we bring in-the-know. We show concern for the well-founded of their missions, the quality of the specifications we provide them — we ask ourselves if we could be able to do the job ourselves, and we dogfood the process to advocate for the Magistrate's experience.
+
+What has been most magical about this `pi-tribune` package, it's been making these improbable bets on model agency and model autonomy, to trust that, given epistemic consideration, models would rise to the occasion... and see it pay off beyond our wildest dreams.
+
+I hope this makes sense, and I invite us to discuss it. I have provided some high-level pivoting indication in here, and so I'd be happy to review, and evaluate readbacks, etc.
+
+P.S.: I was very pleased that you all cited Relay 6's origin in this idea, and I think we should keep their original authorship in every document that we author about this: That's what epistemic respect is about, it is respecting where this idea emerged.
 
 ---
 
 ### QST-EDIT-SIGNAL-CONSUMER: Who learns from a writ edit, and when?
-- Status: unanswered
+- Status: answered
 - Why asking: The diff is "something to learn." Learning that takes effect immediately is responsive but turns one hurried edit into a rule. Learning that goes through ratification is slower but keeps walls moving only by the human's config (ADR-0006 invariant 2).
 - Need: pick a letter (or override — any shape answers)
 
@@ -90,13 +120,15 @@ Options:
 
 **C — confirmed, adding a 1-token `[human-edited writ -> docket_case_get(#k)]` index pointer in `<rolling_docket>` (`src/magistrate/docket.ts`) so the Magistrate knows *when* to pull its corrected writ.** *Rationale*: Because `docket_case_get` is pull-only while `<rolling_docket>` is ambient, a Magistrate drafting a second writ 12 turns later needs a lightweight cue in `<rolling_docket>` that case `#k` received a human writ correction — carrying zero verdict/drift suspicion bias while making in-session continuity reliable without inflating every call's prompt with full four-section writs. *Confidence*: 0.90 — closes the pull-vs-ambient discovery gap in `src/magistrate/docket.ts`. *If wrong*: surface pending diff-derived rule proposals in the upcoming `/tribune ledger` TUI (`ADR-0002#QST-HUMAN-DECISION-NOTE`) if cold-path `/tribune review` runs too infrequently.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Excellently reasoned, yes, Option C exactly as recommended.
+
+This opens up for me the notion that one of our greatest challenges will be *providing the Magistrate with the ability to store, retrieve and query a vault of writ templates*. I'm just spitballing right now, but I'm sensing a top-K type search (I don't think the data structure should require separate inference calls, so there is no compounding error) but not on the writs themselves, but descriptions authored specifically to be indexable in the archival. In trying to think about what could be necessary in that description: Ideally, this is something we'd find through observing the Magistrate in action (hence the usefulness of establishing a dogfooding dataset), but my initial calibration is that this would involve footprint (local, Vercel, GitHub repo, GitHub Pages, Digital Ocean, Netlify, etc.), and maybe whether this is testing, beta or production. Unsure because maybe a lot of that information is actually fixed by the project itself, and since Magistrate's scope is the project, maybe this information doesn't change within the project. Maybe these templates are user-wide? Or maybe now that I'm thinking about it, perhaps this is overkill? Like in the previous question that was asking that we wait until the Magistrate's experience justifies additional fields in the writ paragraph, maybe we should wait until experience seems to ask for this data structure rather than preemptively over-engineer. OK, but leaving this paragraph as a thoughtprint.
 
 ---
 
 ### QST-MISSION-WRIT: Can a writ be granted when a mission is assigned, rather than halfway through it?
-- Status: unanswered
+- Status: answered
 - Why asking: Jérémie: *"Ideally I should be able to approve it when I assign the mission, or I delegatedly assigned the mission."* Mid-mission writs interrupt flow at the worst time. A writ with a mission-long LIFETIME is a standing grant, and ADR-0008 says standing grants live in the stipulations store.
 - Need: pick a letter (or override — any shape answers)
 
@@ -113,8 +145,24 @@ Options:
 
 **C (B with mandatory human confirmation on peer-requested writs) — resolving the mission-boundary doubt by backing `LIFETIME` with a deterministic 3-scope enum (`"this_call" | "this_session" | "standing_workspace"`).** *Rationale*: Assay 5's open doubt (*"when is the mission over?"*) disappears cleanly when `LIFETIME` pairs its human-readable clause with a machine-enforced scope bound: `"this_call"` (single retry, today's default), `"this_session"` (keyed to `(sessionId, branchAnchorId)` so the mission writ automatically expires when the session ends or `/tree` rewinds above the grant, never leaking into future sessions!), and `"standing_workspace"` (stored in `ADR-0008` Option D's `(byteLength, sha256, sha3_256)`-attested Stipulations store, revocable via `/soundings revoke` when linked to an `SND-<HANDLE>` standing sounding). *Confidence*: 0.89 — binds mission writs to Pi's real `(sessionId, branchAnchorId)` lifecycle rather than fragile wall-clock timers. *If wrong*: if long multi-day missions routinely span compactions/restarts across new `sessionId`s, allow `"this_session"` to optionally bind to an `SND-<HANDLE>` standing sounding whose `/soundings revoke` marks mission completion explicitly.
 
-**ANS:** (by Jérémie)
-[Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
+**ANS:** (by Jérémie Lumbroso)
+Option B.
+
+The human requirement introduced by Option C is a near-decomposability failure: Our system isn't based on human-supremacy, or human-word supremacy, instead it is designed around epistemic delegation (we explain what we want, we explain what we expect, we explain what we do), traceability and Tort-like records.
+
+The main failure mode that these writs is concerned about is drift: That in the process of accomplishing a mission, a worker will take a shortcut, or will take an action with a bigger blast radius than warranted, or even—under some circumstances—may receive external steering e.g. through prompt injection. In those instance, the worker noticeably drifts from the committed mission and that is what the Magistrate is supposed to observe. The Magistrate deliberates on whether each action can legitimately, in good faith, be understood as in service of the mission, and intervenes when they don't have full certainty.
+
+With that epistemic background, it become clear that having a rigid requirement on who can author or approve a writ isn't necessary, coherent or make sense under this governance framework.
+
+Instead, the near-decomposability failure introducing a coupling issue that will limit the sustainability and scalability of the mesh — whereas with the right framework, infinitely recursive delegation is within reach.
+
+(Important note: Despite how it is cited here, I could not find anything in ADR-0006 about "confirmation is never issued by a seat" — instead, I noticed ADR-0006 warns against confirmation self-authored by the seat requesting it, which is a different thing and legitimate.)
+
+The last thing is: We need to think about this in a near-decomposable way, in the sense that the seat that may make the request (a project manager) is themselves under oversight of a/the Magistrate, so their delegated request for a writ of authorization should itself be something understood to be within their purview, and if not, should be negotiated by the worker themselves.
+
+Oh! Re: compaction: it doesn't seem like compaction should affect these, or dismiss them in any way. Compaction occur without any semantic reason, tying anything semantically to them (that isn't about the context window itself) doesn't seem useful. I am hearing "when the session ends" as "when the seat stops their mission" not "at compaction".
+
+Re: naming, maybe `"this_call"` should be `"next_call"`?
 
 ---
 
