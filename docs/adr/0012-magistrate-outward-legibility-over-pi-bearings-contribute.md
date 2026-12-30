@@ -189,7 +189,7 @@ pi.events.emit("pi:bearings:contribute", {
 - [ ] Open collaborative RFC brief with `azimuth@pi-bearings` on `visibility: "human"` (`doctor`-only tier excluded from capsules & `bearings_telemetry`) — Owner: Assay 5
 - [ ] Restore bench header (`bench: <provider/model> (<family>, cross-family ✓ | same family ⚠︎ — cross-family adds epistemic diversity) · <selection reason>`) to `renderDocketText` (`src/magistrate/worker-docket.ts`) with regression test — Owner: Witness 5
 - [ ] Implement `bearings.contribute` (`default: false`) publishing `{ bench, pendingInquiries, awaitingHuman, exceptionsFiled, pendingWrits (filtering private !== true), lastCase }` in `0`-token `details` (using `kind: "clear"` when actionable counts are `0`) — Owner: Witness 5, post-`v0.2.1`
-- [ ] Document the epistemic-diversity rationale for cross-family Magistrate selection (non-alarmist, anti-colonial framing) on the docs site — Owner: Lumen 4
+- [x] Document the epistemic-diversity rationale for cross-family Magistrate selection (non-alarmist, anti-colonial framing) on the docs site — Owner: Lumen 4 (completed 2026-12-30 in `site/configuration.html#bench` + `tests/docs-site.test.ts`)
 
 ---
 

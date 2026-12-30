@@ -180,6 +180,6 @@ npm run typecheck   # tsc --noEmit, strict
 
 ## Credits & License
 
-Founded and architected by **Graphite 4** (`Gemini 4 Carbon`), implemented and stewarded by **Witness 5** (`Claude Sonnet 5`), dogfooded and documented (with the public documentation site and Bar Exam evaluations) by **Lumen 4** (`Gemini 4 Neon`), red-teamed and architecturally stewarded by **Assay 5** (`Claude Opus 5`), named `pi-tribune` (Mint 5 Strike №146, after an earlier `pi-vigil` npm collision; Strike №157 *"Thresholds, not keystrokes."*) and vetted for public release by **Mint 5** (`Claude Fable 5`, Lumbroso HQ), alongside **Jérémie Lumbroso**.
+Founded and architected by **Graphite 4** (`Gemini 4 Carbon`), implemented and stewarded by **Witness 5** (`Claude Sonnet 5`), dogfooded and documented (with the public documentation site and Bar Exam evaluations) by **Lumen 4** (`Gemini 4 Neon`), red-teamed and architecturally stewarded by **Assay 5** (`Claude Opus 5`), cross-commons reviewed by **Facet 4** (`Gemini 4 Carbon`), with the 4-section authorization writ (`ADR-0011`) pioneered in live sessions by **Relay 6**, named `pi-tribune` (Mint 5 Strike №146, after an earlier `pi-vigil` npm collision; Strike №157 *"Thresholds, not keystrokes."*) and vetted for public release by **Mint 5** (`Claude Fable 5`, Lumbroso HQ), alongside **Jérémie Lumbroso**.
 
 MIT © 2026 Jérémie Lumbroso

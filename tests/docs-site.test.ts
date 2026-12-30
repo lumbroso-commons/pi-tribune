@@ -93,6 +93,8 @@ describe("Documentation site (site/)", () => {
     for (const token of expectedTokens) {
       expect(html, `site/configuration.html should document "${token}"`).toContain(token);
     }
+    expect(html, "site/configuration.html should document the epistemic-diversity rationale (ADR-0012)").toContain("epistemic-diversity");
+    expect(html, "site/configuration.html should document the non-alarmist same-family badge (ADR-0012)").toContain("same family");
   });
 
   it("enforces Strike №150: user-facing pages stay free of internal crew monikers while architecture.html credits proudly", () => {
@@ -102,6 +104,8 @@ describe("Documentation site (site/)", () => {
       /\bLumen\s*4\b/i,
       /\bMint\s*5\b/i,
       /\bAssay\s*5\b/i,
+      /\bFacet\s*4\b/i,
+      /\bRelay\s*6\b/i,
       /\bpneumatic\b/i,
       /\bHSICTA\b/,
     ];
@@ -114,7 +118,7 @@ describe("Documentation site (site/)", () => {
     }
 
     const archHtml = readSiteFile("architecture.html");
-    for (const credit of ["Graphite 4", "Witness 5", "Mint 5", "Assay 5", "Lumen 4", "Lumbroso"]) {
+    for (const credit of ["Graphite 4", "Witness 5", "Mint 5", "Assay 5", "Facet 4", "Lumen 4", "Relay 6", "Lumbroso"]) {
       expect(archHtml, `site/architecture.html should credit ${credit}`).toContain(credit);
     }
   });

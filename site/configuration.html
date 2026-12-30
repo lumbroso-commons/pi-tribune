@@ -378,6 +378,18 @@
         <section id="bench">
           <h2>Cross-Family Bench Selection Rules</h2>
           <p>
+            <strong>Why cross-family?</strong> Cross-family selection is an
+            <strong>epistemic-diversity</strong> practice &mdash; never an indictment of a
+            same-family model's honesty or capability. Pairing models trained by different teams
+            reduces correlated blind spots (the same way a second reviewer from a different
+            background catches assumptions a homogeneous team overlooks). If you intentionally run a
+            single-provider setup (<code>allowSameFamilyMagistrate: true</code>),
+            <code>pi-tribune</code> works cleanly and displays a calm, non-alarmist note
+            (<code>same family &#9888;&#xfe0e; &mdash; cross-family adds epistemic diversity</code>)
+            so everyone in the session understands the trade-off rather than facing an unexplained
+            restriction.
+          </p>
+          <p>
             When <code>magistrateModel</code> is omitted from <code>.pi/tribune.json</code>,
             <code>pi-tribune</code> selects a Magistrate automatically from Pi's available
             authenticated models in this order:

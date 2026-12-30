@@ -203,7 +203,7 @@ interface WritRecord {
 
 - [ ] Draft light-touch, narrative-grounded `SYSTEM_PROMPT` writ scaffold (crediting Relay 6, zero word-count ceremony) and route readback to Jérémie Lumbroso — Owner: Assay 5
 - [ ] Implement 4-section `writ` schema + Postel string fallback, inline writ-edit diff classification (`WritRecord`), `<rolling_docket>` `[human-edited writ -> docket_case_get(#k)]` pointer, `"next_call"` / compaction-safe `"this_mission"` lifetime, and near-decomposable `tribune_request_writ` (enforcing anti-self-loop while permitting overseen peer-delegator confirmation) — Owner: Witness 5
-- [ ] Credit Relay 6's emergent 4-section writ authorship across public docs / Bar Exam corpus notes — Owner: Lumen 4 / Assay 5
+- [x] Credit Relay 6's emergent 4-section writ authorship across public docs / Bar Exam corpus notes — Owner: Lumen 4 / Assay 5 (public docs credit shipped in `site/architecture.html`, `README.md`, and `tests/docs-site.test.ts` on 2026-12-30; Assay 5 retains Handbook readback credit)
 
 ---
 
