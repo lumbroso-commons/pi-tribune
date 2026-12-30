@@ -455,7 +455,7 @@ export async function runMagistrateDialectic(
       if (parsed.bearingsToggle && allowMagistrateBearingsToggle && options.config.bearings !== "off") {
         setMagistrateBearingsToggle(options.sessionId, parsed.bearingsToggle);
       }
-      return { ...parsed, effectiveRadius: maxRadius(declaredRadius, parsed.llmRadius), witnessChecks, magistrateModel: benchRef };
+      return { ...parsed, effectiveRadius: maxRadius(declaredRadius, parsed.llmRadius), witnessChecks, magistrateModel: benchRef, magistrateBenchReason: bench.reason };
     }
 
     messages.push(response);

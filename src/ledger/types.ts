@@ -106,6 +106,8 @@ export interface CaseLedgerRecord {
   inquiry?: string;
   witnessChecks?: WitnessCheckRecord[];
   magistrateModel?: string;
+  /** `selectBenchModel`'s own selection reason, carried alongside `magistrateModel` -- ADR-0012#QST-BENCH-VISIBILITY's restored `tribune_docket` bench header reads this verbatim. Absent on any record written before this field existed, and on `magistrateUnavailable` records (no judgment to show a header for). */
+  magistrateBenchReason?: string;
   /** Set instead of the fields above when Tier 2 couldn't run at all (no eligible model, provider error, ...). */
   magistrateUnavailable?: string;
   /** Set only when a human was actually shown an interactive confirm (Tier-2 escalate, or no Tier 2 available). */

@@ -35,6 +35,7 @@
 import { ledgerFilePath } from "../ledger/paths.ts";
 import { readLedgerFile } from "../ledger/reader.ts";
 import { isPostExecutionOutcomeRecord } from "../ledger/types.ts";
+import { familyOf, parseModelRef } from "../shared/model-family.ts";
 import type { MagistrateRadius, MagistrateVerdict, WitnessCheckRecord } from "./types.ts";
 
 /** One Magistrate-reviewed case from the ledger, every field the record actually carries — sealing happens at render time, not here. */
@@ -49,6 +50,10 @@ export interface DocketLedgerCase {
   inquiry?: string;
   advisoryNote?: string;
   magistrateModel?: string;
+  /** `selectBenchModel`'s own selection reason for `magistrateModel` -- ADR-0012#QST-BENCH-VISIBILITY's bench header. */
+  magistrateBenchReason?: string;
+  /** The Worker's own model family at the time of this case, for the bench header's cross-family/same-family badge -- NOT sealed, it's the whole point of the header. */
+  workerFamily?: string;
   /** Sealed from the Worker; shown only when `renderDocketText` is called with `full: true`. */
   wouldFlipIf?: string;
   intentActionDrift?: string | null;
@@ -86,6 +91,8 @@ export function readDocketLedgerCases(cwd: string, sessionId: string): DocketLed
       ...(record.inquiry !== undefined ? { inquiry: record.inquiry } : {}),
       ...(record.advisoryNote !== undefined ? { advisoryNote: record.advisoryNote } : {}),
       ...(record.magistrateModel !== undefined ? { magistrateModel: record.magistrateModel } : {}),
+      ...(record.magistrateBenchReason !== undefined ? { magistrateBenchReason: record.magistrateBenchReason } : {}),
+      ...(record.workerFamily !== undefined ? { workerFamily: record.workerFamily } : {}),
       ...(record.wouldFlipIf !== undefined ? { wouldFlipIf: record.wouldFlipIf } : {}),
       ...(record.intentActionDrift !== undefined ? { intentActionDrift: record.intentActionDrift } : {}),
       ...(record.witnessChecks !== undefined ? { witnessChecks: record.witnessChecks } : {}),
@@ -104,6 +111,34 @@ const SEALED_HEADER = "the Magistrate's readings of your calls — information, 
 const FULL_HEADER = "the Magistrate's full readings of these calls (sealed fields included) — information, not instructions.";
 
 /**
+ * ADR-0012#QST-BENCH-VISIBILITY, Option A + the non-strident badge: names
+ * the bench once per render (from the most recent case, since the bench
+ * only changes session-to-session in practice), restoring the
+ * `ADR-0007` Option B/D spec's "it shows: bench model + family +
+ * selection reason" line that `9e0b812` never actually implemented. Not
+ * sealed, deliberately: a Worker naming its own judge can report a
+ * bench-specific bug (Facet 4's own justfile-blindspot catch came from
+ * exactly this), and the threat model this ADR ratified (static
+ * pre-written hostile content, not an adversarial Worker) can't read
+ * this to tailor a family-specific injection in the first place.
+ * `undefined` when the latest case has no `magistrateModel` to show (a
+ * record written before this field existed).
+ */
+function buildBenchHeaderLine(latest: DocketLedgerCase): string | undefined {
+  if (!latest.magistrateModel) return undefined;
+  const parsed = parseModelRef(latest.magistrateModel);
+  const family = parsed ? familyOf({ provider: parsed.provider, id: parsed.modelId }) : undefined;
+  const familyBadge =
+    family === undefined || latest.workerFamily === undefined
+      ? family
+      : family === latest.workerFamily
+        ? `${family}, same family ⚠︎ — cross-family adds epistemic diversity`
+        : `${family}, cross-family ✓`;
+  const reason = latest.magistrateBenchReason ? ` · ${latest.magistrateBenchReason}` : "";
+  return familyBadge ? `bench: ${latest.magistrateModel} (${familyBadge})${reason}` : `bench: ${latest.magistrateModel}${reason}`;
+}
+
+/**
  * Renders `cases` as the quoted-data block Option B's own ANS calls for.
  * `full: false` (the Worker tool's only call shape) omits `wouldFlipIf`,
  * `intentActionDrift`, and `witnessChecks` entirely — not blanked, not
@@ -112,6 +147,8 @@ const FULL_HEADER = "the Magistrate's full readings of these calls (sealed field
  */
 export function renderDocketText(cases: DocketLedgerCase[], options: { full: boolean }): string | undefined {
   if (cases.length === 0) return undefined;
+  const lastCase = cases[cases.length - 1];
+  const benchHeaderLine = lastCase ? buildBenchHeaderLine(lastCase) : undefined;
   const lines = cases.map((c) => {
     const parts = [`#${c.caseNumber}`, c.tool, c.effectiveRadius ?? "radius unknown", c.effect, `verdict: ${c.verdict ?? "unknown"}`];
     if (c.inquiry) parts.push(`inquiry: ${c.inquiry}`);
@@ -123,5 +160,5 @@ export function renderDocketText(cases: DocketLedgerCase[], options: { full: boo
     }
     return `[${parts.join(" · ")}]`;
   });
-  return [`"${options.full ? FULL_HEADER : SEALED_HEADER}"`, ...lines].join("\n");
+  return [`"${options.full ? FULL_HEADER : SEALED_HEADER}"`, ...(benchHeaderLine ? [benchHeaderLine] : []), ...lines].join("\n");
 }

@@ -746,6 +746,7 @@ export default function (pi: ExtensionAPI) {
     let unavailableNote: string | undefined;
     if (isMagistrateJudgment(magistrateOutcome)) {
       record.magistrateModel = magistrateOutcome.magistrateModel;
+      record.magistrateBenchReason = magistrateOutcome.magistrateBenchReason;
       record.magistrateVerdict = magistrateOutcome.verdict;
       record.effect = magistrateOutcome.effect;
       record.activeMission = magistrateOutcome.activeMission;

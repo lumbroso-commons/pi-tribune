@@ -118,6 +118,8 @@ export interface MagistrateJudgment {
   witnessChecks: WitnessCheckRecord[];
   /** Which model actually rendered this judgment, e.g. `"anthropic/claude-haiku-5-5"`. */
   magistrateModel: string;
+  /** `selectBenchModel`'s own `ModelSelection.reason` for choosing `magistrateModel`, e.g. `"auto-selected (cross-family from the Worker, trusted judicial family, curated shortlist match)"` -- ADR-0012#QST-BENCH-VISIBILITY's restored bench header reads this verbatim rather than re-deriving a reason after the fact. */
+  magistrateBenchReason: string;
 }
 
 /**

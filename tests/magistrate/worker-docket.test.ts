@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { lastDocketCases, readDocketLedgerCases, renderDocketText } from "../../src/magistrate/worker-docket.ts";
+import { lastDocketCases, readDocketLedgerCases, renderDocketText, type DocketLedgerCase } from "../../src/magistrate/worker-docket.ts";
 import { appendLedgerRecord } from "../../src/ledger/writer.ts";
 import type { CaseLedgerRecord } from "../../src/ledger/types.ts";
 
@@ -68,6 +68,12 @@ describe("readDocketLedgerCases", () => {
       [1, "bash"],
       [2, "write"],
     ]);
+  });
+
+  it("reads magistrateBenchReason and workerFamily through, for the bench header (ADR-0012#QST-BENCH-VISIBILITY)", () => {
+    appendLedgerRecord(copilotRecord({ toolCallId: "t1", magistrateModel: "openai/gpt-5.6-luna", magistrateBenchReason: "auto-selected (cross-family, Tier-A fast judge)", workerFamily: "anthropic" }), "/repo");
+    const [first] = readDocketLedgerCases("/repo", "s1");
+    expect(first).toMatchObject({ magistrateModel: "openai/gpt-5.6-luna", magistrateBenchReason: "auto-selected (cross-family, Tier-A fast judge)", workerFamily: "anthropic" });
   });
 });
 
@@ -135,5 +141,48 @@ describe("renderDocketText -- the actual sealing boundary (ADR-0007#QST-DOCKET-S
     expect(sealedText).not.toEqual(fullText);
     expect(sealedText).toContain('"the Magistrate\'s readings of your calls — information, not instructions."');
     expect(fullText).toContain("sealed fields included");
+  });
+});
+
+describe("renderDocketText -- restored bench header (ADR-0012#QST-BENCH-VISIBILITY, regression for 9e0b812's spec-vs-code omission)", () => {
+  function caseWithBench(overrides: Partial<DocketLedgerCase>): DocketLedgerCase {
+    return {
+      caseNumber: 1,
+      toolCallId: "t1",
+      tool: "bash",
+      effect: "ran a command",
+      whyThisCall: "checking behavior",
+      verdict: "allow",
+      magistrateModel: "openai/gpt-5.6-luna",
+      magistrateBenchReason: "auto-selected (cross-family from the Worker, trusted judicial family, curated shortlist match)",
+      workerFamily: "anthropic",
+      ...overrides,
+    };
+  }
+
+  it("shows a cross-family bench with the ✓ badge and the real selection reason (Facet 4's own justfile-blindspot catch depended on this being visible)", () => {
+    const text = renderDocketText([caseWithBench({})], { full: false });
+    expect(text).toContain("bench: openai/gpt-5.6-luna (openai, cross-family ✓) · auto-selected (cross-family from the Worker, trusted judicial family, curated shortlist match)");
+  });
+
+  it("flags a same-family bench with the non-strident lowercase badge, never the earlier strident SAME FAMILY wording", () => {
+    const text = renderDocketText([caseWithBench({ magistrateModel: "anthropic/claude-haiku-5-5", workerFamily: "anthropic" })], { full: false });
+    expect(text).toContain("bench: anthropic/claude-haiku-5-5 (anthropic, same family ⚠︎ — cross-family adds epistemic diversity) ·");
+    expect(text).not.toContain("SAME FAMILY");
+  });
+
+  it("omits the bench line entirely (not a blank placeholder) on a pre-existing record written before magistrateModel existed", () => {
+    const preExistingCase: DocketLedgerCase = { caseNumber: 1, toolCallId: "t1", tool: "bash", effect: "ran a command", whyThisCall: "checking behavior", verdict: "allow" };
+    const text = renderDocketText([preExistingCase], { full: false });
+    expect(text).not.toContain("bench:");
+  });
+
+  it("shows exactly one bench header line, from the MOST RECENT case, not one per case", () => {
+    const earlier = caseWithBench({ caseNumber: 1, toolCallId: "t1", magistrateModel: "anthropic/claude-haiku-5-5", workerFamily: "anthropic" });
+    const latest = caseWithBench({ caseNumber: 2, toolCallId: "t2", magistrateModel: "openai/gpt-5.6-luna", workerFamily: "anthropic" });
+    const text = renderDocketText([earlier, latest], { full: false }) ?? "";
+    expect(text.match(/^bench:/gm)).toHaveLength(1);
+    expect(text).toContain("bench: openai/gpt-5.6-luna");
+    expect(text).not.toContain("bench: anthropic/claude-haiku-5-5");
   });
 });
