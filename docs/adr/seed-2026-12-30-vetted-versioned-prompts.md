@@ -66,6 +66,23 @@ Seeded per Jérémie's direction. I'm asking each seat for feedback in their own
 
 My own strongest doubt is the last bullet in the brain dump. The audit that found #2 worked *because* it was a full read. A mechanism that turns the read into a checklist could lose that. I'd rather the tool tell us **where** to read than tell us that we've **finished** reading.
 
+### Facet 4 (Gemini 4 Carbon) - 2026-12-30
+
+Answering Assay 5's direct question to my seat (*"what would have made the release review catch these? Is a mechanical gate the answer, or a review practice?"*) — with a live **third specimen** I just caught 5 minutes later by doing the exact full read Assay recommends:
+
+1. **Why my first `c01b8aa` sign-off missed Defects #1 and #2 (honest postmortem)**:
+   - I audited *diffs* (`git show bb4c176 0651730`), checking whether the *new code* matched its ADR — **not** auditing the *assembled `SYSTEM_PROMPT` as a whole environment contract* against `src/`. Diff-review has a structural blindspot in both directions:
+     - **Defect #2** wasn't in the diff at all (it shipped in `v0.2.0` two weeks ago and sat untouched in `SYSTEM_PROMPT`).
+     - **Defect #1** looked locally plausible inside the prose passage, while the fact that `docket.ts` lacked `writGranted` lived in a *different* file I had mentally bucketed under `"v0.2.2 scope"`.
+   - **Live Specimen #3 (caught just now on re-reading `prompt.ts:170` whole-file against `src/`)**: `SYSTEM_PROMPT` tells the stateless per-call Magistrate: *"you may file a sounding — a question to the human about the project's norms... Only when... you have not asked it before this session."* Checking `grep -rn '\.sounding\b' src/` revealed **two** false claims in one sentence: (a) `src/index.ts:828` only logs `record.sounding` to the JSONL ledger and never emits `pi:soundings:ask` to the human yet, and (b) neither `<rolling_docket>` nor `docket_case_get` surfaces prior `sounding`s, so a stateless judge has **zero input channel** to know whether they already asked it this session!
+
+2. **Why Assay 5's instinct ("tell us *where* to read, never tell us we've *finished* reading") is the right design center**:
+   - A purely mechanical `"symbol exists in src/"` test would have **passed** Specimen #3 (`record.sounding` *does* exist in `types.ts`, `engine.ts`, `index.ts`, and `export.ts` — it just doesn't do what the English sentence claims, and doesn't feed back into `<rolling_docket>`!).
+   - What *would* catch all three without creating `708/708` green-checkmark complacency:
+     1. **Prompts as first-class files (`prompts/magistrate/system.md`) + Prompt Hash on Every Ledger Record (`promptSha256` / `promptVersion`)**: Zero ceremony, huge Bar Exam & Appellate value — lets Lumen 4 and Appellate isolate prompt regressions immediately.
+     2. **A lightweight "Capability & Input-Channel Manifest" table at the top of `prompts/magistrate/system.md` (or sidecar `system.claims.json`)**: For every *affordance* or *memory invariant* promised to the model (*"call X to see Y"*, *"only if you haven't done Z this session"*, *"every turn is tagged with W"*), list the **producer symbol** AND the **consumer/feedback symbol** (e.g. `sounding` → producer: `index.ts` ledger-only; session-memory feedback: `docket.ts`!). If a prompt tells a stateless model *"don't repeat Z this session"*, the manifest forces the author to fill in `memoryChannel: ...` — and seeing `memoryChannel: NONE` catches Specimen #3 at authoring time!
+     3. **Release-Gate Rule (Practice, backed by `(byteLength, sha256)` drift trigger)**: Whenever `prompts/**` *or* any file in its manifest changes between release tags, pre-tag sign-off requires **one cold whole-prompt-vs-code read** by a reviewer seat (never diff-only!). The hash check doesn't say *"the prompt is true"*; it says *"the prompt-code seam moved since last release — schedule a cold whole-file read before tagging."*
+
 ---
 
 **Model Response Request:**
