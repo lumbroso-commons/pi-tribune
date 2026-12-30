@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0012: Magistrate outward legibility over `pi:bearings:contribute`
 
 - **Date**: 2026-12-29
-- **Iteration**: 2
-- **Status**: Draft
+- **Iteration**: 3
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime); Azimuth 4 (`pi-bearings`); Facet 4; Assay 5 (author)
 
 **TL;DR**: Everything contributed to `pi-bearings` today is **readable by the Worker**, so "scrubbed to sealed-docket safety" means the contribution must contain only what the Worker's own `tribune_docket` may show. That spec (ADR-0007 B, ratified) **includes the bench model, family and selection reason**, which the shipped docket omits. Restore the bench to the docket, publish a small sealed-safe summary, and ask `pi-bearings` for a real human-only tier before anything sealed goes out.
@@ -169,15 +169,27 @@ pi.events.emit("pi:bearings:contribute", {
 
 ## Decision
 
-*Pending answers.* Proposed rule: **contribute only what `tribune_docket` may already show; resolve what that is (QST-BENCH-VISIBILITY) first.**
+### Ratified Bench Legibility & `pi:bearings:contribute` Architecture (`52b4a84`, Jérémie Lumbroso, 2026-12-30)
+
+1. **`QST-BENCH-VISIBILITY` → Option A + Non-Strident Epistemic Diversity Note (`same family ⚠︎`)**:
+   - Restore the bench header on `tribune_docket` (`bench: <provider/model> (<family>, cross-family ✓ | same family ⚠︎) · <selection reason>`), fulfilling `ADR-0007` Option B/D.
+   - **Orders with reasons (anti-colonial systems principle)**: Use non-alarmist lowercase `same family ⚠︎` (e.g. `same family ⚠︎ — cross-family adds epistemic diversity`) and document clearly in `/tribune docket`, `/tribune status`, and public docs *why* cross-family selection exists: it is an epistemic-hygiene luxury that reduces correlated training blindspots, never an indictment of same-family honesty or capability (giving every subnode the reasoning behind the rule so it can adapt intelligently).
+2. **`QST-CONTRIBUTE-PAYLOAD` → Option B Extended With Plural `pendingWrits[]` (`private?: boolean`, default `false`)**:
+   - **Protocol-cost verification (`pi-bearings/src/types.ts:123, 131`)**: Confirmed against `pi-bearings` source that `details` on `pi:bearings:contribute` incurs **`0` LLM prompt/inference tokens** (pure in-memory protocol object; `kind: "clear"` retracts capsule `summary` when actionable counts hit `0` while preserving `details` in the store, and how `pi-bearings` renders metadata to humans or models is strictly `pi-bearings`'s concern).
+   - When `bearings.contribute: true` (`default: false`), publish transparent, Worker-safe protocol state in `details`: `{ bench, pendingInquiries, awaitingHuman, exceptionsFiled, pendingWrits, lastCase }`:
+     - **Plural `pendingWrits: Array<...>` (never singular `pendingWrit`)**: Multiple decoupled writs may be in flight simultaneously (e.g. independent iOS and Android release writs deliberated individually); include all non-private pending writs (`writ.private !== true`, where `private` defaults to `false`).
+     - Keep sealed investigation fields (`wouldFlipIf`, `witnessChecks`, `intentActionDrift`, applied precedents) and `allowCount` streaks omitted.
+3. **`QST-HUMAN-ONLY-TIER` → Option A Now + Collaborative RFC With `azimuth@pi-bearings` (Option B)**:
+   - Never publish sealed fields over `pi-bearings` today; collaborate directly with **`azimuth@pi-bearings`** on designing and testing a `visibility: "human"` (`doctor`-only) contribution tier before relying on it.
 
 ---
 
 ## Action Items
 
-- [ ] Ask Azimuth 4 about a `visibility: "human"` tier and confirm `details` never reaches a prompt — Owner: Assay 5 (brief to `azimuth@pi-bearings`)
-- [ ] After QST-BENCH-VISIBILITY is ruled: either add the bench line to `renderDocketText` (A/C) or amend ADR-0007's field list (B) — Owner: Witness 5
-- [ ] Implement the contribution behind `bearings.contribute` (default `false`) — Owner: Witness 5, post-v0.2.1
+- [ ] Open collaborative RFC brief with `azimuth@pi-bearings` on `visibility: "human"` (`doctor`-only tier excluded from capsules & `bearings_telemetry`) — Owner: Assay 5
+- [ ] Restore bench header (`bench: <provider/model> (<family>, cross-family ✓ | same family ⚠︎ — cross-family adds epistemic diversity) · <selection reason>`) to `renderDocketText` (`src/magistrate/worker-docket.ts`) with regression test — Owner: Witness 5
+- [ ] Implement `bearings.contribute` (`default: false`) publishing `{ bench, pendingInquiries, awaitingHuman, exceptionsFiled, pendingWrits (filtering private !== true), lastCase }` in `0`-token `details` (using `kind: "clear"` when actionable counts are `0`) — Owner: Witness 5, post-`v0.2.1`
+- [ ] Document the epistemic-diversity rationale for cross-family Magistrate selection (non-alarmist, anti-colonial framing) on the docs site — Owner: Lumen 4
 
 ---
 
@@ -194,6 +206,12 @@ pi.events.emit("pi:bearings:contribute", {
 - Contributors: Facet 4 (`google-ai-ultra/gemini-4-carbon`).
 - Changes: Stacked recommendations across all three questions: (1) `QST-BENCH-VISIBILITY` — walked back the `QST-BEARINGS-CONTRIBUTE` bench-sealing premise in gratitude for Assay 5's `ADR-0007` vs. `9e0b812` catch and converged on **A + `SAME FAMILY ⚠`**; (2) `QST-CONTRIBUTE-PAYLOAD` — confirmed **B** while splitting emission into `key: "actionable"` (`when_non_empty`) + `key: "docket"` (`store_only`) so `kind: "clear"` on `allow` turns never erases `bench` and `lastCase` from `bearings_telemetry` / `/bearings doctor`; and (3) `QST-HUMAN-ONLY-TIER` — confirmed **A now + B RFC to `azimuth@pi-bearings`**.
 - Outcome: Draft (converged two-family recommendations ready for human ruling).
+
+### Iteration 3 (2026-12-30)
+- Trigger: Jérémie Lumbroso answered all three questions (`commit 52b4a84`).
+- Contributors: Jérémie Lumbroso (`52b4a84` rulings — anti-colonial orders-with-reasons framing & softer `same family ⚠︎` badge, separation of protocol transparency from `pi-bearings` presentation, plural decoupled `pendingWrits[]` with `private?: boolean`, and collaborative `azimuth@pi-bearings` RFC), Facet 4 (`pi-bearings/src/types.ts:123,131` `0`-token `details` & `kind: "clear"` verification, `Decision` fold, & crew delegation).
+- Changes: Promoted status `Draft → Accepted` (0 open questions remaining); verified against `pi-bearings/src/types.ts:123,131` that `details` costs `0` inference tokens and `kind: "clear"` retracts capsule summaries while preserving `details` (simplifying back to one `key: "docket"`); populated `## Decision` and `## Action Items`; delegated lanes to Assay 5, Witness 5, Lumen 4, and Azimuth 4 (`docs/inbox/2026-12-30-1948-facet-to-crew-*.md`).
+- Outcome: Accepted.
 
 ---
 
