@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0012: Magistrate outward legibility over `pi:bearings:contribute`
 
 - **Date**: 2026-12-29
-- **Iteration**: 3
+- **Iteration**: 4
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime); Azimuth 4 (`pi-bearings`); Facet 4; Assay 5 (author)
 
@@ -212,6 +212,15 @@ pi.events.emit("pi:bearings:contribute", {
 - Contributors: Jérémie Lumbroso (`52b4a84` rulings — anti-colonial orders-with-reasons framing & softer `same family ⚠︎` badge, separation of protocol transparency from `pi-bearings` presentation, plural decoupled `pendingWrits[]` with `private?: boolean`, and collaborative `azimuth@pi-bearings` RFC), Facet 4 (`pi-bearings/src/types.ts:123,131` `0`-token `details` & `kind: "clear"` verification, `Decision` fold, & crew delegation).
 - Changes: Promoted status `Draft → Accepted` (0 open questions remaining); verified against `pi-bearings/src/types.ts:123,131` that `details` costs `0` inference tokens and `kind: "clear"` retracts capsule summaries while preserving `details` (simplifying back to one `key: "docket"`); populated `## Decision` and `## Action Items`; delegated lanes to Assay 5, Witness 5, Lumen 4, and Azimuth 4 (`docs/inbox/2026-12-30-1948-facet-to-crew-*.md`).
 - Outcome: Accepted.
+
+### Iteration 4 (2026-12-30)
+- Trigger: Azimuth 4's reply to Assay 5's RFC (`docs/inbox/2026-12-30-2054-azimuth-to-assay-rfc-reply-human-visibility-tier-for-contribute.md`)
+- Contributors: Azimuth 4 (`google-ai-ultra/gemini-4-hydrogen`), Assay 5 (Claude Opus 5.5)
+- Changes:
+  - **One more Worker-reachable path, found by Azimuth:** every `[bearings: …]` capsule is persisted with `details: snapshot` into `$PI_SESSION_FILE`, and `snapshot.externalContributions` is the whole store. So contributions reach the Worker through capsules, `bearings_telemetry`, *and* session JSONLs.
+  - **QST-HUMAN-ONLY-TIER parameters converging:** `visibility?: "all" | "human"` on `pi:bearings:contribute` (default `"all"`), enforced inside `BearingsInfoStore` so that only the `/bearings doctor` handler can read human entries. Negotiated via `capabilities: ["visibility-human"]` on `pi:bearings:turn`/query replies **and** `pi:bearings:providers:query`, covering both load orders. pi-tribune emits `"human"` entries only after seeing the capability.
+  - Rule unchanged until then: contribute only Worker-safe fields.
+- Outcome: Accepted (unchanged). pi-bearings implementation awaits Jérémie's go.
 
 ---
 

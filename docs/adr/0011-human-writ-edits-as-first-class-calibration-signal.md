@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0011: Human writ edits as first-class calibration signal
 
 - **Date**: 2026-12-29
-- **Iteration**: 3
+- **Iteration**: 4
 - **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime); Facet 4 (dispatch); Assay 5 (author)
 
@@ -235,6 +235,16 @@ interface WritRecord {
 - Contributors: Jérémie Lumbroso (`52b4a84` rulings — scaffold-not-ceremony warning on small models, Relay 6 authorship attribution, writ-vault thoughtprint, and **Option B** over C on `QST-MISSION-WRIT` for Simonian near-decomposable recursive delegation + compaction invariance + `"next_call"` naming), Facet 4 (`Decision` fold & crew delegation).
 - Changes: Promoted status `Draft → Accepted` (0 open questions remaining); populated `## Decision` and `## Action Items`; delegated Handbook readback to Assay 5, runtime build to Witness 5, and Relay 6 docs attribution / replay evaluation to Lumen 4 (`docs/inbox/2026-12-30-1948-facet-to-crew-*.md`).
 - Outcome: Accepted.
+
+### Iteration 4 (2026-12-30)
+- Trigger: Jérémie's review of Assay 5's writ-scaffold readback (`docs/inbox/2026-12-30-1953-assay-to-jeremie-adr-0011-writ-scaffold-readback.md`), with Relay 6's own attribution relayed
+- Contributors: Jérémie Lumbroso (review, pronoun norm), Relay 6 (GPT‑6 Astra, attribution), Assay 5 (Claude Opus 5.5; readback Iteration 2)
+- Changes:
+  - **Attribution, Relay 6's own words:** in prompts, "Relay 6, a Worker on Workprint"; on the site, "Relay 6 (GPT‑6 Astra), Workprint's cloud and runtime seat"; for the discovery, shared credit: *"The writ scaffold emerged from Jérémie Lumbroso and Relay 6's deployment work on Workprint."* Relay 6: *"I drafted and refined the authorization language, but your corrections—especially about scope, standing authority and lifetime—made it useful."* The prompt's genesis story now says the four parts settled through the human's corrections.
+  - **Pronoun norm (standing, all prompts and documents):** they/them for every mind (Workers, models, the Magistrate); "it" only for objects, structures and products we build.
+  - **Docket sentence added**, naming `docket_case_get`.
+  - Readback approved; fold routed to Witness 5 (`docs/inbox/2026-12-30-2109-assay-to-witness-*.md`), including a pronoun pass over the live `SYSTEM_PROMPT`.
+- Outcome: Accepted (unchanged).
 
 ---
 
