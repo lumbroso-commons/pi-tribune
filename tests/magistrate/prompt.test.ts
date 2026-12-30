@@ -45,6 +45,17 @@ describe("buildMagistrateSystemPrompt", () => {
     expect(buildMagistrateSystemPrompt()).not.toContain("</place>");
   });
 
+  it("teaches the writ scaffold via Relay 6's own story, crediting them by name, and the writ schema field documents plural writs (ADR-0011#QST-WRIT-STRUCTURE, folded 2026-12-30)", () => {
+    const prompt = buildMagistrateSystemPrompt();
+    expect(prompt).toContain("WHY WE ASK FOR WRITS");
+    expect(prompt).toContain("Relay 6, a Worker on Workprint");
+    expect(prompt).toContain("target — what exactly will be touched");
+    expect(prompt).toContain("Those four parts are a scaffold, not a form");
+    expect(prompt).toContain("write separate writs so each can be decided on its own");
+    expect(prompt).toContain("call docket_case_get to see them");
+    expect(prompt).toContain("or an array of writs when several independent things each need their own separate authorization");
+  });
+
   it("appends a <stipulations> block when stipulationsText is given, ordered between <place> and <icl_precedents> (ADR-0008#QST-STIPULATIONS-STORE)", () => {
     const withoutOthers = buildMagistrateSystemPrompt([], undefined, "[stp-1] just safe-commit is expected without per-commit confirmation.");
     expect(withoutOthers).toContain("<stipulations>");

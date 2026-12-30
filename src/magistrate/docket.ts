@@ -53,7 +53,7 @@ export interface DocketCase {
   effect: string;
   whyThisCall: string;
   activeMission: string;
-  writ?: string;
+  writ?: string | string[];
 }
 
 /**

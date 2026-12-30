@@ -134,9 +134,11 @@ export function sanitizeRecordForExport(record: CaseLedgerRecord): SanitizedCase
     // still gets the same redaction pass -- a human can paste a token
     // into a note just as easily as a Worker can echo one back.
     ...(record.humanDecisionNote !== undefined ? { humanDecisionNote: redactSecrets(record.humanDecisionNote) } : {}),
-    // ADR-0010's Handbook fields (Iteration 5) -- same redaction pass as
-    // every other Magistrate-authored free-text field above.
-    ...(record.writ !== undefined ? { writ: redactSecrets(record.writ) } : {}),
+    // ADR-0010's Handbook fields (Iteration 5), ADR-0011#QST-WRIT-
+    // STRUCTURE's plural-writs support -- same redaction pass as every
+    // other Magistrate-authored free-text field above, applied to each
+    // element when writ is an array of several independent writs.
+    ...(record.writ !== undefined ? { writ: Array.isArray(record.writ) ? record.writ.map(redactSecrets) : redactSecrets(record.writ) } : {}),
     ...(record.sounding !== undefined ? { sounding: { ...record.sounding, question: redactSecrets(record.sounding.question) } } : {}),
     ...(record.witnessChecks !== undefined ? { witnessChecks: JSON.parse(redactSecrets(JSON.stringify(record.witnessChecks))) } : {}),
   };

@@ -247,6 +247,17 @@ interface WritRecord {
   - Readback approved; fold routed to Witness 5 (`docs/inbox/2026-12-30-2109-assay-to-witness-*.md`), including a pronoun pass over the live `SYSTEM_PROMPT`.
 - Outcome: Accepted (unchanged).
 
+### Iteration 5 (2026-12-30)
+- Human: Jérémie Lumbroso (writ scaffold approved; pronoun norm restated), relayed by Assay 5, 2026-12-30
+- AI: Witness 5 (Claude Sonnet 5)
+- Outcome: Folded Assay 5's approved "WHY WE ASK FOR WRITS" passage (readback Iteration 2, 2026-12-30) into SYSTEM_PROMPT, replacing the terse one-line writ mention after the Handbook's ladder: Relay 6's own discovery story, the four-part scaffold (target/allowed/excluded/lifetime) taught explicitly as "a scaffold, not a form" with no word-count rule anywhere (Assay 5's own concern from QST-WRIT-STRUCTURE's ANS, about small models burning their epistemic budget mimicking form over function), the approver-never-the-requester line per Jérémie's QST-MISSION-WRIT ruling, and the closing docket_case_get pointer. Relay 6 credited by name in the prompt itself ("Relay 6, a Worker on Workprint"), per their own chosen attribution (readback Appendix A).
+
+Widened MagistrateJudgment.writ / CaseLedgerRecord.writ / DocketCase.writ from string to string | string[] (ADR-0011's own "write separate writs so each can be decided on its own," e.g. independent iOS/Android release authorizations) -- Postel fallback: engine.ts's new normalizeWrit collapses a single-element array back to a plain string and filters non-string/empty entries, so a small model emitting exactly one writ as a bare string (today's entire existing behavior) parses identically to before. New magistrate/types.ts writAsList() normalizes either shape for rendering; src/index.ts's new renderWrit() renders a single writ quoted as before, or a numbered list for several, on both the escalation card and the inquire-ladder-step-3 relay text; ledger/export.ts's redaction now maps over each element when writ is an array. docket.ts (rolling docket + docket_case_get/search) needed only a type update: the rolling docket already excludes writ entirely (no suspicions as evidence), and the raw JSON passthrough on docket_case_get/search already handles either shape without caring.
+
+Separately, applied Assay 5's full pronoun audit (Jérémie's standing norm: "they/them" for every mind -- Worker, Magistrate, any model -- never "it", which stays correct for files/calls/claims/paths): fixed all 13 occurrences Assay's table listed plus 4 more their own suggested grep turned up that the table missed (steered by content THEY read inside the <worker_claim> bullet itself, using THEIR OWN longer memory, ask the Worker THEMSELVES to run, and two from <rolling_docket>/<situational_bearings> not yet applied when checked against live source).
+
+708/708 tests green (plural-writ parsing/collapsing/filtering, redaction-per-element, card rendering for 1 vs. several writs, the new passage + Relay 6 credit present in SYSTEM_PROMPT), tsc --noEmit clean, npm pack --dry-run clean (58 files). Not built: ADR-0011's own larger structured 4-section writ OBJECT ({target,allowed,excluded,lifetime} with Postel single-string fallback, section-level diffing, grantedVia: "edit-dialog" tracking, the [human-edited writ -> docket_case_get(#k)] rolling-docket pointer) -- today's writ stays free-text prose informed by the scaffold as a mental framework, not a machine-parsed sub-schema. That remains open, a separate future increment.
+
 ---
 
 ## Links

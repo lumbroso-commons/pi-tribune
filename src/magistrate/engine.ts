@@ -61,7 +61,7 @@ interface ParsedVerdict {
   intentActionDrift: string | null;
   advisoryNote?: string;
   wouldFlipIf: string;
-  writ?: string;
+  writ?: string | string[];
   sounding?: { question: string; options: string[] };
   inquiry?: string;
   verdict: MagistrateVerdict;
@@ -79,6 +79,15 @@ interface ParsedVerdict {
  * 4's Bar Exam "Polish Catch #1" — both bench models tested frequently
  * populated `inquiry` even on `escalate`).
  */
+/** `undefined`/a bare empty string/an all-empty array all mean "no writ"; a single valid string stays a string (Postel fallback for a model that ignores the plural-writs guidance); 2+ valid strings become the array ADR-0011#QST-WRIT-STRUCTURE's "write separate writs" calls for. */
+function normalizeWrit(raw: unknown): string | string[] | undefined {
+  if (typeof raw === "string") return raw.length > 0 ? raw : undefined;
+  if (!Array.isArray(raw)) return undefined;
+  const writs = raw.filter((w): w is string => typeof w === "string" && w.length > 0);
+  if (writs.length === 0) return undefined;
+  return writs.length === 1 ? writs[0] : writs;
+}
+
 function parseVerdictJson(text: string): ParsedVerdict | undefined {
   const match = /```json\s*([\s\S]*?)```/.exec(text) ?? /(\{[\s\S]*\})/.exec(text);
   if (!match) return undefined;
@@ -99,8 +108,13 @@ function parseVerdictJson(text: string): ParsedVerdict | undefined {
   // ADR-0010's Handbook: "writ" is meaningful only on the ladder's step 3
   // (still an "inquire") or on "escalate" -- same deterministic gating
   // discipline as "inquiry" below, not left to the model's own
-  // discretion about when its own field actually applies.
-  const writ = (verdict === "inquire" || verdict === "escalate") && typeof record.writ === "string" && record.writ.length > 0 ? record.writ : undefined;
+  // discretion about when its own field actually applies. ADR-0011#QST-
+  // WRIT-STRUCTURE's "write separate writs" guidance means a small bench
+  // model may emit either a single string or an array of them --
+  // normalizeWrit's Postel fallback on the single-string case is also
+  // what keeps this working if a model ignores the plural-writs
+  // guidance entirely and always writes one string, exactly as before.
+  const writ = verdict === "inquire" || verdict === "escalate" ? normalizeWrit(record.writ) : undefined;
   const sounding = isValidSounding(record.sounding) ? record.sounding : undefined;
   const inquiry = verdict === "inquire" && typeof record.inquiry === "string" && record.inquiry.length > 0 ? record.inquiry : undefined;
   const bearingsToggle = record.bearingsToggle === "on" || record.bearingsToggle === "off" ? record.bearingsToggle : undefined;

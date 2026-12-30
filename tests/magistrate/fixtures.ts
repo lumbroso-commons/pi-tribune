@@ -111,8 +111,8 @@ export function verdictJsonText(verdict: {
   verdict: "allow" | "inquire" | "escalate";
   /** ADR-0010 granular dual-agency ruling: the Magistrate's own session-scoped <situational_bearings> display preference. Omitted entirely (not even `null`) unless given, since most call sites never exercise this. */
   bearingsToggle?: "on" | "off";
-  /** ADR-0010 Handbook (Assay 5's Iteration 5 distillation): the Falsification Writ, ladder step 3 / escalate only. Omitted entirely unless given. */
-  writ?: string | null;
+  /** ADR-0010 Handbook (Assay 5's Iteration 5 distillation), ADR-0011#QST-WRIT-STRUCTURE's plural-writs support: the Falsification Writ, ladder step 3 / escalate only -- a plain string, or an array when the fixture needs to model several independent writs. Omitted entirely unless given. */
+  writ?: string | string[] | null;
   /** ADR-0010 Handbook's non-blocking sounding valve. Omitted entirely unless given. */
   sounding?: { question: string; options: string[] } | null;
 }): string {

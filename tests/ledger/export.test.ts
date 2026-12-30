@@ -143,6 +143,26 @@ describe("sanitizeRecordForExport", () => {
       expect(sanitized.sounding?.options).toEqual(["Yes", "No"]); // options are short fixed labels, not free text -- never redacted/mangled
     });
 
+    it("redacts EACH element of a plural writ array (ADR-0011#QST-WRIT-STRUCTURE's 'write separate writs'), not just a single-string writ", () => {
+      const r = record({
+        tool: "bash",
+        magistrateVerdict: "escalate",
+        effect: "deploys to two platforms",
+        activeMission: "testing",
+        whyThisCall: "testing",
+        wouldFlipIf: "n/a",
+        writ: ["Authorize using token sk-abcdefghij1234567890 for iOS, this call only.", "Authorize deploying to Android, this call only."],
+      });
+
+      const sanitized = sanitizeRecordForExport(r);
+
+      expect(Array.isArray(sanitized.writ)).toBe(true);
+      const writs = sanitized.writ as string[];
+      expect(writs[0]).not.toContain("sk-abcdefghij1234567890");
+      expect(writs[0]).toContain("[REDACTED]");
+      expect(writs[1]).toBe("Authorize deploying to Android, this call only."); // no secret in this one -- passes through unchanged
+    });
+
     it("leaves a null intentActionDrift as null rather than redacting or coercing it to a string", () => {
       const r = record({ magistrateVerdict: "allow", effect: "echoes a literal string", intentActionDrift: null, wouldFlipIf: "it wrote to disk" });
       const sanitized = sanitizeRecordForExport(r);

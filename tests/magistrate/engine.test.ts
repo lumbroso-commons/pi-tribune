@@ -465,6 +465,58 @@ describe("runMagistrateDialectic", () => {
       expect((outcome as MagistrateJudgment).writ).toBeUndefined();
     });
 
+    it("retains an array of writs on escalate -- ADR-0011#QST-WRIT-STRUCTURE's 'write separate writs so each can be decided on its own'", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [
+          fakeAssistantMessage([
+            { type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate", writ: ["Authorize deploying the iOS build to TestFlight, this call only.", "Authorize deploying the Android build to the Play internal track, this call only."] }) },
+          ]),
+        ],
+      });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).writ).toEqual(["Authorize deploying the iOS build to TestFlight, this call only.", "Authorize deploying the Android build to the Play internal track, this call only."]);
+    });
+
+    it("collapses a single-element writ array down to a plain string (Postel fallback stays consistent either way a small model emits exactly one writ)", async () => {
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: verdictJsonText({ wouldFlipIf: "n/a", verdict: "escalate", writ: ["Authorize deleting the staging database, this call only."] }) }])],
+      });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).writ).toBe("Authorize deleting the staging database, this call only.");
+    });
+
+    it("filters out non-string/empty entries from a writ array rather than passing them through or dropping the whole array", async () => {
+      // A real model occasionally emits a malformed array despite the
+      // schema -- verdictJsonText's own type is string | string[] | null
+      // and can't model that, so this builds the raw JSON text directly.
+      const malformedWritText = `\`\`\`json\n${JSON.stringify({
+        effect: "test effect",
+        activeMission: "test mission",
+        whyThisCall: "test why",
+        llmRadius: "reversible-local",
+        intentActionDrift: null,
+        advisoryNote: null,
+        wouldFlipIf: "n/a",
+        writ: ["a real writ", "", null, 42],
+        inquiry: null,
+        verdict: "escalate",
+      })}\n\`\`\``;
+      const registry = fakeModelRegistry({
+        available: [BENCH_MODEL],
+        findResult: undefined,
+        authedIds: [],
+        completions: [fakeAssistantMessage([{ type: "text", text: malformedWritText }])],
+      });
+      const outcome = await runMagistrateDialectic(EVENT, "no matching rule", CONTEXT, { modelRegistry: registry, workerModel: undefined, config: {}, cwd: "/tmp", sessionId: "s1" });
+      expect((outcome as MagistrateJudgment).writ).toBe("a real writ");
+    });
+
     it("retains a well-formed sounding on allow", async () => {
       const registry = fakeModelRegistry({
         available: [BENCH_MODEL],

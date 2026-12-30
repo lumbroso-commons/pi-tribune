@@ -75,18 +75,25 @@ export interface MagistrateJudgment {
   wouldFlipIf: string;
   /**
    * ADR-0010's Epistemic Magistrate Handbook (Assay 5's distillation,
-   * Iteration 5): the exact authorization paragraph the human would need
-   * to grant, written by the Magistrate itself — never the Worker — so a
-   * Worker relaying it to the human can't quietly narrow or broaden its
-   * scope first (closing Witness 5's Relay-6 scope-creep catch). Set only
-   * when `verdict` is `"inquire"` (step 3 of the Handbook's ladder) or
-   * `"escalate"` — enforced deterministically in `engine.ts`'s
-   * `parseVerdictJson`, same discipline as `inquiry` below. The
-   * escalation card (`src/index.ts`) renders this field directly from
-   * this judgment object, never by re-deriving it from `<worker_claim>`
-   * text, so a Worker cannot tamper with what the human actually sees.
+   * Iteration 5), ADR-0011#QST-WRIT-STRUCTURE's own "WHY WE ASK FOR
+   * WRITS" passage (folded by Witness 5, 2026-12-30, crediting Relay 6's
+   * own discovery of the four-part scaffold): the exact authorization
+   * text the human would need to grant, written by the Magistrate itself
+   * — never the Worker — so a Worker relaying it to the human can't
+   * quietly narrow or broaden its scope first (closing Witness 5's
+   * Relay-6 scope-creep catch). A plain `string` for one writ, or
+   * `string[]` when several independent things each need their own
+   * separate authorization ("write separate writs so each can be
+   * decided on its own," per the passage) — `writAsList` below
+   * normalizes either shape for a renderer. Set only when `verdict` is
+   * `"inquire"` (step 3 of the Handbook's ladder) or `"escalate"` —
+   * enforced deterministically in `engine.ts`'s `parseVerdictJson`, same
+   * discipline as `inquiry` below. The escalation card (`src/index.ts`)
+   * renders this field directly from this judgment object, never by
+   * re-deriving it from `<worker_claim>` text, so a Worker cannot
+   * tamper with what the human actually sees.
    */
-  writ?: string;
+  writ?: string | string[];
   /**
    * ADR-0010's Handbook, non-blocking project-norm question valve —
    * parsed and recorded on the Case Ledger for visibility, but NOT YET
@@ -147,4 +154,10 @@ export type MagistrateOutcome = MagistrateJudgment | MagistrateUnavailable;
 
 export function isMagistrateJudgment(outcome: MagistrateOutcome): outcome is MagistrateJudgment {
   return !("unavailable" in outcome);
+}
+
+/** Normalizes `MagistrateJudgment.writ`/`CaseLedgerRecord.writ`'s `string | string[]` shape into a plain array for rendering -- `[]` when `writ` is `undefined`, a one-element array for the plain-string case, the array itself otherwise. */
+export function writAsList(writ: string | string[] | undefined): string[] {
+  if (writ === undefined) return [];
+  return Array.isArray(writ) ? writ : [writ];
 }
