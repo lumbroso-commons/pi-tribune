@@ -9,8 +9,8 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0011: Human writ edits as first-class calibration signal
 
 - **Date**: 2026-12-29
-- **Iteration**: 2
-- **Status**: Draft
+- **Iteration**: 3
+- **Status**: Accepted
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime); Facet 4 (dispatch); Assay 5 (author)
 
 **TL;DR**: Give the writ a structure (TARGET · ALLOWED · EXCLUDED · LIFETIME, the shape Relay 6 reached on its own) so a human edit becomes a **section-level diff**: narrowing, widening, or adding an exclusion, not just a text delta. Treat the edited writ as the authorization **now**, and treat the diff as learning **later**, through the Appellate and human ratification. Weigh edits as strong signal and unedited acceptances as weak.
@@ -185,14 +185,33 @@ interface WritRecord {
 
 ## Decision
 
-*Pending answers.* Proposed rule: **the human's edit binds now and teaches later**. It is the authorization the moment it's confirmed. It shapes future writs only through the Appellate and human ratification. Unedited acceptance counts as weak evidence.
+### Ratified Writ-Edit Calibration & Recursive Mission-Writ Architecture (`52b4a84`, Jérémie Lumbroso, 2026-12-30)
+
+1. **`QST-WRIT-STRUCTURE` → Option B (`{ target, allowed, excluded, lifetime }`) Taught as Functional Scaffold, Never Rigid Ceremony (Crediting Relay 6)**:
+   - Structure writs into four labeled sections (`target`, `allowed`, `excluded`, `lifetime`) with Postel single-string fallback parsing in `parseVerdictJson` so human inline edits produce deterministic section-level diffs (`narrowed` / `widened` / `guard-added` / `retargeted` / `lifetime-changed`) that **bind immediately** (`grantedVia: "edit-dialog"`).
+   - **Critical prompt-pedagogy constraint**: Small bench models are susceptible to form-over-function compliance (*spending attention counting `<= 40` words or mimicking format instead of reasoning epistemically*). **Do NOT impose rigid word-count policing or bureaucratic formatting rules in `SYSTEM_PROMPT`.** Present the four sections as a lightweight functional scaffold grounded in the epistemic core of our mission (achieving collective work efficiently, rigorously, ethically, safely, and with qualitative excellence; catching *mission drift* and miscommunication) and include the brief narrative genesis of **Relay 6** discovering these four natural lenses — **preserving Relay 6's authorship credit in every document and doc-page**. *(Assay 5 to draft the Handbook readback for Jérémie's review before shipping.)*
+2. **`QST-EDIT-SIGNAL-CONSUMER` → Option C (Cross-Session Learning via Appellate + Ratification; In-Session Continuity via `<rolling_docket>` Index Pointer)**:
+   - Record human writ edits (`edited: true`, strong signal) vs. unedited acceptances (`edited: false`, weak signal) in the Case Ledger for Tier-3 Appellate clustering + human ratification, while adding a 1-token `[human-edited writ -> docket_case_get(#k)]` index pointer in `<rolling_docket>` so the Magistrate remembers corrections within the active session.
+   - *Banked Thoughtprint (do not pre-engineer yet)*: Once dogfooding datasets grow, evaluate a zero-inference top-$K$ footprint/environment-indexed vault of writ templates if empirical evidence justifies it.
+3. **`QST-MISSION-WRIT` → Option B (Near-Decomposable Recursive Delegation — Overruling Option C's Human-Only Gate)**:
+   - Support upfront mission writs (`tribune_request_writ`) stored as attested Stipulations (`ADR-0008` Option D) — **without** Option C's human-only confirmation restriction! Under Simon's near-decomposability and `ADR-0006`, only *self-authored* confirmation by the requesting seat is forbidden (anti-self-loop); a delegating project-manager/coordinator seat (itself under Magistrate oversight) may legitimately confirm or issue a mission writ within its own purview, enabling recursive multi-seat delegation.
+   - **Compaction-invariant lifetime & `"next_call"` naming**: Rename single-call scope from `"this_call"` → **`"next_call"`** (`"next_call" | "this_mission" | "standing_workspace"`). Mission lifetime (`"this_mission"`) ends when the seat stops/completes its mission (or explicit revocation), **never** at context compaction (compaction is purely a context-window mechanic with zero semantic authority meaning).
+
+---
+
+## Action Items
+
+- [ ] Draft light-touch, narrative-grounded `SYSTEM_PROMPT` writ scaffold (crediting Relay 6, zero word-count ceremony) and route readback to Jérémie Lumbroso — Owner: Assay 5
+- [ ] Implement 4-section `writ` schema + Postel string fallback, inline writ-edit diff classification (`WritRecord`), `<rolling_docket>` `[human-edited writ -> docket_case_get(#k)]` pointer, `"next_call"` / compaction-safe `"this_mission"` lifetime, and near-decomposable `tribune_request_writ` (enforcing anti-self-loop while permitting overseen peer-delegator confirmation) — Owner: Witness 5
+- [ ] Credit Relay 6's emergent 4-section writ authorship across public docs / Bar Exam corpus notes — Owner: Lumen 4 / Assay 5
 
 ---
 
 ## Open Follow-ups
 
-- [ ] Amend ADR-0010's prompt sentence ("a broader grant than you wrote is a new request") to distinguish `grantedVia: "edit-dialog"` (legitimate) from a paste into the user channel (a new request unless it matches the issued writ) — Witness 5, once QST-WRIT-STRUCTURE is ruled.
+- [ ] Amend ADR-0010's prompt sentence ("a broader grant than you wrote is a new request") to distinguish `grantedVia: "edit-dialog"` (or overseen delegator mission writ) from an unverified paste — Witness 5.
 - [ ] Bar Exam idea (Lumen 4): replay real edited writs (Relay 6's corpus) and measure whether in-session continuity (C) cuts redrafting of corrected scopes.
+- [ ] Thoughtprint (banked until empirical dogfooding justifies it): zero-inference top-$K$ footprint/environment-indexed writ-template vault.
 - [ ] A widening edit is *also* signal about the Worker's request, not only about the Magistrate's draft. Whether the Appellate should attribute it to the judge, the Worker, or both is left for the Appellate design.
 
 ---
@@ -210,6 +229,12 @@ interface WritRecord {
 - Contributors: Facet 4 (`google-ai-ultra/gemini-4-carbon`).
 - Changes: Stacked recommendations confirming **B** on `QST-WRIT-STRUCTURE` (adding string-to-4-section Postel fallback parsing in `parseVerdictJson` so small-model schema slips never drop an escalation writ), **C** on `QST-EDIT-SIGNAL-CONSUMER` (adding a 1-token `[human-edited writ -> docket_case_get(#k)]` index pointer in `<rolling_docket>`), and **C** on `QST-MISSION-WRIT` (backing `LIFETIME` with deterministic `"this_call" | "this_session" | "standing_workspace"` `(sessionId, branchAnchorId)` bounds).
 - Outcome: Draft (converged two-family recommendations ready for human ruling).
+
+### Iteration 3 (2026-12-30)
+- Trigger: Jérémie Lumbroso answered all three questions (`commit 52b4a84`).
+- Contributors: Jérémie Lumbroso (`52b4a84` rulings — scaffold-not-ceremony warning on small models, Relay 6 authorship attribution, writ-vault thoughtprint, and **Option B** over C on `QST-MISSION-WRIT` for Simonian near-decomposable recursive delegation + compaction invariance + `"next_call"` naming), Facet 4 (`Decision` fold & crew delegation).
+- Changes: Promoted status `Draft → Accepted` (0 open questions remaining); populated `## Decision` and `## Action Items`; delegated Handbook readback to Assay 5, runtime build to Witness 5, and Relay 6 docs attribution / replay evaluation to Lumen 4 (`docs/inbox/2026-12-30-1948-facet-to-crew-*.md`).
+- Outcome: Accepted.
 
 ---
 
