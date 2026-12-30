@@ -209,6 +209,7 @@ interface WritRecord {
 
 ## Open Follow-ups
 
+- [ ] **Precommitted position (Jérémie, 2026-12-30): no length language in the writ teaching.** Word counts were dropped entirely, on purpose. His hunch: the Magistrate has some self-awareness, and with the mission and genesis guidance they will write clear, short writs. The earlier long, chained propositions came from urgency bias plus missing guidance, which this teaching addresses at the root. *Falsifier:* if Seed #3 or dogfood writs come out long or chained, add language about **respecting the approver's attention**, never word caps. Lumen 4: worth recording writ length and the number of chained clauses in Seed #3 so the check is evidence, not impression.
 - [ ] Amend ADR-0010's prompt sentence ("a broader grant than you wrote is a new request") to distinguish `grantedVia: "edit-dialog"` (or overseen delegator mission writ) from an unverified paste — Witness 5.
 - [ ] Bar Exam idea (Lumen 4): replay real edited writs (Relay 6's corpus) and measure whether in-session continuity (C) cuts redrafting of corrected scopes.
 - [ ] Thoughtprint (banked until empirical dogfooding justifies it): zero-inference top-$K$ footprint/environment-indexed writ-template vault.
