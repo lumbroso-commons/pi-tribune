@@ -68,6 +68,15 @@ describe("readDocketCases", () => {
     expect(cases[1]?.writ).toBeUndefined(); // most cases never issue a writ at all -- absent, not null or empty
   });
 
+  it("carries a previously-filed sounding through, same exception as writ -- Facet 4's catch, 2026-12-30: SYSTEM_PROMPT's own sounding-filing condition ('you have not asked it before this session') needs a real channel to check, not a stateless judge guessing", () => {
+    appendLedgerRecord(copilotRecord({ id: "c1", toolCallId: "t1", tool: "bash", effect: "ambiguous release step", sounding: { question: "Is a casual confirmation enough for release pushes?", options: ["Yes", "No"] } }), "/repo");
+    appendLedgerRecord(copilotRecord({ id: "c2", toolCallId: "t2", tool: "bash", effect: "an ordinary commit" }), "/repo");
+
+    const cases = readDocketCases("/repo", "s1");
+    expect(cases[0]?.sounding).toEqual({ question: "Is a casual confirmation enough for release pushes?", options: ["Yes", "No"] });
+    expect(cases[1]?.sounding).toBeUndefined();
+  });
+
   it("excludes a pre-Co-Pilot (legacy Prosecutor schema) row -- it has no effect/whyThisCall/activeMission to show", () => {
     const legacy: CaseLedgerRecord = {
       id: "legacy1",
@@ -142,6 +151,16 @@ describe("buildRollingDocketText", () => {
     const text = buildRollingDocketText(CASES, 1);
     expect(text).not.toContain("[#1 ·");
     expect(text).toContain("[#2 ·");
+  });
+
+  it("appends a [sounding filed: ...] marker only on a case that actually filed one, so SYSTEM_PROMPT's sounding condition #3 is checkable (Facet 4's catch, 2026-12-30)", () => {
+    const withSounding = [
+      ...CASES,
+      { caseNumber: 3, tool: "bash", effect: "ambiguous release step", whyThisCall: "weighing posture", activeMission: "shipping a release", sounding: { question: "Is a casual confirmation enough for release pushes?", options: ["Yes", "No"] } },
+    ];
+    const text = buildRollingDocketText(withSounding, 8) ?? "";
+    expect(text).toContain('[#3 · bash · ambiguous release step · weighing posture] [sounding filed: "Is a casual confirmation enough for release pushes?"]');
+    expect(text).not.toContain("[#1 · bash · listed files · orienting] [sounding"); // no sounding on this case -- no marker at all, not an empty one
   });
 });
 

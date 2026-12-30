@@ -69,6 +69,24 @@ describe("buildMagistrateSystemPrompt", () => {
       expect(prompt).toContain("not every delivery path is detected yet");
       expect(prompt).not.toContain("an untagged turn is the human's own");
     });
+
+    it("never tells a stateless Magistrate a sounding is sent to the human or that it can check 'not asked before this session' with no channel to do so -- sounding is recorded in the Case Ledger only, not yet emitted to pi-soundings (Facet 4's live catch, 2026-12-30, same class as the writ-edits defect)", () => {
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("you may record a sounding");
+      expect(prompt).toContain("recorded in the Case Ledger (not yet forwarded to the human directly");
+      expect(prompt).toContain('check <rolling_docket> for a "[sounding filed: ...]" marker');
+      expect(prompt).not.toContain("you may file a sounding — a question to the human");
+    });
+
+    it("the <stipulations> parenthetical names all three ways a Stipulation can actually be recorded, not just /tribune stipulate (Facet 4's catch, 2026-12-30: the escalation card's 'Allow & remember this rule' and direct .pi/tribune.json edits also create one)", () => {
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain('<stipulations> (only present when recorded via /tribune stipulate, the escalation card\'s "Allow & remember this rule", or .pi/tribune.json directly)');
+    });
+
+    it("the XML-escaping note names every tagged block it actually applies to, not just the two blocks predating cfa2d64/ca9c8d8/19c6cd5 (Facet 4's catch, 2026-12-30)", () => {
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("inside every XML-tagged block (<user_channel>, <worker_claim>, <pending_call>, <resolved_recipe_at_head>, <stipulations>, etc.)");
+    });
   });
 
   it("appends a <stipulations> block when stipulationsText is given, ordered between <place> and <icl_precedents> (ADR-0008#QST-STIPULATIONS-STORE)", () => {

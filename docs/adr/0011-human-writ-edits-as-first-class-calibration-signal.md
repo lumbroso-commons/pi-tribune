@@ -269,6 +269,19 @@ Separately, applied Assay 5's full pronoun audit (Jérémie's standing norm: "th
 
 711/711 tests green (4 new: the exact FOUNDING INVITATION shape from this live specimen, both corrected/absent claim assertions in prompt.ts), tsc --noEmit clean. Not built (explicitly flagged as post-release, Assay 5's own framing): a prompt-claims.test.ts enumerating every SYSTEM_PROMPT capability sentence against the src/ symbol that makes it true, failing CI when a sentence has none -- both defects here would have failed such a test. Real idea, correctly scoped out of the release-blocking fix itself.
 
+### Iteration 7 (2026-12-30)
+- Human: Facet 4 (release sign-off re-audit), 2026-12-30
+- AI: Witness 5 (Claude Sonnet 5)
+- Outcome: Facet 4's full re-audit of SYSTEM_PROMPT against src/ (lines 1-285, following Jérémie's "think of the Magistrate in a harness, with incorrect information AT EVERY TURN" directive) caught one more genuine prompt-vs-code defect, same class as the writ-edits one, plus two stale block descriptions. All verified before fixing:
+
+1. The sounding-filing paragraph told the Magistrate it "may file a sounding -- a question to the human" and to check "you have not asked it before this session" -- verified via grep -rn '.sounding\b' src/: sounding is only ever written to the Case Ledger (index.ts:828), never emitted to pi-soundings (types.ts's own comment already said so), and docket.ts never surfaced a prior sounding anywhere -- so the Magistrate was told to observe an invariant ("asked before") it had zero channel to check. Closed properly rather than just softened: DocketCase gained an optional sounding field (same deliberate exception as writ -- a question the judge itself asked isn't a suspicion to avoid anchoring on), readDocketCases passes it through, and buildRollingDocketText now appends a compact [sounding filed: "..."] marker on any case that filed one. The prompt text itself corrected to "you may record a sounding... recorded in the Case Ledger (not yet forwarded to the human directly...)" and condition #3 now points at the real, newly-real channel: "check <rolling_docket> for a '[sounding filed: ...]' marker."
+
+2. <stipulations>'s parenthetical still said "only present when the human has recorded any via /tribune stipulate" -- stale since c17058d added "Allow & remember this rule" and direct .pi/tribune.json edits as two more ways a Stipulation gets created. Updated to name all three.
+
+3. The XML-escaping note still said "inside <user_channel>, <worker_claim>, and Arguments:" -- stale since cfa2d64/ca9c8d8/19c6cd5 moved Arguments: inside <pending_call> and added escaping to <resolved_recipe_at_head>, <place>, <stipulations>, <icl_precedents>, <prior_tribune_inquiries>, <rolling_docket>, and <situational_bearings> (verified: every one of those actually calls escapeForPromptTag). Updated to "inside every XML-tagged block (<user_channel>, <worker_claim>, <pending_call>, <resolved_recipe_at_head>, <stipulations>, etc.)" rather than re-enumerate and risk going stale again at the next block added.
+
+716/716 tests green (6 new: sounding passthrough + marker rendering in docket.test.ts, all three corrected/absent claims in prompt.test.ts), tsc --noEmit clean, npm pack --dry-run clean (58 files).
+
 ---
 
 ## Links

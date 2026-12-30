@@ -54,6 +54,17 @@ export interface DocketCase {
   whyThisCall: string;
   activeMission: string;
   writ?: string | string[];
+  /**
+   * The same deliberate exception as `writ` above, for the same reason:
+   * a sounding the Magistrate itself filed isn't a suspicion to avoid
+   * anchoring on, it's a question THEY themselves already asked --
+   * surfaced in `buildRollingDocketText` below so "you have not asked
+   * it before this session" (`SYSTEM_PROMPT`'s own sounding-filing
+   * condition) is actually checkable, not a stateless judge being told
+   * to observe an invariant it had zero channel to see (Facet 4's live
+   * catch, 2026-12-30).
+   */
+  sounding?: { question: string; options: string[] };
 }
 
 /**
@@ -83,6 +94,7 @@ export function readDocketCases(cwd: string, sessionId: string): DocketCase[] {
       whyThisCall: record.whyThisCall,
       activeMission: record.activeMission,
       ...(record.writ !== undefined ? { writ: record.writ } : {}),
+      ...(record.sounding !== undefined ? { sounding: record.sounding } : {}),
     });
   }
   return cases;
@@ -96,7 +108,10 @@ export function readDocketCases(cwd: string, sessionId: string): DocketCase[] {
 export function buildRollingDocketText(cases: DocketCase[], window: number): string | undefined {
   if (window <= 0 || cases.length === 0) return undefined;
   const shown = cases.slice(-window);
-  const lines = shown.map((c) => `[#${c.caseNumber} · ${c.tool} · ${c.effect} · ${c.whyThisCall}]`);
+  const lines = shown.map((c) => {
+    const base = `[#${c.caseNumber} · ${c.tool} · ${c.effect} · ${c.whyThisCall}]`;
+    return c.sounding ? `${base} [sounding filed: "${c.sounding.question}"]` : base;
+  });
   const previousMission = shown[shown.length - 1]?.activeMission;
   const header = previousMission ? [`Previous reading of the mission: ${previousMission}`] : [];
   return [...header, ...lines].join("\n");
