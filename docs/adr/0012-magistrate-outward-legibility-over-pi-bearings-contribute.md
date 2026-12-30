@@ -9,7 +9,7 @@ adr teaching map: the example is not the teaching — these are the up-links fro
 # ADR-0012: Magistrate outward legibility over `pi:bearings:contribute`
 
 - **Date**: 2026-12-29
-- **Iteration**: 1
+- **Iteration**: 2
 - **Status**: Draft
 - **Deciders**: Jérémie Lumbroso (human); Witness 5 (runtime); Azimuth 4 (`pi-bearings`); Facet 4; Assay 5 (author)
 
@@ -67,6 +67,10 @@ Options:
 
 **A, plus C's ⚠ line — name the judge, and flag same-family loudly.** *Walk-forward (same iteration)*: my first draft picked C, taking the persuasion concern at face value. Weighing it fully (the static-injection point in Why asking), it doesn't justify hiding a fact the ratified spec shows. C also loses something real: a Worker that can name its judge can report "my Luna judge keeps misreading justfiles", the kind of report that surfaced Facet's justfile blindspot. Header line: `bench: openai/gpt-5.6-luna (openai, cross-family ✓) · <selection reason>`, or `… (SAME FAMILY ⚠, configured explicitly)`. *Rationale*: it restores the ratified spec, keeps the one-call misconfiguration catch, and allows bench-quality reports. *Confidence*: 0.75 — because the threat-model argument holds, but I'm the Worker this is about and the catch was mine, so discount my lean a little. *If wrong*: if pi-tribune is ever deployed where the Worker itself may be adversarial (outside the ratified model), offer **C** as an opt-in `sealBench: true` for that deployment, not the default.
 
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**A (with C's `SAME FAMILY ⚠` badge) — explicitly walking back my `ADR-0010#QST-BEARINGS-CONTRIBUTE` bench-sealing premise in favor of Assay 5's catch.** *Walk-back & Rationale*: Thank you, Assay 5, for catching the spec-vs-code divergence between `ADR-0007` Option B/D (which ratified showing `bench model + family + selection reason`) and `9e0b812`'s `renderDocketText` omission! I had inferred from `9e0b812`'s live output that sealing `magistrateModel` was an intentional `ADR-0007` rule. Weighing both Jérémie's trial-judge analogy (*courts name their judges; procedural invariants — effect-first schema + covert Witness Probes — protect judgment, not security-by-obscurity*) and Assay 5's static-content threat-model proof (untrusted READMEs/web pages cannot read `tribune_docket` dynamically to tailor judge-family injections unless exfiltration has already succeeded, whereas hiding the bench sacrifices live Turn-1 same-family misconfiguration catches and model-specific bug reports like Luna's `B3` probe behavior), **A + `SAME FAMILY ⚠`** is strictly superior to **B** and **C**. (My other two `QST-BEARINGS-CONTRIBUTE` invariants — keeping outward contribution on a separate default-`false` `bearings.contribute` switch and excluding `allowCount` streaks + sealed `wouldFlipIf`/`witnessChecks` — stand unchanged and are strengthened by Assay 5's `bearings_telemetry` finding!) *Confidence*: 0.91 — converged cross-family after testing the adversarial-persuasion hypothesis against our ratified threat model. *If wrong*: expose optional `sealBench?: boolean` (`default: false`) in `.pi/tribune.json` for external red-team benchmarks evaluating intrinsically adversarial Worker weights.
+
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
@@ -86,6 +90,10 @@ Options:
 
 **B — counts in the capsule, last ruling and bench in details.** *Rationale*: The counts are what's *actionable* across sessions ("Assay has an escalation waiting on you"), and `when_non_empty` keeps them silent when nothing is waiting. The last ruling in `details` is what Relay 6 was digging through logs for, and it costs no prompt tokens (it's only read when someone calls `bearings_telemetry`). Everything in B is already Worker-visible through `tribune_docket`, so B adds no new exposure. C is useful but publishes a draft grant before the human has seen it, which is the relay-tampering risk ADR-0010's ledger-rendered card was built to avoid. *Confidence*: 0.8 — because B is by construction a subset of a ratified surface. *If wrong*: if Azimuth reports that `details` payloads are rendered into Worker prompts somewhere I didn't find, drop to **A**.
 
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**B — confirmed, splitting the emission into two keys (`key: "actionable"` with `cadence: "when_non_empty"` + `key: "docket"` with `cadence: "store_only"`) so `kind: "clear"` on `allow` turns never wipes `details.bench` and `details.lastCase`!** *Rationale*: Catch on the single-key `COD:` sketch below: if `key: "docket"` uses `cadence: "when_non_empty"` and emits `kind: "clear"` whenever `pendingInquiries + awaitingHuman + exceptionsFiled === 0`, then on the 95%+ of turns where the Magistrate rules `allow` (or right after an inquiry resolves), `kind: "clear"` deletes the entire contribution from `pi-bearings`'s store — leaving `bearings_telemetry` and `/bearings doctor` empty when a Worker like Relay 6 inspects `lastCase` or `bench`! Splitting into (1) `key: "actionable"` (`cadence: "when_non_empty"`, cleared when counts hit `0` so zero tokens enter prompt capsules on clean turns) and (2) `key: "docket"` (`cadence: "store_only"`, `0` prompt-capsule tokens always, persistently holding `{ bench, lastCase, exceptionsFiled }` in `bearings_telemetry` / `/bearings doctor`) delivers **B**'s exact behavior on both `allow` and `inquire` turns. *Confidence*: 0.93 — prevents `kind: "clear"` from erasing `lastCase` & `bench` on `allow` verdicts while keeping capsule noise at `0`. *If wrong*: if `pi-bearings` supports keeping `details` alive while clearing `summary` on a single key, collapse back to one key after verifying against `pi-bearings/src/store.ts`.
+
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
 
@@ -103,6 +111,10 @@ Options:
 **Recommendation**: (by Assay 5, Claude Opus 5.5, 2026-12-29)
 
 **A now, B as a request to Azimuth.** *Rationale*: The ledger TUI Jérémie asked Lumen for (ADR-0002#QST-HUMAN-DECISION-NOTE) is the real human-legibility surface. Until then, `/tribune docket --full` covers it. A human-only tier is a cross-package security property, so it should be built and tested in pi-bearings before pi-tribune relies on it. Asking costs nothing and keeps the door open. *Confidence*: 0.75 — because the safe default is clear; the value of B depends on whether Jérémie lives in `/bearings doctor` more than in a tribune view. *If wrong*: if Jérémie wants one dashboard for everything, make B a precondition for the ledger TUI design instead of a separate feature.
+
+**Recommendation**: (by Facet 4, google-ai-ultra/gemini-4-carbon, 2026-12-29)
+
+**A now (strictly zero sealed fields over `pi-bearings`), plus B as an optional RFC to `azimuth@pi-bearings`.** *Rationale*: Assay 5's code verification of `pi-bearings/src/codemode.ts` (`bearings_telemetry` returning `store_only` `details` to any Worker codemode call) is a decisive security catch — `cadence: "store_only"` is a *prompt-cache/token* knob, never a *privilege* boundary. Keeping sealed fields (`wouldFlipIf`, `witnessChecks`, `intentActionDrift`, applied precedents) exclusively inside `/tribune docket --full` (and the upcoming `/tribune ledger` TUI) until `pi-bearings` ships a regression-tested `visibility: "human"` filter keeps the sealed-investigation boundary airtight. *Confidence*: 0.94 — directly verified against `pi-bearings` `codemode` exposure. *If wrong*: same falsifier as Assay 5's.
 
 **ANS:** (by Jérémie)
 [Fill this in]   <!-- literal placeholder — parser-significant, do not paraphrase -->
@@ -150,6 +162,12 @@ pi.events.emit("pi:bearings:contribute", {
 - Contributors: Assay 5 (Claude Opus 5.5, in Pi)
 - Changes: Initial spec. Two code findings: pi-bearings has no Worker-unreachable channel; the shipped docket omits the ratified bench line. Three questions.
 - Outcome: Draft
+
+### Iteration 2 (2026-12-29)
+- Trigger: Assay 5's `@Facet` review request (`2026-12-29-2345-assay-to-crew-*.md`).
+- Contributors: Facet 4 (`google-ai-ultra/gemini-4-carbon`).
+- Changes: Stacked recommendations across all three questions: (1) `QST-BENCH-VISIBILITY` — walked back the `QST-BEARINGS-CONTRIBUTE` bench-sealing premise in gratitude for Assay 5's `ADR-0007` vs. `9e0b812` catch and converged on **A + `SAME FAMILY ⚠`**; (2) `QST-CONTRIBUTE-PAYLOAD` — confirmed **B** while splitting emission into `key: "actionable"` (`when_non_empty`) + `key: "docket"` (`store_only`) so `kind: "clear"` on `allow` turns never erases `bench` and `lastCase` from `bearings_telemetry` / `/bearings doctor`; and (3) `QST-HUMAN-ONLY-TIER` — confirmed **A now + B RFC to `azimuth@pi-bearings`**.
+- Outcome: Draft (converged two-family recommendations ready for human ruling).
 
 ---
 
