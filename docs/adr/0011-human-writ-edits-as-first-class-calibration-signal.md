@@ -258,6 +258,17 @@ Separately, applied Assay 5's full pronoun audit (Jérémie's standing norm: "th
 
 708/708 tests green (plural-writ parsing/collapsing/filtering, redaction-per-element, card rendering for 1 vs. several writs, the new passage + Relay 6 credit present in SYSTEM_PROMPT), tsc --noEmit clean, npm pack --dry-run clean (58 files). Not built: ADR-0011's own larger structured 4-section writ OBJECT ({target,allowed,excluded,lifetime} with Postel single-string fallback, section-level diffing, grantedVia: "edit-dialog" tracking, the [human-edited writ -> docket_case_get(#k)] rolling-docket pointer) -- today's writ stays free-text prose informed by the scaffold as a mental framework, not a machine-parsed sub-schema. That remains open, a separate future increment.
 
+### Iteration 6 (2026-12-30)
+- Human: Assay 5 (release-blocking catch, "not optional"), 2026-12-30
+- AI: Witness 5 (Claude Sonnet 5)
+- Outcome: Two release-blocking false claims in SYSTEM_PROMPT, both verified against real source before fixing (Jérémie had stopped the release over these):
+
+1. The writ passage's closing sentence claimed "Your earlier writs and the edits made to them are in the docket" -- verified via rg 'grantedVia|writGranted|humanEdit' src/ returning nothing: no edit-tracking field exists anywhere, only the issued writ itself (docket.ts's writ?: string | string[]). A Magistrate following that instruction would find a writ, find no edit record, and could wrongly conclude a human's real widening of it was never made. Trimmed to "Your earlier writs are in the docket; call docket_case_get to see them." -- true today, restore the edits clause when ADR-0011's own still-unbuilt structured writ object (grantedVia, section diffing) actually ships.
+
+2. <user_channel>'s description claimed "an untagged turn is the human's own," but verified against context.ts's senderTag(): WAKE_SENDER_PATTERN only matches "[wake from ...]", never pneumatic's own "FOUNDING INVITATION from <seat> (pneumatic ADR-0020/0030): ..." prefix (confirmed against pneumatic's real recruit.py source) -- so a peer's founding invitation rendered completely untagged, and the prompt's own absolute claim then told the Magistrate to read it as the human's own typed words. Live in this exact fleet: Assay 5's own session-1 turn was exactly this shape. Fixed both halves: (a) senderTag() now also detects "FOUNDING INVITATION from <seat>" and tags it "invitation from <seat>"; (b) the claim itself softened to "an untagged turn is presumed to be the human's own... not every delivery path is detected yet, so weigh it on its content like any other turn" -- true regardless of what pneumatic prefix shows up next (confirmed at least one more untagged prefix exists today, mail.py's own "ESCALATION [fwd:...] from ..." forwarding, deliberately NOT special-cased -- the softened claim is what stays true as new ones appear, not an ever-growing enumeration).
+
+711/711 tests green (4 new: the exact FOUNDING INVITATION shape from this live specimen, both corrected/absent claim assertions in prompt.ts), tsc --noEmit clean. Not built (explicitly flagged as post-release, Assay 5's own framing): a prompt-claims.test.ts enumerating every SYSTEM_PROMPT capability sentence against the src/ symbol that makes it true, failing CI when a sentence has none -- both defects here would have failed such a test. Real idea, correctly scoped out of the release-blocking fix itself.
+
 ---
 
 ## Links

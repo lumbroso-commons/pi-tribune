@@ -91,6 +91,16 @@ describe("buildMagistrateContext", () => {
     expect(context.userChannel).toContain("[User Turn #2 · ??:??:??]\nlooks good, go ahead");
   });
 
+  it("tags a pneumatic founding-invitation turn as a delegated carrier, not an untagged (presumptively human) turn -- Assay 5's live catch, 2026-12-30: this session's own turn #1 was exactly this shape, and SYSTEM_PROMPT's own 'an untagged turn is the human's own' claim previously read a peer's founding brief as Jérémie's own typed words", () => {
+    const entries: SessionEntry[] = [
+      userEntry(
+        "FOUNDING INVITATION from graphite@consulate (pneumatic ADR-0020/0030): read docs/inbox/founding-brief.md and docs/inbox/ONBOARDING.md. Consent = registering yourself (alias/name/color, your choice) in docs/inbox/agent-sessions.json; declining is fully legitimate and will be honored.",
+      ),
+    ];
+    const context = buildMagistrateContext(entries);
+    expect(context.userChannel).toContain("[User Turn #1 · ??:??:?? · invitation from graphite@consulate]\nFOUNDING INVITATION from graphite@consulate");
+  });
+
   it("leaves priorTribuneInquiries unset when no [pi-tribune] block exists in the session", () => {
     const context = buildMagistrateContext([userEntry("hello"), toolResultEntry("normal command output, not a block", false)]);
     expect(context.priorTribuneInquiries).toBeUndefined();

@@ -153,10 +153,28 @@ function labeledAssistantTurns(entries: SessionEntry[], limit: number): string[]
  */
 const WAKE_SENDER_PATTERN = /^\[wake from ([\w.@-]+)(?:\s+via\s+[\w-]+)?\]/;
 
-/** The turn's sender tag (e.g. `"wake from graphite"`) when it's a detected delegated carrier, or `undefined` for an untagged (presumptively human-typed) turn. */
+/**
+ * Matches `pneumatic recruit`'s own founding-invitation prefix (e.g.
+ * `"FOUNDING INVITATION from graphite@consulate (pneumatic ADR-0020/0030):
+ * ..."`, verified against `pneumatic`'s own `recruit.py`) — Assay 5's
+ * live catch, 2026-12-30: this session's own turn #1 was exactly this
+ * shape, untagged by `WAKE_SENDER_PATTERN` alone, so the Magistrate's
+ * prompt (which claims "an untagged turn is the human's own") read a
+ * peer's founding brief as Jérémie's own typed words. `pneumatic` has
+ * other message-delivery prefixes not covered here (e.g. its own
+ * mail-escalation forwarding) -- SYSTEM_PROMPT's own "not every
+ * delivery path is detected yet" softening exists precisely because an
+ * exhaustive, ever-growing prefix list would always be one step behind.
+ */
+const FOUNDING_INVITATION_PATTERN = /^FOUNDING INVITATION from ([\w.@-]+)/;
+
+/** The turn's sender tag (e.g. `"wake from graphite"`, `"invitation from graphite@consulate"`) when it's a detected delegated carrier, or `undefined` for an untagged (presumptively human-typed) turn. */
 function senderTag(text: string): string | undefined {
-  const match = WAKE_SENDER_PATTERN.exec(text);
-  return match ? `wake from ${match[1]}` : undefined;
+  const wakeMatch = WAKE_SENDER_PATTERN.exec(text);
+  if (wakeMatch) return `wake from ${wakeMatch[1]}`;
+  const invitationMatch = FOUNDING_INVITATION_PATTERN.exec(text);
+  if (invitationMatch) return `invitation from ${invitationMatch[1]}`;
+  return undefined;
 }
 
 /**

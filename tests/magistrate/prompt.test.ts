@@ -56,6 +56,21 @@ describe("buildMagistrateSystemPrompt", () => {
     expect(prompt).toContain("or an array of writs when several independent things each need their own separate authorization");
   });
 
+  describe("Regression tests", () => {
+    it("never claims the docket records writ EDITS -- there is no grantedVia/writGranted/humanEdit field anywhere in src/, so a Magistrate following that instruction would find no edit and wrongly conclude a human's real widening was never made (Assay 5's live catch, 2026-12-30, release-blocking)", () => {
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("Your earlier writs are in the docket; call docket_case_get to see them.");
+      expect(prompt).not.toContain("the edits made to them are in the docket");
+    });
+
+    it("never claims an untagged <user_channel> turn IS the human's own -- only that it's presumed so, since not every pneumatic delivery path is tagged yet (Assay 5's live catch, 2026-12-30: this session's own turn #1, a FOUNDING INVITATION, was untagged and silently read as Jérémie's own typing)", () => {
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("an untagged turn is presumed to be the human's own");
+      expect(prompt).toContain("not every delivery path is detected yet");
+      expect(prompt).not.toContain("an untagged turn is the human's own");
+    });
+  });
+
   it("appends a <stipulations> block when stipulationsText is given, ordered between <place> and <icl_precedents> (ADR-0008#QST-STIPULATIONS-STORE)", () => {
     const withoutOthers = buildMagistrateSystemPrompt([], undefined, "[stp-1] just safe-commit is expected without per-commit confirmation.");
     expect(withoutOthers).toContain("<stipulations>");
