@@ -66,6 +66,37 @@ describe("querySoundingResolution", () => {
     expect(resolution).toMatchObject({ soundingId: "snd-7f3a9c21", petname: "SND-RELEASE-GATE", chosenOptionId: "yes" });
   });
 
+  it("matches even when the Worker cited the petname lowercase/unprefixed (e.g. \"release-gate\") -- Fathom 4's catch, 2026-12-30: the producer's own resolveSoundingFromRecords normalizes case/prefix server-side, but a prior fix here re-filtered on the RAW unnormalized string against the already-normalized r.petname, silently dropping this exact case", async () => {
+    const events = fakeEventBus();
+    events.on("pi:soundings:query", (raw) => {
+      const req = raw as { soundingId?: string; reply?: (result: unknown) => void };
+      expect(req.soundingId).toBe("release-gate"); // passed straight through, unmodified -- normalization is the producer's job
+      req.reply?.({
+        protocol: 1,
+        source: "pi-soundings",
+        records: [
+          {
+            soundingId: "snd-7f3a9c21",
+            petname: "SND-RELEASE-GATE", // producer's own normalized form -- would never equal the raw "release-gate" string
+            question: "Ship v0.2.1 today?",
+            status: "absolute",
+            resolvedBy: "human",
+            chosenOptionId: "yes",
+            chosenOptionLabel: "Yes",
+            reversible: true,
+            createdAt: 1000,
+            updatedAt: 2000,
+            answeredAt: 2000,
+          },
+        ],
+        timestamp: 2000,
+      });
+    });
+
+    const resolution = await querySoundingResolution(events, "release-gate");
+    expect(resolution).toMatchObject({ soundingId: "snd-7f3a9c21", petname: "SND-RELEASE-GATE", chosenOptionId: "yes" });
+  });
+
   it("passes a superseded-by-ID redirect straight through rather than treating it as not found (ADR-0002#QST-SOUNDING-EVIDENCE-CAPSULE)", async () => {
     const events = fakeEventBus();
     events.on("pi:soundings:query", (raw) => {

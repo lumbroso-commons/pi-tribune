@@ -115,16 +115,23 @@ export async function querySoundingResolution(events: EventBus, soundingId: stri
     { protocol: 1, requester: PI_TRIBUNE_REQUESTER, soundingId, resolvedBy: "human" },
     SOUNDINGS_QUERY_TIMEOUT_MS,
   );
-  // pi-soundings' own resolveSoundingFromRecords already resolves `soundingId`
-  // by EITHER the raw id ("snd-...") or the human-readable petname
-  // ("SND-...") before replying -- so the record coming back may carry a
-  // `soundingId` that differs from the string the Magistrate passed in
-  // when the Worker cited it by petname. Re-filtering on `r.soundingId ===
-  // soundingId` alone silently dropped every petname-cited lookup (the
-  // producer did the right lookup; this line then discarded its own
-  // correct answer). Matching on either field is what the producer itself
-  // already guarantees it returned at most one record for.
-  return result?.records.find((r) => r.soundingId === soundingId || r.petname === soundingId);
+  // pi-soundings' own resolveSoundingFromRecords (src/store.ts) already
+  // resolves `soundingId` by EITHER the raw id ("snd-...") or the human-
+  // readable petname ("SND-...") -- including full normalization
+  // (whitespace/underscores -> hyphens, case-folding, a missing "SND-"
+  // prefix added) -- before replying. A prior fix here re-filtered on
+  // `r.petname === soundingId`, comparing the RAW, unnormalized string
+  // the Worker cited against the already-normalized petname the
+  // producer put on the record -- so a lowercase or unprefixed citation
+  // (e.g. "public-podcasts") still silently dropped the producer's own
+  // correct answer (Fathom 4's catch, 2026-12-30). Fixed by trusting the
+  // producer's own by-ID contract instead of re-deriving its
+  // normalization client-side (which would only drift out of sync as
+  // that logic evolves): verified against filterQueryRecords
+  // (src/protocol-v1.ts) that a request carrying `soundingId` always
+  // gets back either `[]` or exactly the one resolved record -- there is
+  // nothing left to filter.
+  return result?.records[0];
 }
 
 /**

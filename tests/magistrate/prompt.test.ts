@@ -83,6 +83,13 @@ describe("buildMagistrateSystemPrompt", () => {
       expect(prompt).toContain('<stipulations> (only present when recorded via /tribune stipulate, the escalation card\'s "Allow & remember this rule", or .pi/tribune.json directly)');
     });
 
+    it("never claims a card-created Stipulation was written by the human directly -- its text is the Magistrate's own reading of the approved call, plus any note the human added (Assay 5's catch, 2026-12-30: the same human-authorship-halo seam as invitation tagging, at lower stakes)", () => {
+      const prompt = buildMagistrateSystemPrompt();
+      expect(prompt).toContain("durable ground-truth notes recorded by the human, or with the human's approval via the escalation card (whose wording comes from the Magistrate's own reading of the approved call, plus any note the human added)");
+      expect(prompt).not.toContain("durable ground-truth notes the human wrote directly");
+      expect(prompt).not.toContain("durable ground-truth notes the human has written directly");
+    });
+
     it("the XML-escaping note names every tagged block it actually applies to, not just the two blocks predating cfa2d64/ca9c8d8/19c6cd5 (Facet 4's catch, 2026-12-30)", () => {
       const prompt = buildMagistrateSystemPrompt();
       expect(prompt).toContain("inside every XML-tagged block (<user_channel>, <worker_claim>, <pending_call>, <resolved_recipe_at_head>, <stipulations>, etc.)");
